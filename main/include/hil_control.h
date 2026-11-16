@@ -31,6 +31,10 @@ extern "C" {
 bool hil_control_handle_cdc(const char *buff, size_t len);
 void hil_control_ble_poll(void);
 
+/* A reply on the CDC port, through the one writer every verb shares: locked
+ * against the other writers, sent in pieces the 256-byte TX FIFO holds. */
+void hil_control_cdc_reply(const char *text);
+
 /* The companion verb set (BLE GATT and SysEx 0x1F fronts): CP_CAPS, the
  * allowlist below, "ERR unsupported_companion_command" for the rest. The
  * CDC reply lands in `reply` (capacity 481, the mailbox's). */

@@ -198,6 +198,8 @@ static void cdc_reply(const char *text)
     if (held) xSemaphoreGive(lock);
 }
 
+void hil_control_cdc_reply(const char *text) { cdc_reply(text); }
+
 static uint32_t s_stack_min = UINT32_MAX;
 static char     s_stack_verb[20] = "-";
 
