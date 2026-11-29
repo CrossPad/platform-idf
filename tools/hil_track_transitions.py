@@ -86,6 +86,14 @@ def main() -> int:
                 time.sleep(2)
                 fingers(b, args.reps * REP_S + 2)
                 stopped = 0
+                # A song that stops by itself after PLAY (the kits' engine coming back
+                # from a freeze visit, tools/hil_play_during_kit_visit.py) is not this
+                # kind's change stopping it: told apart, before the first change.
+                time.sleep(1)
+                early = asong(b).get("play") != "1"
+                if early:
+                    b.cmd("ASONG PLAY 0", "ASONG:")
+                    time.sleep(1)
                 for rep in range(args.reps):
                     if kind == "kit_swap":
                         b.cmd(f"KIT_LOAD {ids[KITS[rep % len(KITS)]]}", "OK")
@@ -118,6 +126,8 @@ def main() -> int:
                 d = {k: int(after[k] - before[k]) if after[k] >= before[k] else int(after[k]) for k in before}
                 d["song_under"] = under_at(dbg_line) - at0      # ASONG's own count starts again with every PLAY
                 bad = [f"{k}+{d[k]}" for k in ("song_under", "eng_under", "norings") if d[k]]
+                if early:
+                    bad.append("stopped after PLAY, before any change")
                 if stopped:
                     bad.append(f"stopped {stopped}x")
                 broke |= bool(bad)
