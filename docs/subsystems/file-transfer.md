@@ -16,7 +16,11 @@ no endpoints left for it, so both features ride the CDC control port
 Device side: `main/file_transfer.cpp` (+ `include/file_transfer.h`).
 Host side: `tools/fs_transfer.py` — same VID:PID auto-detect and MIDI
 mode-switch fallback as `ota_flash.py` (it imports them), exit 0/1/2 like
-`crosspad-hil`.
+`crosspad-hil`. Run by a python that has crosspad-hil (its venv; `bench.py
+flash` does), it also takes the MIDI hub's exclusive op for the whole session,
+as `ota_flash.py` does: the hub keeps the port open for 5 s after each verb it
+carries and would read the first reply itself. Another client's exclusive op
+is exit 2 (`PORT_BUSY`).
 
 ```bash
 python3 tools/fs_transfer.py assets                       # build_<rev>/assets.bin (idf.py board names <rev>)
@@ -85,7 +89,7 @@ the header — a header CRC would mean reading a 4 MB WAV twice. CRC32 is
 
 | Verb | Reply |
 |------|-------|
-| `ASSETS_BEGIN <size> <crc32hex> [FORCE]` | `ASSETS_READY`, then payload, `OK n/size` per 4096 B, then `ASSETS_OK` (reboots) or `ASSETS_ERROR <reason>` |
+| `ASSETS_BEGIN <size> <crc32hex> [FORCE]` | `ASSETS_READY`, then payload, `OK n/size` per 4096 B, then `ASSETS_OK` (reboots) or `ASSETS_ERROR <reason>`; `ASSETS_ERROR trial` at once while the running image has not confirmed itself (the reboot would roll it back) |
 | `FS_PUT <size> <crc32hex> <path>` | `FS_READY`, then payload, `OK n/size` per 4096 B, then `FS_OK <crc32hex>` or `FS_ERR <reason>` |
 | `FS_GET <off> <len> <path>` (`0 0` reads the whole file) | `FS_DATA <len>`, payload, `FS_OK <crc32hex>` (or `FS_TRUNC <got>/<len>`) |
 | `FS_LIST <dir>` | rows `FS_LIST: F\|D <size> <name>`, then `FS_END` |
