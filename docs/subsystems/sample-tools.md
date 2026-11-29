@@ -186,13 +186,20 @@ merge does).
   first cut snapped before the loop's start takes the start with it. FREE
   plays from a cut with ATK (`slice_sound()`), as the kit's pad does, so a cut
   played there neither clicks nor hides ATK.
-- FILES in both apps browses the whole card (`requestFolder(dir)` ->
-  `CardFolder`): folders, then WAVs, by name, 40 rows a page, never above
-  `/sdcard`, at most 2000 entries. The names are one block of text with an
-  offsets table, not a string each: allocations up to 64 B come from internal
-  RAM (`SPIRAM_MALLOC_ALWAYSINTERNAL`), and a folder of a few hundred samples
-  would have emptied it. A WAV the reader cannot take (24-bit, compressed)
-  says so when it is opened.
+- FILES in both apps (and Pitch Play's "The card ..." and EDIT's ADD) opens
+  crosspad-gui's file explorer (`lv_CreateFileExplorer`, crosspad-gui 2.15),
+  the one the Sampler's pad and pitched editors pick samples with: folders on
+  the left, what the highlighted one holds on the right, each by name, 40
+  rows a page, the whole card reachable, opened on
+  `/crosspad/recordings` and then the folder last looked in. Its paths are
+  the card's (`/crosspad/...`); the Recorder and the Slicer hand the tools
+  `IGuiPlatform::storagePath()` of them. A listing is one block of names with
+  an offsets table, not a string each: allocations up to 64 B come from
+  internal RAM (`SPIRAM_MALLOC_ALWAYSINTERNAL`), and a folder of a few hundred
+  samples would have emptied it. A WAV the reader cannot take (24-bit,
+  compressed) says so when it is opened. `requestFolder(dir)` -> `CardFolder`
+  stays for the listings that are not a browser (the kit browser's and Pitch
+  Play's take lists, the Sequencer's library).
 - **Slice kits** (core 2.5, `SampleToolsEngine::doExport()`): KIT writes
   `/sdcard/crosspad/slicer/<name>/kit.json` (the kit browser's SLICE list is that
   folder) and **one** WAV,
