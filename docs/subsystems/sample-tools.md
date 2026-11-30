@@ -265,6 +265,16 @@ accumulate, one per setting tried; and a copy the player has open (its handle
 cache keeps files after a reload) cannot be deleted until it lets go -- a
 restart does. Folders starting with a dot are not listed by the card browser.
 
+**TR, the whole kit at once.** The Sampler's top row has TR beside the kit's
+name (`sampler_panel.cpp`, hidden for a Pitch kit): turned with the encoder,
+-12..+12 semitones, it is the kit's `"pitch"` (`KitInfo::pitch`, the field the
+Slicer's PITCH writes) and sets every pad to its own PITCH plus TR in the
+native engine on the detent (`setPadPitch`, no file read or rendered). It is
+kept with the kit in memory and written to kit.json only when the kit is
+saved; a take builds it in (`buildTakeSpec()`). The pad editor's PITCH steps
+the pad to its own value plus TR. Measured on the board (HIL SINE A, mixer
+USB bus): pad 1 300 -> 599 Hz and pad 6 1410 -> 2820 Hz at TR +12.
+
 ## Hits
 
 `SliceMath::onsets()` works on a level envelope (one value per 256 frames,
