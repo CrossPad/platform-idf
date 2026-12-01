@@ -4,6 +4,7 @@
 #include "SamplerEnginePort.hpp"
 #include "PitchedSampleNode.hpp"
 #include "crosspad/platform/PlatformServices.hpp"
+#include "crosspad/settings/CrosspadSettings.hpp"   // kLcdBrightnessMinPct / MaxPct
 #include "crosspad/song/ISongEngine.hpp"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
@@ -170,7 +171,18 @@ public:
     }
 
     void setLcdBrightness(uint8_t pct) override {
-        if (pct > 100) pct = 100;
+        /* The measured panel floor, from crosspad-core (kLcdBrightnessMinPct): below it
+         * the screen is not dim, it is unreadable -- on camera a panel at 5, at 3 and at
+         * 0 all read the same. The loader and the settings import clamp the *stored*
+         * value; this is the guard at the hardware boundary, and it is what catches the
+         * paths that never go through a store: a Settings/drawer slider whose range is
+         * still the author's literal, an import written by an older core, a JSON hand
+         * edited on a card. Dark-on-purpose paths do not come through here (the splash's
+         * own fade, the writes before soft-off call sendBrightness directly), and the
+         * dim state's min(8, ...) cap is a power transition, not a level a person is left
+         * with: docs/subsystems/display-brightness.md. */
+        if (pct < crosspad::kLcdBrightnessMinPct) pct = crosspad::kLcdBrightnessMinPct;
+        else if (pct > crosspad::kLcdBrightnessMaxPct) pct = crosspad::kLcdBrightnessMaxPct;
 #ifdef BSP_BOARD_CROSSPAD_S3
         // Crosspad S3 backlight is owned by the STM32 co-processor.
         crosspad::getStm32CommandSender().sendBrightness(pct);
