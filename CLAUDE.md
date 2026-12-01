@@ -28,6 +28,7 @@ gotchas, driving a board.
 - **LVGL thread safety.** All LVGL mutations from non-LVGL tasks must go through `IGuiPlatform::postToGui()` / `lv_async_call_locked()` (raw `lv_async_call()` is itself not thread-safe). Deletion via `lv_obj_delete_async()`. Lock with `lvgl_port_lock(timeout_ms)` / `lvgl_port_unlock()`. A pad-logic callback or an event-bus handler must never block on the LVGL lock (the LVGL thread may be waiting for it) — post GUI work with `IGuiPlatform::postToGui()` / `lv_async_call_locked()`, which never make the caller wait.
 - **Long-term solutions over quick hacks.** Even if it means more initial work (event system > raw callbacks, REGISTER_APP > manual wiring).
 - **Build verification.** After code changes, build to confirm. Known harmless warnings: ArduinoJson deprecations (`DynamicJsonDocument`, `createNestedObject`).
+- **Prove firmware changes on the board.** There are no unit tests here: a firmware change is done when it was flashed and a HIL scenario passed on a real board (`smoke` at least, plus the one for the area touched). With the crosspad MCP server connected, build, flash and test through its tools (`crosspad_build`, `crosspad_flash`, `crosspad_hil_run`; map in Driving Your Board), not through the shell.
 - **Docs move with the code.** A change in subsystem behaviour updates its page in docs/subsystems/ in the same PR; a change that breaks a docs page (command, output, path) opens an issue in CrossPad/crosspad-docs.
 
 ## Build Environment
@@ -1068,7 +1069,29 @@ Protocol table and design: [docs/subsystems/file-transfer.md](docs/subsystems/fi
 
 ## Driving Your Board (start here before any device work)
 
-`python3 tools/bench.py` is the entry point: it checks and prepares the board
+**With the crosspad MCP server connected, use its tools first** (crosspad-mcp
+11 lists every tool at start). They take the bench lease other sessions
+respect, return parsed results instead of console text, and say what to
+check next. The shell commands further down are for a session without the
+server and for the jobs no tool does.
+
+| Job | crosspad MCP tool | Shell fallback |
+|---|---|---|
+| What is connected, what is wrong | `crosspad_devices`, `crosspad_doctor` | `bench.py check` |
+| The board's state in one call | `crosspad_snapshot` | several CDC verbs |
+| Build | `crosspad_build platform=idf` | `idf.py -B build_v2 -DSDKCONFIG=sdkconfig.v2 build` |
+| Flash | `crosspad_bench_claim`, then `crosspad_flash target=esp transport=ota` | `bench.py flash` |
+| Prove a change on hardware | `crosspad_hil_run scenario=smoke` (`action=list` for the catalog), poll with `crosspad_task` | `bench.py test smoke`, `crosspad-hil run` |
+| A CDC verb, the console, the screen | `crosspad_cdc`, `crosspad_console`, `crosspad_ui` | `bench.py hil` |
+| USB profile, audio route | `crosspad_usb_mode`, `crosspad_audio_route` | `bench.py ready` |
+
+Shell only: `bench.py recover` (UART reflash), `bench.py flash --pr N` /
+`--image DIR` (trial builds). `bench.py test` prepares the board (CDC
+profile, MICS route, a kit) before each scenario and `crosspad_hil_run` does
+not: a scenario that exits 2 with "seed kit" needs a kit loaded first
+(`KIT_LOAD` over `crosspad_cdc`, or `bench.py ready`).
+
+`python3 tools/bench.py` is the entry point from a shell: it checks and prepares the board
 connected over USB, so the traps below are handled for you.
 
 ```bash
