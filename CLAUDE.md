@@ -339,6 +339,13 @@ cd ../..
 git add components/crosspad-core
 ```
 
+**Push the submodule commit before the commit that points at it.** A gitlink
+to a commit that is only on your machine fails CI's checkout (`not our ref`).
+`tools/submodules_pushed.py` asks GitHub for every gitlink: CI's `matrix` job
+runs it first and names the submodule, the commit and the push that fixes it;
+the `pre-push` hook in `tools/githooks/` (the build sets `core.hooksPath` on a
+clone without one) refuses such a push locally (`--no-verify` skips it).
+
 **Arduino counterpart repo** (`ESP32-S3`) shares crosspad-core and uses Arduino adapters in `lib/crosspad_lib/src/platform/`.
 
 ### Submodule version gate
@@ -428,7 +435,7 @@ mux**: as the "back cover" pin it breaks SD card reads (8 of 8 boots). Capabilit
 | Audio | 2x ES8388, I2S0 (master) + I2S1 (slave) | 44.1 kHz stereo (engine rate from Settings → Audio; kits are 44.1 k and the engine does not resample), anti-pop sequences |
 | IMU | ST LSM6DS3TR-C (WHO_AM_I 0x6A), I2C, own driver (`bsp_imu.cpp`, bits from ST's `lsm6ds3tr-c_reg.h`) | gyro 52 Hz, accel 416 Hz with LPF2 ODR/50, BDU; single tap/free fall/wake-up/6D recognised in the part (`bsp_imu_set_event_callback`, `IMU_THS`, raw `IMU_REG`/`IMU_REGW`), **double taps paired in the driver** (two knocks within 500 ms, 150 ms to settle — the part's own double-tap machine answered a hand on this case unpredictably, whatever DUR/QUIET were); **the wake-up threshold must stay above the tap threshold (125 mg default) and the sources must not be latched, or no tap arrives at all**; a pad hit shakes the case like a knock, so `main.cpp` drops tap gestures for 400 ms after every `PadPressed`; gestures reach apps as `EventType::MotionGesture` on the event bus, not through any IMU call; gyro sleep only in LIGHT sleep, where motion wakes the board (`REG_CMD_USER_ACTIVITY`); the `imu` task wakes on the gyro data-ready pulse on INT2 (v2 GPIO 48, attached after `bsp_display_start()`), reads 0x1B..0x2D in one burst, Kalman on the ESP; polls where `BSP_HAS_IMU_INT2` is 0 |
 | LEDs | WS2812B, 16 addressable | One per pad, via RMT |
-| Pads | 16 capacitive, pressure-sensitive | Via STM32 co-processor (UART SYSEX) |
+| Pads | 16 capacitive, pressure-sensitive | Via STM32 co-processor (UART SYSEX). `index = row * 4 + column`, **row 0 is the bottom row**, so pads 0..3 are the bottom row left to right and the printed label is index + 1. Order proven by photograph and disputed by the two DAW host scripts: [docs/subsystems/pad-grid-order.md](docs/subsystems/pad-grid-order.md) |
 | Encoder | Rotary + momentary switch | GPIO, LVGL input device |
 | SD Card | SDMMC | 4-bit bus |
 | Haptics | DRV2605 | Vibration motor driver, probed and started by `CrosspadPlatform_StartVibration()` |
@@ -1267,6 +1274,12 @@ Before/after evidence for anything that touches fonts, styles or layout: the
   per-file list of non-RT files), mixer; at `-Os` a UAC2 loopback glitched
   ~10×/s. 256 kB free. Keep `crosspad-core` off that list: it costs a 64 kB
   page (141 kB free), too little for the explorer.
+  The image is also built `-fno-ipa-sra` (top-level `CMakeLists.txt`): GCC's
+  IPA-SRA gave every file its own copy of small inline functions
+  (`std::string::_M_create` 38 times), 29 kB of `.flash.text` and with it a
+  64 kB page (2026-11-27, 52 → 51 pages). Every `-O2` path gets `-fipa-sra`
+  back (`_hot_flags` in `main/CMakeLists.txt`), so the render's code is what
+  was measured; a new `-O2` file takes `${_hot_flags}`, not a bare `-O2`.
   Check `xtensa-esp32s3-elf-size -A build_v2/CrossPad.elf | grep ext_ram.dummy`
   after anything big.
 - **LVGL's software blend lives in flash, and only the renderers we draw with
