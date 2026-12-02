@@ -116,15 +116,32 @@ jobs:
     outputs:
       cells: ${{ steps.m.outputs.matrix }}
     steps:
+      # The repository alone first: a gitlink to a submodule commit that was
+      # never pushed fails the submodule checkout with a bare "not our ref"
+      # (platform-idf#57). The next step names the submodule, the commit and
+      # the push that fixes it, and stops the run there.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.SUBMODULE_PAT || github.token }}
+      - name: Submodule commits are on GitHub
+        shell: bash
+        run: python3 tools/submodules_pushed.py check
+
       # Submodules for crosspad-gui's font generator: tools/ci_matrix.py checks
       # profile text against the glyph range it lists (tools/fw_text.py). The
       # build job's token; without it (a fork) the run's own, which reaches
-      # public submodules.
+      # public submodules. Same workspace, so only the submodules are fetched.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           submodules: true
           token: ${{ secrets.SUBMODULE_PAT || github.token }}
+      # Their own gitlinks, now that they are checked out (the build job
+      # checks out recursively).
+      - name: Nested submodule commits are on GitHub
+        shell: bash
+        run: python3 tools/submodules_pushed.py check --recursive
 
       # Official kits build what their profile pins, and a pin must equal the
       # gitlink beside it (tools/app_bump.py; spec 2026-10-10 release

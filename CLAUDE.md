@@ -339,6 +339,13 @@ cd ../..
 git add components/crosspad-core
 ```
 
+**Push the submodule commit before the commit that points at it.** A gitlink
+to a commit that is only on your machine fails CI's checkout (`not our ref`).
+`tools/submodules_pushed.py` asks GitHub for every gitlink: CI's `matrix` job
+runs it first and names the submodule, the commit and the push that fixes it;
+the `pre-push` hook in `tools/githooks/` (the build sets `core.hooksPath` on a
+clone without one) refuses such a push locally (`--no-verify` skips it).
+
 **Arduino counterpart repo** (`ESP32-S3`) shares crosspad-core and uses Arduino adapters in `lib/crosspad_lib/src/platform/`.
 
 ### Submodule version gate
