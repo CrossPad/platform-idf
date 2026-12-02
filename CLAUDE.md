@@ -293,6 +293,16 @@ doesn't roll back the fresh instance. Consequence for app authors: an overlay
 started from a pre-launch hook never stays "started" against a tree LVGL
 already tore down.
 
+## Navigation Encoder
+
+One detent is one LVGL unit (`encoderTop_read()`, `components/bsp/crosspad/include/indev/encoder.h`).
+**A fast turn steps x2/x4/x8** by its detent rate (crosspad-gui
+`encoder_accel_steps()`): Settings → Display → Encoder speed-up = Off / Editing
+(default) / Always (`CrosspadSettings::encoderAccel`). A reversal or
+a pause is one unit again. **A control with its own FINE/FAST sets
+`crosspad_gui::kOwnEncoderSteps`** and is never multiplied while edited.
+`ENC_ROTATE` stays exact. Details: [docs/subsystems/encoder-navigation.md](docs/subsystems/encoder-navigation.md).
+
 ## Power Button
 
 Timing lives in `main/power_button.cpp`; resolution in crosspad-gui
