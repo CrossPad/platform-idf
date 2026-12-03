@@ -1,0 +1,18 @@
+{
+  "name": "drift",
+  "display_name": "Drift",
+  "icon": "icons/drift.png",
+  "description": "An ambient machine that plays itself: drones, melodies, textures and pulses on the pads, all in key, steered by XY and scenes. No sampler, no radio.",
+  "platform": "esp-idf",
+  "features": {},
+  "standalone": "Drift",
+  "top_bar": true,
+  "sample_engine": false,
+  "radio": false,
+  "apps": {
+    "drift": {
+      "track": "pinned",
+      "commit": "fbace80f55a21e9eeec3dc321a0aa43248c7eaf0"
+    }
+  }
+}

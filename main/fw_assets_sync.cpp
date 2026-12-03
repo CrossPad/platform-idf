@@ -17,6 +17,8 @@
 #include "include/fw_library.h"
 #include "include/fw_slots.h"
 
+#include "assets_id.h"
+
 static const char *TAG = "fw_assets_sync";
 
 /* Internal RAM: fw_assets_sync_body() opens a package (fw_library_find() ->
@@ -30,6 +32,9 @@ static const char *TAG = "fw_assets_sync";
 static constexpr uint32_t kAssetsSyncStackBytes = 8192;
 
 static constexpr const char *kAssetsMarkerPath = "/assets/.assets_id";
+/* Hash of the images alone (collect_assets.cmake); absent on a partition
+ * written before it existed. */
+static constexpr const char *kImagesMarkerPath = "/assets/.images_id";
 
 /* "<FW_PKG_ROOT>/<pkg.name>/assets.bin" — the one file this module joins onto
  * a package directory. */
@@ -55,9 +60,9 @@ static void to_hex(const uint8_t *bytes, size_t len, char *out)
 
 /* Trims a trailing newline collect_assets.cmake's file(WRITE ...) does not
  * add, but a hand-edited marker (or a future writer) might. */
-static bool read_marker(char *out, size_t outLen)
+static bool read_marker(const char *markerPath, char *out, size_t outLen)
 {
-    FILE *f = fopen(kAssetsMarkerPath, "rb");
+    FILE *f = fopen(markerPath, "rb");
     if (!f) return false;
     size_t n = fread(out, 1, outLen - 1, f);
     fclose(f);
@@ -108,7 +113,7 @@ static FwAssetsResult fw_assets_sync_body(void)
     to_hex(running->assets_id, FW_ASSETS_ID_LEN, wantedHex);
 
     char haveHex[FW_ASSETS_ID_LEN * 2 + 8];
-    if (read_marker(haveHex, sizeof(haveHex)) && strcmp(haveHex, wantedHex) == 0) {
+    if (read_marker(kAssetsMarkerPath, haveHex, sizeof(haveHex)) && strcmp(haveHex, wantedHex) == 0) {
         ESP_LOGI(TAG, "assets: match");
         return FwAssetsResult::Match;
     }
@@ -123,6 +128,15 @@ static FwAssetsResult fw_assets_sync_body(void)
                             pkg.hasAssets &&
                             memcmp(pkg.assetsId, running->assets_id, FW_ASSETS_ID_LEN) == 0;
     if (!haveSource) {
+        /* Only the help or the bundled STM32 image differ (two releases of
+         * one firmware): the icons on the partition are the right ones, so
+         * there is nothing to tell the user. */
+        char haveImages[sizeof(FW_IMAGES_ID_HEX) + 8];
+        if (read_marker(kImagesMarkerPath, haveImages, sizeof(haveImages)) &&
+            strcmp(haveImages, FW_IMAGES_ID_HEX) == 0) {
+            ESP_LOGW(TAG, "assets: images match, other files differ; no source package on the card");
+            return FwAssetsResult::MismatchNoSource;
+        }
         /* A slot with no package name was written by an OTA over USB (the
          * browser updater, ota_flash.py): there is no package to insert, the
          * host that flashed it is where the assets come from. */
@@ -177,7 +191,7 @@ static FwAssetsResult fw_assets_sync_body(void)
     }
 
     char confirmHex[FW_ASSETS_ID_LEN * 2 + 8];
-    if (read_marker(confirmHex, sizeof(confirmHex)) && strcmp(confirmHex, wantedHex) == 0) {
+    if (read_marker(kAssetsMarkerPath, confirmHex, sizeof(confirmHex)) && strcmp(confirmHex, wantedHex) == 0) {
         ESP_LOGW(TAG, "assets: rewritten from %s (%u bytes)", pkg.name, (unsigned)size);
         return FwAssetsResult::Rewritten;
     }
