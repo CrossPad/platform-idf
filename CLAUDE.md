@@ -293,6 +293,16 @@ doesn't roll back the fresh instance. Consequence for app authors: an overlay
 started from a pre-launch hook never stays "started" against a tree LVGL
 already tore down.
 
+## Navigation Encoder
+
+One detent is one LVGL unit (`encoderTop_read()`, `components/bsp/crosspad/include/indev/encoder.h`).
+**A fast turn steps x2/x4/x8** by its detent rate (crosspad-gui
+`encoder_accel_steps()`): Settings → Display → Encoder speed-up = Off / Editing
+(default) / Always (`CrosspadSettings::encoderAccel`). A reversal or
+a pause is one unit again. **A control with its own FINE/FAST sets
+`crosspad_gui::kOwnEncoderSteps`** and is never multiplied while edited.
+`ENC_ROTATE` stays exact. Details: [docs/subsystems/encoder-navigation.md](docs/subsystems/encoder-navigation.md).
+
 ## Power Button
 
 Timing lives in `main/power_button.cpp`; resolution in crosspad-gui
@@ -338,6 +348,13 @@ git fetch origin && git checkout origin/main
 cd ../..
 git add components/crosspad-core
 ```
+
+**Push the submodule commit before the commit that points at it.** A gitlink
+to a commit that is only on your machine fails CI's checkout (`not our ref`).
+`tools/submodules_pushed.py` asks GitHub for every gitlink: CI's `matrix` job
+runs it first and names the submodule, the commit and the push that fixes it;
+the `pre-push` hook in `tools/githooks/` (the build sets `core.hooksPath` on a
+clone without one) refuses such a push locally (`--no-verify` skips it).
 
 **Arduino counterpart repo** (`ESP32-S3`) shares crosspad-core and uses Arduino adapters in `lib/crosspad_lib/src/platform/`.
 
