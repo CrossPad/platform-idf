@@ -11,6 +11,6 @@
     "FEAT_PERF_STATS": false
   },
   "apps": {
-    "sampler": { "track": "pinned", "commit": "513c7003962d322a225ea706d4d2fb8afb502ed9" }
+    "sampler": { "track": "pinned", "commit": "6dfee0319a6a80d7b4b0e7e02af429c638eb4649" }
   }
 }
