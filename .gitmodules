@@ -52,3 +52,12 @@
 [submodule "components/crosspad-fxpad"]
 	path = components/crosspad-fxpad
 	url = https://github.com/CrossPad/crosspad-fxpad.git
+[submodule "components/crosspad-grain"]
+	path = components/crosspad-grain
+	url = https://github.com/CrossPad/crosspad-grain.git
+[submodule "components/crosspad-acid"]
+	path = components/crosspad-acid
+	url = https://github.com/CrossPad/crosspad-acid.git
+[submodule "components/crosspad-drift"]
+	path = components/crosspad-drift
+	url = https://github.com/CrossPad/crosspad-drift.git
