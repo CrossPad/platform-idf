@@ -434,7 +434,11 @@ partition:
 - **Mismatch, no source** (`MismatchNoSource`) — the running slot has no
   package name, or that package has no `assets.bin`, or its `assets_id`
   doesn't match. The partition is **left alone** (no destructive rewrite it
-  couldn't complete) and one toast fires, every boot until it is fixed:
+  couldn't complete). When `/assets/.images_id` (a second marker, the same
+  hash over the images alone: no `docs/`, no `stm32_fw.bin`) equals the
+  running image's, the icons are right and nothing is shown -- two releases
+  of one firmware usually differ only in the on-device help. Otherwise one
+  toast fires, every boot until it is fixed:
   *"Icons are from another firmware - insert the card with `<pkg>`"* when
   the slot came from a package, *"Icons are from an older firmware - update
   them at play.crosspad.app/device"* when it has no package name (an OTA

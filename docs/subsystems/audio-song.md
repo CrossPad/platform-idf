@@ -989,6 +989,12 @@ Scenario: `crosspad-hil run song_bounce`.
   `wrap_position()` in core's `SongEngine.cpp`, so what is heard and what is read
   next never disagree. Segments are cut at the song's length or the region's
   end, whichever reaches further.
+- **Setting and adjusting the region** (Arrange 0.43.2): the ruler drawn by
+  finger, EDIT → *Loop region = the selected block* and EDIT → *Set / Adjust
+  the loop region* all end the same way: LOOP on, and the knob on the region's
+  L end; a click moves to R, another one is done (power click too). An end
+  turned into the other pushes it along a bar apart, so either end reaches any
+  bar in one pass. An undo or redo leaves the adjustment.
 - **Copy / paste / duplicate x2** are edits of the song model in Arrange
   (EDIT menu), by bars: what *sounds* inside the region on every track
   (`AudioSong::copyRange()`) -- a block reaching in from before is copied from
