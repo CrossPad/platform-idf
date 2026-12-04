@@ -14,7 +14,6 @@
     "arrange": { "track": "pinned", "commit": "5c29e15ffc9854e19ec5605cd565530cdba914dd" },
     "pad-mixer": { "track": "pinned", "commit": "e913d44cc2fe50f8f187274dd7721662b7ae5d3c" },
     "sequencer": { "track": "pinned", "commit": "a64723517e136e1386eae727b7e4505d040b1ae0" },
-    "song": { "track": "pinned", "commit": "71ba9fab1ac3fca7cbbe89fb1f3757bb38f8c192" },
     "recorder": { "track": "pinned", "commit": "6670f3c65d8414dc8461276869f36e02b581e5ea" },
     "slicer": { "track": "pinned", "commit": "3e10d4d47f8d4551ece5b340b8593b6264527c4c" }
   }
