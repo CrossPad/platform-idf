@@ -859,7 +859,11 @@ own message. Details: [docs/subsystems/trs-midi.md](docs/subsystems/trs-midi.md)
 
 Sequencer (`components/crosspad-sequencer`, repo `crosspad-pattern-seq`)
 bounces a scene to a WAV in a project on the card; Arrange lays clips on eight
-tracks; Song arranges scenes as blocks with repeats; Pad Mixer sets per-pad
+tracks and splits the song into 16 **sequences** on the pads (SEQS grid, EDIT,
+SONG planner; the home map's Song opens them; live launch on NOW/BEAT/BAR/END
+lands on its sample, song mode plays the order with repeats -- core
+`AudioSong::seqs`/`order`, `SongEngineSeqs.cpp`, crosspad-arrange
+`arrange_seqs.cpp`, `ASEQS` over CDC; the crosspad-song app is gone); Pad Mixer sets per-pad
 levels through `PlatformServices::padMix`. Core owns the model and interface
 (`AudioSong`, `ISongEngine`, `WavWriter`) and, since 1.24.0, the engine itself
 (`crosspad/song/SongEngine`); `crosspad-platform-idf/SongEnginePort.cpp` only

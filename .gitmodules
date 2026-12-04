@@ -22,9 +22,6 @@
 [submodule "components/crosspad-pad-mixer"]
 	path = components/crosspad-pad-mixer
 	url = https://github.com/CrossPad/crosspad-pad-mixer.git
-[submodule "components/crosspad-song"]
-	path = components/crosspad-song
-	url = https://github.com/CrossPad/crosspad-song.git
 [submodule "components/crosspad-sequencer"]
 	path = components/crosspad-sequencer
 	url = https://github.com/CrossPad/crosspad-pattern-seq.git
