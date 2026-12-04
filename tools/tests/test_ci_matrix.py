@@ -14,7 +14,7 @@ def profile(path, **over):
     icons.mkdir(parents=True, exist_ok=True)
     (icons / f"{path.stem}.png").write_bytes(fw_icon.grid_png(4, (255, 136, 0)))
     doc = {"name": path.stem, "display_name": path.stem.title()[:24], "description": "A test kit.",
-           "icon": f"icons/{path.stem}.png", "platform": "esp-idf", "features": {},
+           "icon": f"icons/{path.stem}.png", "category": "music", "platform": "esp-idf", "features": {},
            "apps": {"sampler": {"track": "registry"}}}
     if path.parent.name == "community":
         doc["author"] = "Tester"
@@ -25,6 +25,18 @@ def profile(path, **over):
 
 def test_valid_profile(tmp_path):
     assert ci_matrix.validate_profile(profile(tmp_path / "lite.json")) == []
+
+
+def test_profile_category_is_a_store_shelf(tmp_path):
+    for c in ("music", "tools", "games"):
+        assert ci_matrix.validate_profile(profile(tmp_path / f"{c}.json", category=c)) == []
+    for bad in ("Games", "synths", "", 3):
+        errs = ci_matrix.validate_profile(profile(tmp_path / "bad.json", category=bad))
+        assert errs == [f"{tmp_path / 'bad.json'}: category must be one of music, tools, games"]
+    doc = json.loads(profile(tmp_path / "none.json").read_text())
+    del doc["category"]
+    (tmp_path / "none.json").write_text(json.dumps(doc))
+    assert ci_matrix.validate_profile(tmp_path / "none.json")   # required
 
 
 def test_profile_name_rules(tmp_path):

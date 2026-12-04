@@ -3,6 +3,7 @@
   "display_name": "Piano Tiles",
   "icon": "icons/pianotiles.png",
   "description": "Piano Tiles: six classic tunes played tile by tile on the pads, which light what comes. Five levels a song, best scores kept. Quit in the pause menu goes back.",
+  "category": "games",
   "platform": "esp-idf",
   "features": {},
   "standalone": "PianoTiles",

@@ -33,6 +33,11 @@ into the slot not running and asks *Run the new version now?*.
 
 - `tools/make_fw_package.py --build build_v2 --name <kit>-<ver> --tag <tag> [--tier official|community] [--channel stable|beta] [--sign key.pem]` --
   manifest fields `name kit version board_rev stm_proto_min assets_id channel tier tag files{size,sha256}`;
+  `--profile config/profiles/<kit>.json` adds `display_name description author category apps`,
+  `icon.bin`, and `app_versions` = `{"<app id>": "<version>"}` for the profile's apps from
+  `<build>/app_versions.json` (written by the firmware build: each app submodule's
+  `git describe --tags --always` without its `v`, core `crosspad_generate_app_versions(JSON …)`;
+  the key is left out when that file is absent);
   channel defaults to the tag's (see "Versions and channels"). The tag must be
   `v<maj>.<min>.<patch>[-pre][+build]` -- each number at most 65535, the
   pre-release and build of non-empty dot-separated `[0-9A-Za-z-]` identifiers,
@@ -85,7 +90,8 @@ into the slot not running and asks *Run the new version now?*.
 
 - `tools/ci_matrix.py [--all]`: every `config/profiles/*.json` (official) and
   `config/profiles/community/*.json` (community) × `v1`,`v2`; kit names
-  `^[a-z][a-z0-9_]{0,14}$`, never `v<digits>`, `name` equal to the file name.
+  `^[a-z][a-z0-9_]{0,14}$`, never `v<digits>`, `name` equal to the file name,
+  `category` one of `music`, `tools`, `games` (the Store's shelf, core `FwCategory`).
   `--all` on tags, manual runs and PRs touching `config/profiles`; any other
   push builds only `full`. Every profile is validated either way. The root
   `CMakeLists.txt` refuses a bad `-DCROSSPAD_FW_KIT` the same way.
@@ -96,7 +102,9 @@ into the slot not running and asks *Run the new version now?*.
   `-assets.bin`, `-manifest.json`, `-manifest.sig`; the `full` kit also under the
   old names (`CrossPad-<tag>-<rev>.bin`, `-assets.bin`, `-bootloader.bin`,
   `-partition-table.bin`, `.elf`); `CrossPad-<tag>-kits.json` =
-  `{"v":1,"tag":…,"kits":[{"kit","tier","revs"}]}`. It refuses a cell whose image
+  `{"v":1,"tag":…,"kits":[{"kit","tier","revs","display_name","description","author","apps","category","app_versions"}]}`
+  (the last two from the kit's manifest, left out when it has none; the build job
+  uploads `app_versions.json` with a tag's cells). It refuses a cell whose image
   kit is not the cell's or whose version is not the tag. Files are staged in a
   temporary directory and moved only when every cell passed.
 - `config/profiles/full.json` must equal the checked-in app set
@@ -133,7 +141,7 @@ into the slot not running and asks *Run the new version now?*.
 | Route | Answer |
 |---|---|
 | `GET /api/device/ping` | `{"ok":true}`, `Cache-Control: no-store` |
-| `GET /api/device/catalog?rev=v2` | `{"v":1,"generated","kits":[{"kit","versions":[{"version","tag","channel","tier","bin":{"name","size"},"assets":{…},"manifest","sig"}]}]}` -- published (non-draft) releases only, newest first, ≤ 16 kits × 8 versions, channel from the tag (a `-` = `beta`, GitHub's pre-release flag is not read); 400 without `rev=v<N>` |
+| `GET /api/device/catalog?rev=v2` | `{"v":1,"generated","kits":[{"kit","category","versions":[{"version","tag","channel","tier","bin":{"name","size"},"assets":{…},"manifest","sig"}]}]}` -- published (non-draft) releases only, newest first, ≤ 16 kits × 8 versions, channel from the tag (a `-` = `beta`, GitHub's pre-release flag is not read); `category` only when it is `music`, `tools` or `games` (a device reads a missing or unknown one as music); 400 without `rev=v<N>` |
 | `GET /api/device/file/:tag/:name` | 200 / 206 + `Content-Range` / 416 (`bytes */<size>`); `ETag` = SHA-256, `Accept-Ranges: bytes`; 404 for a name the release index does not list or a draft release's file (the same releases the catalog lists) |
 
 The catalog is not signed -- a broken Worker

@@ -1,7 +1,8 @@
 # Include app-specific CMakeLists.txt
 include(${CMAKE_CURRENT_LIST_DIR}/app/CMakeLists.txt)
 
-# Build-time inventory of installed apps and shared submodules (commit + pin),
+# Build-time inventory of installed apps and shared submodules (commit + pin +
+# version), also written to app_versions.json for tools/make_fw_package.py;
 # reported over CDC as APP_VERSIONS and listed in Settings -> Info. The
 # generator lives in crosspad-core so firmware and PC simulator emit the same
 # table the same way.
@@ -26,7 +27,8 @@ crosspad_generate_app_versions(
     SHARED   "${_crosspad_root}/components/crosspad-core"
              "${_crosspad_root}/components/crosspad-gui"
     APPS     ${_crosspad_app_dirs}
-    MANIFEST "${_crosspad_root}/apps.json")
+    MANIFEST "${_crosspad_root}/apps.json"
+    JSON     "${CMAKE_BINARY_DIR}/app_versions.json")
 
 # Auto-discover installed app-library components (crosspad-* except core infra).
 # Same rule as above: this runs in the early requirements pass too, where

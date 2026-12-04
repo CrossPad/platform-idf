@@ -366,6 +366,7 @@ jobs:
             build_${{ matrix.rev }}/assets.bin
             build_${{ matrix.rev }}/assets_id.txt
             build_${{ matrix.rev }}/components.txt
+            build_${{ matrix.rev }}/app_versions.json
             build_${{ matrix.rev }}/flash_args
 
   # Required check (ruleset). Passes at once for any PR that is not the bot's
