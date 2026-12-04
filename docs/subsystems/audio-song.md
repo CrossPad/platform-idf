@@ -3,9 +3,12 @@
 The sequencer records the pads as a pattern; the audio song turns patterns
 into audio and lays them out as a song. Three apps sit on it — **Sequencer**
 (`components/crosspad-sequencer`, repo `crosspad-pattern-seq`) bounces a
-scene, **Arrange** (`crosspad-arrange`) lays clips on up to eight tracks, **Song**
-(`crosspad-song`) arranges *scenes* (not audio) as blocks with repeats —
-plus **Pad Mixer** (`crosspad-pad-mixer`) for per-pad levels.
+scene, **Arrange** (`crosspad-arrange`) lays clips on up to eight tracks and
+splits the song into sixteen **sequences** on the pads (the home map's
+**Song** opens them; see [Sequences](#sequences-the-songs-parts-on-the-pads))
+— plus **Pad Mixer** (`crosspad-pad-mixer`) for per-pad levels. The old Song
+app (`crosspad-song`, pattern scenes as blocks) is gone; the pattern
+sequencer's own scene song (`SONG` over CDC) stays in the Sequencer.
 
 ## Where things live
 
@@ -940,6 +943,74 @@ the parent has unfrozen seq tracks.
 `song.json` would enter its content hash and the disk mix-down; their place is
 kept, nothing is built.
 
+## Sequences: the song's parts on the pads
+
+From Steve's "Sequences and Song planner" (UX 2000 after v1.1, 3 Dec 2026);
+design notes in `docs/design/2026-12-04-sequences-design.md`.
+
+**Model** (core `AudioSong::seqs`, `order`; song.json `seqs`, `order`,
+`seq_bars`). A sequence is a named range of bars of the song's one timeline
+-- `start`, `bars` (1-64 from the screen), a colour of six, LAUNCH (NOW,
+BEAT, BAR, END) and THEN (LOOP, NEXT, STOP) -- in one of sixteen slots, a slot
+per pad (pad 0 bottom left). Sequences lie back to back; a slot is a pad, not
+a place, so PAD swaps slots and no clip moves. The tracks are shared; a
+sequence owns the clips in its bars. A new one is laid after the last one
+("SEQ n", the last length used); a shorter one leaves its clips past the new
+end where they are (hidden, not played, counted on its tile and in EDIT), a
+longer one takes that room first and then moves every later sequence on
+(`insertBars`); bars inserted or deleted inside a sequence change its length.
+COPY lays the clips again after the last sequence; CLEAR takes the bars out
+(`deleteBars`) and frees the slot, its song entries staying, grey, playing
+silence as long as it was. **An old song** (no `seqs`) opens as one sequence
+"SONG" over all of it, played once: it plays and edits as before.
+
+**Engine** (core `SongEngineSeqs.cpp`). Live and song mode play a *plan*:
+steps of one sequence each, laid over the flattened timeline -- every audio
+segment and every seq span cut to the sequence's bars and moved to the play
+frame (`SongSpan::scene` carries the notes' phase), so freeze, stretch,
+elements and the sequencer play through it unchanged. The plan is linear and
+never wraps. **Live** (`seqLaunch`): stopped, the sequence starts at once;
+playing, the launch lands on the first line of its LAUNCH on the playing
+sequence's own grid at least 60 ms ahead (END: the end of the pass), the plan
+is cut there and the ring is mixed again from that frame (`remixFrom()`,
+the chunk marks): the change is heard on its sample. A launch pressed again
+before its line is called off (`seqCancel`). The worker keeps a live plan
+4 s past what plays with further passes, as THEN says. **Song**
+(`seqPlaySong`): the order from an entry, each sequence its repeats, then
+stop. Arrange's own PLAY goes back to the timeline. `positionBars()` maps the
+play frame back to the timeline (Arrange's playhead); the top bar shows bars
+into the sequence (live) or the song (song mode).
+
+**Screens** (crosspad-arrange `arrange_seqs.cpp`, Steve's layout under the
+40 px bar). Arrange opens on the sequence last shown in the lanes, limited to
+it: ruler from bar 1, the loop region is the sequence, a block cannot be
+dragged out of it, keys under the lanes ◀ · `n · NAME · bars` (EDIT) · ▶ ·
+SEQS (a block's MOVE / DUP / DEL / CLIP EDIT while one is picked). Opened as
+**Song** (the home map's pad 3), it shows **SEQS**: 4 x 4 tiles in pad order
+(number, length, name, a dot per track with clips; playing full colour with a
+progress line, queued an amber ring and NEXT, empty a 1 px outline); keys
+SONG ▸ · Q (the selected one's LAUNCH) · EDIT · OPEN ▸. **EDIT**: NAME
+(keyboard), LENGTH, COLOR, PAD, LAUNCH, THEN -- tap to pick, turn to change,
+tap again to step (LENGTH through 1, 2, 4 … 64); DUP · CLEAR (twice in 2 s) ·
+DONE. **SONG**: the strip (every entry to scale, xN, mint playhead; a tap
+jumps), rows of 36 px with an xN key, ▲ ▼ DEL SEQS; a pad inserts its
+sequence below the selected row, the selected row's own pad adds a repeat.
+PLAY on the top bar while SEQS or SONG is up is theirs
+(`SongTransport::setPlayHook`): the selected sequence live, the song from the
+selected row. **Pads** while one of the three is up (pad logic
+`ArrangeSeqs`): act on release; a used slot launches, the queued one again
+cancels, an empty one makes a sequence that does not play; hold A + press B
+copies (a used B asks for a second press). **LEDs**: playing full colour,
+queued amber at 4 Hz, used 20 %, empty off; in the planner the selected row's
+pad is white. **Encoder**: SEQS turn = tile, click = OPEN; EDIT turn = value,
+click = next tile; SONG turn = row, click = play from it.
+
+**Not built yet** (PRD left to the builder): the 5 ms fade where a clip is
+cut at a sequence's end (cut on the sample, as block ends are); hold + REC
+opening a sequence armed; LOOP over a range of entries in song mode; xN by
+hold + turn (tap the xN key, or press the row's pad); export (WAV, Live set)
+in song mode -- it renders the timeline.
+
 ## Verbs (CDC)
 
 | Verb | Does |
@@ -952,6 +1023,9 @@ kept, nothing is built.
 | `ASONG ARM track` / `SEQTRACK [kitjson]` | ARM a seq track; a kit track on the lowest free track, playing that kit (or the song's), armed |
 | `ASONG_TRK` | every track in use, `ATRK: t= kind=a\|s route= live= fz= blocks= lvl=` each (`live=-1`: a kit track the kits' engine does not play now; `fz` 0 none, 1 frozen, 2 stale, 3 freezing; `lvl` the lane meter now, 0..1, the louder side: what the ring plays for the track -- a freeze too -- and its engine's peak, which the ask takes), then `used= armed= live_kit=` |
 | `ASONG DELTRACK t` / `DUP t b` / `DELBLOCK t b` / `MOVE t b bar` / `PASTE a b at` / `TRACKKIT t kitjson` | DEL on a track; a block's DUP, DEL and MOVE; EDIT's copy of bars [a, b) pasted at a bar; a kit track's kit picked again |
+| `ASEQS` | the song's sequences, `SEQS: slot= start= bars= colour= launch= then= tracks= hidden= cleared= name=` each, `SEQS: order=seq:repeat …`, then `SEQS: mode= play= slot= queued= entry= pass= bars= song=` (mode 0 timeline, 1 live, 2 song) |
+| `ASEQS NEW k` / `BARS k n` / `COPY a b` / `CLEAR k` / `SWAP a b` / `LAUNCH k 0-3` / `THEN k 0-2` / `NAME k text` / `ORDER k:r …` / `ADOPT` | the sequences' edits, as the SEQS / EDIT / SONG screens make them (slots from 0) |
+| `ASEQS GO k` / `CANCEL` / `SONG [entry]` | live mode: launch sequence k on its line, call a waiting launch off; song mode from an entry |
 | `SONG [ADD s r\|SET i s r\|DEL i\|CLEAR\|PLAY [i]\|LOOP 0\|1]` | the scene arrangement |
 | `SEQ … DOUBLE\|HALF\|ERASE 0\|1\|COUNTIN 0\|1` | scene edits; `SEQ` reports `erase= countin= file=` |
 | `MEM_BLOCKS PSRAM` | the PSRAM heap's block histogram |

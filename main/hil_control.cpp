@@ -3792,6 +3792,106 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         cdc_reply(row);
         return true;
     }
+    /* ASEQS -- the song's sequences (AudioSong::seqs) and order, and the
+     * engine's live / song mode: one "SEQS:" row per sequence (slot, start
+     * and bars on the timeline, colour, launch 0 now 1 beat 2 bar 3 end,
+     * then 0 loop 1 next 2 stop, tracks=bit mask, hidden= clips past its
+     * end, name last), one row with the order (seq:repeat ...), then
+     * mode=0 timeline 1 live 2 song, play, slot, queued, entry, pass, bars
+     * into the sequence. Edits as Arrange's sequences screens make them:
+     * ASEQS NEW k | BARS k n | COPY a b | CLEAR k | SWAP a b | LAUNCH k q |
+     * THEN k t | NAME k text | ORDER k:r k:r ... | ADOPT; playback:
+     * ASEQS GO k (live launch) | CANCEL | SONG [entry]. Slots from 0. */
+    if (strncmp(cmd, "ASEQS", 5) == 0 && (cmd[5] == 0 || cmd[5] == ' ')) {
+        auto* se = crosspad::getPlatformServices().songEngine;
+        if (!se) { cdc_reply("ERR ASEQS no song engine\r\n"); return true; }
+        EXT_RAM_BSS_ATTR static char row[160];
+        const char* arg = cmd + 5;
+        while (*arg == ' ') ++arg;
+        int a = 0, b = 0;
+        if (*arg) {
+            bool ok = true, edit = true;
+            const uint32_t spb = se->framesPerBar();
+            constexpr int kSlots = crosspad::AudioSong::kSeqSlots;
+            {
+                std::lock_guard<std::recursive_mutex> l(se->songMutex());
+                crosspad::AudioSong& s = se->song();
+                if      (sscanf(arg, "NEW %d", &a) == 1)          ok = s.seqCreate(a);
+                else if (sscanf(arg, "BARS %d %d", &a, &b) == 2)  ok = b > 0 && s.seqSetBars(a, (uint32_t)b, spb);
+                else if (sscanf(arg, "COPY %d %d", &a, &b) == 2)  ok = s.seqCopy(a, b, spb);
+                else if (sscanf(arg, "CLEAR %d", &a) == 1)        ok = s.seqClear(a, spb);
+                else if (sscanf(arg, "SWAP %d %d", &a, &b) == 2)  ok = s.seqSwap(a, b);
+                else if (sscanf(arg, "LAUNCH %d %d", &a, &b) == 2) {
+                    ok = a >= 0 && a < kSlots && s.seqs[a].used() && b >= 0 && b <= 3;
+                    if (ok) s.seqs[a].launch = (crosspad::SeqLaunch)b;
+                } else if (sscanf(arg, "THEN %d %d", &a, &b) == 2) {
+                    ok = a >= 0 && a < kSlots && s.seqs[a].used() && b >= 0 && b <= 2;
+                    if (ok) s.seqs[a].then = (crosspad::SeqThen)b;
+                } else if (sscanf(arg, "NAME %d", &a) == 1) {
+                    const char* n = strchr(arg + 5, ' ');
+                    ok = a >= 0 && a < kSlots && s.seqs[a].used() && n && n[1];
+                    if (ok) s.seqs[a].name = std::string(n + 1).substr(0, crosspad::SongSeq::kNameMax);
+                } else if (strncmp(arg, "ORDER", 5) == 0) {
+                    s.order.clear();
+                    const char* p2 = arg + 5;
+                    int k = 0, r = 0, used = 0;
+                    while (sscanf(p2, " %d:%d%n", &k, &r, &used) == 2) {
+                        if (k >= 0 && k < kSlots && (int)s.order.size() < crosspad::AudioSong::kMaxEntries)
+                            s.order.push_back({(uint8_t)k, (uint8_t)std::max(1, std::min(r, 16))});
+                        p2 += used;
+                    }
+                } else if (strcmp(arg, "ADOPT") == 0) {
+                    ok = s.seqAdoptWhole(se->playEndBars());
+                } else {
+                    edit = false;
+                }
+            }
+            if (edit) {
+                if (ok) se->commit();
+            } else if (sscanf(arg, "GO %d", &a) == 1) {
+                ok = a >= 0 && se->seqLaunch((uint8_t)a);
+            } else if (strcmp(arg, "CANCEL") == 0) {
+                se->seqCancel();
+            } else if (strncmp(arg, "SONG", 4) == 0) {
+                a = 0;
+                sscanf(arg + 4, " %d", &a);
+                ok = se->seqPlaySong(a, -1);
+            } else {
+                cdc_reply("ERR ASEQS NEW|BARS|COPY|CLEAR|SWAP|LAUNCH|THEN|NAME|ORDER|ADOPT|GO|CANCEL|SONG\r\n");
+                return true;
+            }
+            cdc_reply(ok ? "OK\r\n" : "ERR ASEQS refused\r\n");
+            return true;
+        }
+        {
+            std::lock_guard<std::recursive_mutex> l(se->songMutex());
+            const crosspad::AudioSong& s = se->song();
+            for (int k = 0; k < crosspad::AudioSong::kSeqSlots; ++k) {
+                const crosspad::SongSeq& q = s.seqs[k];
+                if (!q.used() && !q.cleared) continue;
+                snprintf(row, sizeof(row),
+                         "SEQS: slot=%d start=%u bars=%u colour=%u launch=%u then=%u tracks=%lx hidden=%d cleared=%u name=%s\r\n",
+                         k, (unsigned)q.start, (unsigned)q.bars, (unsigned)q.colour, (unsigned)q.launch,
+                         (unsigned)q.then, (unsigned long)s.seqTrackMask(k), s.seqHiddenClips(k),
+                         (unsigned)q.cleared, q.name.c_str());
+                cdc_reply(row);
+            }
+            int n = snprintf(row, sizeof(row), "SEQS: order=");
+            for (const auto& e : s.order) {
+                if (n > (int)sizeof(row) - 12) break;
+                n += snprintf(row + n, sizeof(row) - n, "%u:%u ", (unsigned)e.seq, (unsigned)e.repeat);
+            }
+            snprintf(row + n, sizeof(row) - n, "\r\n");
+            cdc_reply(row);
+        }
+        crosspad::ISongEngine::SeqState st;
+        se->seqState(st);
+        snprintf(row, sizeof(row), "SEQS: mode=%u play=%d slot=%d queued=%d entry=%d pass=%u bars=%.2f song=%.2f\r\n",
+                 (unsigned)st.mode, st.playing ? 1 : 0, (int)st.slot, (int)st.queued, (int)st.entry,
+                 (unsigned)st.pass, st.seqBars, st.songBars);
+        cdc_reply(row);
+        return true;
+    }
     /* ASONG_TRK -- every track in use, one "ATRK:" row each: its kind (a
      * audio, s seq), the route its notes take and the one they take now
      * (AudioSong::liveRoute(): -1 for a kit track the kits' engine does not
