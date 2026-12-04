@@ -102,6 +102,10 @@ def one_round(verb: str, log) -> int:
     end = time.time() + 8.0
     while ports() and time.time() < end:
         time.sleep(0.005)
+    if ports():
+        reset.wait()
+        log("the reset did not take the board off USB (console busy? lease?)")
+        return 2
     gone = time.time()
     s = open_board(15.0)
     if not s:
@@ -113,15 +117,19 @@ def one_round(verb: str, log) -> int:
 
     landed = None          # seconds after the port came back
     in_splash = False
+    # One contact, not a stream of them: a line sent before the command loop
+    # runs waits in its queue and is served the moment the loop starts, and a
+    # contact left over would land on the launcher.
     try:
         while time.time() - up < 8.0:
-            reply = ask(s, verb, "\n", 0.15)
+            reply = ask(s, verb, "\n", 1.0)
             if "OK" in reply:
                 landed = time.time() - up
-                tree = ask(s, "UI_TREE", "\n", 0.4)
+                tree = ask(s, "UI_TREE", "UI", 1.0)
                 in_splash = "not_ready" in tree
                 break
-            time.sleep(0.02)
+            if "no_panel" in reply:      # the touch indev is not attached yet
+                time.sleep(0.03)
     except (serial.SerialException, OSError):
         pass                # the port went: a reboot, RESET_LOG below says why
     try:
