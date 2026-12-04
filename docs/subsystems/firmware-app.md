@@ -20,11 +20,15 @@ measured.
 ## In one paragraph
 
 The **Firmware** app (crosspad-gui's `src/fw/fw_app.cpp`; the board registers it
-in `main/app/update/update_app.cpp`) is a launcher of kit tiles in three tabs: **Library** (packages on the SD card and the images in
-slots A/B), **Store** (the catalog B's check cached on the card, Official then
-Community) and **Updates** (kits on the card with a newer version, plus the
-*Over USB* block). A tile opens a full-screen **kit card** (description, app
-chips, notes, older versions) whose buttons come from crosspad-gui's `fwCardPlan()`.
+in `main/app/update/update_app.cpp`) is a launcher of kit tiles in two tabs:
+**Store** (the catalog B's check cached on the card, on shelves -- Music, Tools,
+Games -- with community builds behind a switch) and **Updates** (kits on the
+card with a newer version, *Update all*, the running firmware's app versions,
+plus the *Over USB* block). What is **on the SD card** is run from **More** on
+the home map (crosspad-gui `fw_sd_kits.cpp`): a row per kit, a click runs it.
+Official firmware runs without a question; only community builds are warned
+about (see Actions). A tile opens a full-screen **kit card** (description, app
+chips with each app's version, notes, older versions) whose buttons come from crosspad-gui's `fwCardPlan()`.
 Every view reads only the card: `.catalog.json`, `.details/<kit>.json`,
 `.icons/<kit>-<version>.bin`, `<package>/icon.bin`, `manifest.json`. A shown
 Store or Updates tab also holds a WiFi lease and asks B's updater to check, so
@@ -54,13 +58,13 @@ registers the same app over fake data.
 ## Tabs, tiles and the kit card
 
 **Hosts.** The same view code runs in two places and both call the same entry
-points (`fw_library_view_*`, `fw_store_view_*`, `fw_updates_view_*`,
+points (`fw_store_view_*`, `fw_updates_view_*`,
 `fw_kit_card_*`, `fw_actions_*`):
 
 | | Firmware app | Network-mode screen |
 |---|---|---|
 | File | crosspad-gui `src/fw/fw_app.cpp` (+ `main/app/update/update_app.cpp`) | `main/gui/net_mode_screen.cpp` |
-| Tabs | Library, Store, Updates | WiFi, Store, Updates (no Library) |
+| Tabs | Store, Updates | WiFi, Store, Updates |
 | Pages | **one built at a time**: a page exists only while its tab is shown, the one left is closed (`show_tab()`) | all three built at once, for the whole boot |
 | Encoder groups | one group; the tab buttons first, then the shown page | **one group per tab**; the tab buttons and Exit (the "tail") are moved into the shown tab's group behind its controls |
 | Switching tabs | `LV_EVENT_CLICKED` on a tab button (see Traps) | the same; touch swipes are off in both |
@@ -83,26 +87,41 @@ badges, all from glyphs the fonts have:
 | check mark | `LV_SYMBOL_OK` | (Store) this exact version is complete on the card; (kit card) same |
 | warning sign | `LV_SYMBOL_WARNING` | community build: the tile's or card's version is community (no star glyph exists); a rolled-back slot reads `B <warning> rolled back` and is dimmed |
 | save mark | `LV_SYMBOL_SAVE` | pinned |
-| download mark and `n %` | `LV_SYMBOL_DOWNLOAD` | being downloaded now (Library: `incomplete` for a half download nobody is working on) |
+| download mark and `n %` | `LV_SYMBOL_DOWNLOAD` | being downloaded now (More: `incomplete` for a half download nobody is working on) |
 
-**Library.** One tile per package directory on the card (at most **32**, what
-the space cleanup handles, `kFwLibMax`) plus one **slot-only tile** for each
-slot image whose package is not on the card (a board flashed over USB; named
-`Slot A` when the image has no kit). At most 34 tiles. Order: the running
-image, the other slot's image, then the rest by display name (ASCII
-case-insensitive), newest version first. Footer: `SD: <library MB>/<limit MB>
-· A ▶ · B`. A package whose verdict is not installable shows the verdict text
-dimmed and still opens its card (Delete works).
+**More: the firmware on the SD card** (took over from the Library tab,
+2026-12-04). Below More's app rows, *Firmware on the SD card*: **one row per
+kit** (packages grouped by kit id; an image without one is a row of its own) at
+its newest usable version among the complete packages on the card (at most
+**32**, what the space cleanup handles, `kFwLibMax`) and the images in slots
+A/B, plus a row for a slot image the card has no copy of (a board flashed over
+USB; `Slot A` when it has no kit). Order: the running kit, the other slot's,
+then by display name. The right side reads `<version>` with `▶` when that
+version runs, `(▶ <running version>)` when an older one of the kit runs, `⚠`
+for a community build, the save mark when pinned; `incomplete` / `n %` /
+the verdict / `rolled back` dimmed. **A click runs the kit**: `Running now`
+for the running one; a switch (`kFwActRun`) when the other slot holds it; an
+install into the other slot and a restart (`kFwActInstallRun`) when only the
+card holds it -- also for a rolled-back slot whose package is on the card
+(written afresh). **A long press opens the kit card** (Pin, Delete, details,
+older versions). The rows exist only while More is open (a 250 ms timer drives
+`fw_views_poll()`); with no `IFwViewService` registered (host tests) there is no
+section. `FW_UI` reports `tab=more` and the row count while it is open.
 
-**Store.** The same grid over the cached catalog, two sections, **Official**
-then **Community** (`fwStoreOrder()`). A tile shows the kit's
+**Store.** A row of **shelves** -- **Music**, **Tools**, **Games**, the
+catalog's per-kit `category` (core `FwCategory`; a kit without one, or with an
+unknown one, is Music) -- and a **Community** checkbox, then a one-line status,
+then the grid of that shelf's kits: official only, or with the switch on
+**Official** then **Community** sections (`fwStoreOrder()`). The shelf and the
+switch stay as left until the next boot. With less room than two rows of tiles
+the grid shows what fits and scrolls (`fw_grid_create()`). A tile shows the kit's
 `fwShownVersion()` in that kit's channel: the newest stable, or the newest beta
 for a kit with no stable (so a beta-only kit is visible); the kit's Beta channel
 (Settings -> Updates) sees every version. Status line above the grid: `Checking
 the store...`, `Catalog of <server date>` (no wall clock offline, so a date and
 never "n days ago"), `Never fetched`, `Store unavailable - catalog of another
-board` / `- catalog unreadable`, then a second line with the WiFi refusal or the
-updater's error in words (`fw_updates_error_text()`).
+board` / `- catalog unreadable`, followed on the same line by ` - ` and the WiFi
+refusal or the updater's error in words (`fw_updates_error_text()`).
 
 **Updates.** A status block (`Running <version>, checked <date>` -- `checked`
 alone when the catalog's answer had no usable Date, `not checked yet` before the
@@ -115,13 +134,22 @@ in its channel (`fwStoreUpdates()`). *Owned* = complete packages with a kit
 slot only). A slot holding a newer build of the kit counts as owned at that
 version, so the row disappears while a slot already has it: the view says
 `Everything on the card is up to date.` while `FW_UPD_STATUS` may still say
-`available` for the running slot. **Update** is *Install* from the Store card
-(same questions). In the app, the **Over USB** block (CDC status, *Switch USB to
+`available` for the running slot. **Update** on the running kit's row is
+*Install and run* (download, the other slot, a restart into it); on any other
+kit's row it is *Download* (the package lands on the card and runs from More).
+With two or more rows, **Update all** queues every update
+(`fw_actions_update_all()`): the downloads one after the other, the running
+kit's install last, then the restart into it; community builds not accepted
+before are asked about once for the whole batch; a toast says how it went. The
+queue lives while the app does: leaving it lets the running job finish and
+drops the rest. **This firmware** lists the running kit's version and every
+app it was built with at the app's own version (`AppVersion::version`, `git
+describe --tags` of the app's submodule at build time; ` *` = built dirty). In the app, the **Over USB** block (CDC status, *Switch USB to
 CDC*, auto-accept checkbox, `core · git`, *Close*) ends the Updates page,
 unchanged from the one-page app; its focusables are the page's tail.
 
 **Kit card.** A full-screen overlay on `getOverlayParent()` (the top layer),
-opened from a Library, Store or older-versions row, with its own encoder group
+opened from a Store tile, an older-versions row or a long press on a row of More, with its own encoder group
 and a `ui_back_push()` handler (power click closes it and returns the encoder to
 the tile it came from; `lv_indev_restore_group()`, never a raw saved pointer).
 Contents: Back, icon (or letter), display name, `<version>  <slot letter>
@@ -134,7 +162,7 @@ a running app (`Pad Mixer`) when both are equal ignoring case, spaces, `-` and
 show a name. The card keeps all nine action buttons in its encoder group and
 **hides** the ones the plan does not show, so `ENC_GROUP` lists hidden buttons;
 what the encoder can reach is the truth (a test reads `ENC_FOCUS` while turning).
-A card opened from the Library also loads the catalog (`fw_views_want_store`),
+A card opened from More also loads the catalog (`fw_views_want_store`),
 for "in the catalog?" and the older versions.
 
 ## Where the data comes from (card files, the check that fills them)
@@ -205,7 +233,7 @@ device then still fetches only size 6 924 and re-validates what it got.
   pages are the same code, and its Download and Install work. A Sampler with a
   kit loaded is refused the radio by design (wifi.md), which is the usual `no_mem`.
 
-## Actions and their questions (fwCardPlan, community, older, replace, run now)
+## Actions and their questions (fwCardPlan, community, replace, warnings)
 
 `crosspad_gui::fwCardPlan(FwCardFacts)` (crosspad-gui, `FwCardActions.hpp`) decides which
 buttons are **shown** and which **enabled**; `fw_kit_card.cpp` fills the facts
@@ -214,14 +242,14 @@ is the only thing the UI adds. Every state is a crosspad-gui host test (`tests/t
 
 | Button | Shown when | Enabled | Does |
 |---|---|---|---|
-| **Run the new version** | this version was installed this boot and waits (`readyThis`) | always | `Run the new version now?` -> `fw_flow_switch_and_restart()` |
+| **Run the new version** | this version was installed this boot and waits (`readyThis`) | always | `fw_flow_switch_and_restart()` |
 | **Pin** / **Unpin** | the package is on the card | not while this version is being downloaded or installed | `.pinned` written / removed on the worker |
 | **Delete from card** | on the card **and not pinned** (unpin first: pin means keep) | only when the image is **in no slot** and not busy; shown disabled with `Installed in slot X - it cannot be deleted` while a slot has it | confirm, then the worker removes it; **the worker refuses a slot package too** (the line nothing crosses) |
-| **Run** (`Try this slot again` when that slot is rolled back) | the image is in the **other** slot and was not just installed | updater idle | confirm (rolled back: `Slot X did not start last time. Try it once more?`), then `fw_flow_switch_and_restart()`; a rolled-back slot is cleared first |
-| **Install and run** (`Reinstall` when the other slot rolled this image back) | a **complete** package on the card, no slot has the image (or the other slot rolled it back) | installable verdict and updater idle; disabled with `Cannot be installed: <verdict>` | question chain below, then `fw_flow_install_and_restart()` -- **no network** |
+| **Run** (`Try this slot again` when that slot is rolled back) | the image is in the **other** slot and was not just installed | updater idle | community warning if due, then `fw_flow_switch_and_restart()` -- no confirmation unless the image has no `CPFI` block or the bootloader no rollback; a rolled-back slot is cleared first |
+| **Run** (`Reinstall` when the other slot rolled this image back) | a **complete** package on the card, no slot has the image (or the other slot rolled it back) | installable verdict and updater idle; disabled with `Cannot be installed: <verdict>` | question chain below, then `fw_flow_install_and_restart()` -- **no network** |
 | **Resume download** | a package on the card that is **not** complete, in the catalog | updater idle and not this version | `fw_updater_download_start(kit, version, false)` |
 | **Download** | not on the card, in the catalog, no slot has it | updater idle | download only; the tile shows `n %`, the card a status line |
-| **Install** (`Reinstall` when rolled back) | as Download | updater idle | download **and** install into the other slot, then `Run the new version now?` |
+| **Install and run** (`Reinstall` when rolled back) | as Download | updater idle | download **and** install into the other slot, then the restart into it while the app is still open |
 
 Consequences worth knowing:
 - **The running image offers nothing** except Pin/Unpin (when on the card): the
@@ -235,26 +263,32 @@ Consequences worth knowing:
   knows that version, the Store actions as above.
 - Delete is **absent** (not just disabled) while a package is pinned.
 
-**The questions before an install** (`fw_actions.cpp`, in this order; declining
-any of them does nothing), for *Install and run* and *Install*:
-1. **Community warning** -- before the first install of a community build:
-   `CrossPad CI built this firmware from community code. The CrossPad team has
-   not tested it. Continue?` Accepting is remembered per kit in `.community_ok`
-   once the install has started (shared by both slots). Download alone does not ask.
-   The tier is the **version's** (`FwStoreVersion::tier`), not the kit's newest: an
-   older community build of a kit promoted to official warns too. The catalog is
-   unsigned, so the download also refuses a signed manifest whose tier differs from
-   the catalog's (`mismatch`), as it does for the channel.
-2. **Older version?** -- when the version is below the newest known for the kit
-   (the Store tile's version in the kit's channel, or any version on the card):
-   `<v> is older than <newest>. Install it anyway?`
-3. The final step: *Install and run* confirms (`Install "<pkg>" (<kit>, <version>) to
-   slot X and restart into it.`; an image with no `CPFI` block is worded as unverifiable,
-   an older STM protocol adds `Built for an older pad controller protocol - it may
-   not work.`; a bootloader without rollback adds `Rollback unavailable: old
-   bootloader.`). *Install* asks **Replace the other firmware?** only when the other
-   slot is neither empty nor rolled back and holds another kit; otherwise it starts
-   at once.
+**The questions** (`fw_actions.cpp`; declining any of them does nothing).
+**Official firmware runs without one** (2026-12-04: the switch confirmation,
+the install confirmation, "older version?" and "Run the new version now?" are
+gone). Asked are only:
+1. **Community warning** -- before the first install of, or switch to, a
+   community build: `CrossPad CI built this firmware from community code. The
+   CrossPad team has not tested it. Continue?` Accepting is remembered per kit
+   in `.community_ok` once the install or switch has started (shared by both
+   slots). Download alone does not ask. The tier is the **version's**
+   (`FwStoreVersion::tier`), not the kit's newest: an older community build of a
+   kit promoted to official warns too. The catalog is unsigned, so the download
+   also refuses a signed manifest whose tier differs from the catalog's
+   (`mismatch`), as it does for the channel.
+2. **Replace the other firmware?** -- when the slot about to be written holds
+   firmware **the SD card has no complete copy of** (another kit, not empty, not
+   rolled back): `Slot X holds <kit> <version>, which is not on the SD card: it
+   will be gone.` A slot whose package is on the card is replaced without a word.
+3. **Warnings that exist for one target**, in one *Install firmware* / *Switch
+   firmware* dialog: an image with no `CPFI` block (unverifiable; when switching:
+   it will be rolled back after one boot), `Built for an older pad controller
+   protocol - it may not work.`, `Rollback unavailable: old bootloader.`
+
+An *Install and run* (Store card, Updates row of the running kit) that reaches
+`READY_TO_RESTART` restarts into the new version at once while the press's host
+is still open; closed in between, the Updates tab's *Run the new version* row
+and the status bar say it waits.
 
 Every follow-up dialog and every flow starts one LVGL cycle later (`lv_async_call`),
 because `ui_modal_confirm` restores the encoder group after its callback returns
@@ -300,7 +334,7 @@ from the build before it (launcher baseline then 490 352 B free):
 
 | What | PSRAM over the launcher |
 |---|---|
-| Library open | 40 952-47 988 B |
+| Library open (the tab removed 2026-12-04) | 40 952-47 988 B |
 | Library walked to tile 24 (six icons on screen) | 76 256-76 264 B |
 | Store tab, radio up (`leases=1`), no card | **96 836-121 764 B** (the spread is the settle sampling; budget 131 072) |
 | Kit card open over a tab | +47 436-47 452 B; +564-572 B kept after close |
@@ -346,7 +380,7 @@ snapshots as PNG) live in `components/crosspad-gui/tests/`.
 the UI with `ENC_*` and reads this instead of a screenshot:
 
 ```
-FWUI: tab=<library|store|updates|wifi|-> sel=<index|-> card=<kit@version|-> items=<n> selkey=<kit@version|-> host=<app|net|-> store=<ok|missing|format|other_board|-> busy=<0|1>
+FWUI: tab=<store|updates|wifi|more|-> sel=<index|-> card=<kit@version|-> items=<n> selkey=<kit@version|-> host=<app|net|-> store=<ok|missing|format|other_board|-> busy=<0|1>
 ```
 
 `items`, `sel`, `selkey` and `store` describe the **tab on screen**; network mode keeps
@@ -373,10 +407,10 @@ release whose kit packages carry icons). Its teardown removes the test catalog's
 
 | Situation | Outcome |
 |---|---|
-| No WiFi, WiFi refused, catalog unreachable | Store shows the last fetched catalog with its date and the reason; Library and Updates still work |
+| No WiFi, WiFi refused, catalog unreachable | Store shows the last fetched catalog with its date and the reason; More's firmware rows and Updates still work |
 | No cache file | `Never fetched` |
 | Cache written for another board revision | `Store unavailable - catalog of another board`; nothing of it is offered |
-| Cache truncated (card pulled mid-write), `"v":2`, or no kit parses | `Store unavailable - catalog unreadable`; the Store grid is empty, the Library works |
+| Cache truncated (card pulled mid-write), `"v":2`, or no kit parses | `Store unavailable - catalog unreadable`; the Store grid is empty, More's firmware rows work |
 | Icon missing, invalid or not fetched | the tile keeps its letter; the next check retries |
 | Detail file missing or without this version | the card shows the manifest's text, else `No description.` |
 | Package without `.complete` | `incomplete` / the live progress; the card offers *Resume download* and Delete |
@@ -384,7 +418,7 @@ release whose kit packages carry icons). Its teardown removes the test catalog's
 | Package changes under an open card (deleted over CDC, finished, installed) | the plan is recomputed from the next scan; actions act on the package name; deleting a vanished package is a no-op |
 | Community or older-version question declined | nothing happens |
 | Updater busy | other actions disabled; a refused press toasts `Busy - try again in a moment` |
-| Library scan finds no memory or no card | retried up to 4 times with doubling waits, then `Could not read the SD card` |
+| More's card scan finds no memory or no card | retried up to 4 times with doubling waits, then `Could not read the SD card` |
 | `no_mem` | once per showing, `wifi_fallback_offer()`; never in network mode |
 
 ## Traps
@@ -411,7 +445,7 @@ release whose kit packages carry icons). Its teardown removes the test catalog's
 - **Reading the slots on the worker is forbidden** (`fw_slots_get()` reads flash and
   the worker's stack is PSRAM); the LVGL thread reads them and hands copies to the views.
 - **Kit-card buttons are hidden, not removed**: `ENC_GROUP` lists them all.
-- **A card opened from the Library needs the catalog too**; `fw_views_want_store()` is
+- **A card opened from More needs the catalog too**; `fw_views_want_store()` is
   counted, the last user drops the ~5.4 kB.
 - **Teardown order matters:** `fw_actions_forget()` (an open confirm is answered "no" and
   hands the encoder back to the card), then `fw_kit_card_close()`, then the pages; leaving
@@ -424,8 +458,8 @@ release whose kit packages carry icons). Its teardown removes the test catalog's
 
 ## Known limitations
 
-- **32 packages.** The scan, the cleanup and the Library hold at most 32 package
-  directories (`kFwGcMaxPackages`, 34 tiles with the two slot-only ones); `FW_LIST`
+- **32 packages.** The scan, the cleanup and More's firmware rows hold at most 32 package
+  directories (`kFwGcMaxPackages`, 34 items with the two slot-only ones); `FW_LIST`
   prints 16. The 33rd package is on the card but not listed: its card keeps offering
   Download/Install although the catalog says `on_card`. Delete one package to see it.
 - **Touch swipes between tabs are disabled** in both hosts (a swipe would show a page

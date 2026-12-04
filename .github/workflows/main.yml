@@ -257,6 +257,20 @@ jobs:
           GIT_CONFIG_VALUE_0: "*"
         run: python3 tools/app_manager.py profile apply "${{ matrix.profile }}" --remove-extra
 
+      # Each app's own version (app_versions.json: the kit card's chips, the
+      # packages' manifests) is `git describe --tags` of its submodule; the
+      # checkout above is shallow and has no tags, which would leave bare shas.
+      # A failed fetch costs only the version text, never the build.
+      - name: App tags for their versions
+        shell: bash
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: "*"
+        run: |
+          git submodule foreach --quiet \
+            'git fetch --quiet --unshallow --tags origin 2>/dev/null || git fetch --quiet --tags origin 2>/dev/null || true'
+
       # Every pinned app's `requires` holds for the core/gui this cell builds
       # with (tools/deps_resolve.py; spec 2026-10-11 deps resolver). Other apps
       # stay on disk (see above), so check reads only the apps the profile names.
