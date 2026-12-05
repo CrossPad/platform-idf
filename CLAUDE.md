@@ -1163,6 +1163,7 @@ python3 tools/hil_stress_song.py --rounds 10   # PERF_ALL played under kit swaps
 python3 tools/hil_torture_song.py --actions 250 # every Arrange action at random (--seed): tracks, takes, chords, storms, blocks, FX, freeze/bounce, kit swaps, reopen
 python3 tools/hil_track_capacity.py            # a song built track by track to 8, played with chords at each count: what is safe
 python3 tools/hil_track_transitions.py --tracks 5   # kit loads, ARM, TRACKKIT, edits, PUNCH under a playing song: underruns, card time by task
+python3 tools/hil_touch_in_splash.py [--gesture swipe]   # a reset, then a contact while the boot splash plays: no panic, the screen comes up
 ```
 
 Device side of the command set: `main/hil_control.cpp` (add verbs there); the
