@@ -124,15 +124,23 @@ Two tool traps in the same session:
   `tools/ledshow.py` exist because of that, and the board in front of this camera was port
   7, which no name in the list announces.
 
-## Still open: the DAW host scripts count the rows the other way
+## Settled: DAW Control's control mode uses the same order
 
-`components/crosspad-dawcontrol/host/fl_studio/device_CrossPad.py:85` and
-`.../host/ableton/CrossPad/crosspad.py:75` both carry the comment "pad index = row * 4 +
-column, **row 0 at the top**", and the control-mode map under that reading (PLAY / STOP /
-RECORD / LOOP on pads 0..3, the mute block on 8..15) therefore sits on the row opposite to
-the one a DAW grid shows. That is two readings of one board inside one product, and it is
-an open question for whoever owns the `crosspad-dawcontrol` repo: either the scripts mean what the case and the device
-screen mean, in which case their layout is wrong, or control mode is deliberately mirrored
-to the DAW's screen, in which case the comment needs to say so and the mapping needs to be
-pinned by a test. Settle it with the photograph above: paint pads 0..3 and see which row
-the grid in FL Studio highlights.
+The DAW Control host scripts once said the opposite. `host/fl_studio/device_CrossPad.py`,
+`host/ableton/CrossPad/crosspad.py`, `host/reaper/CrossPad.lua` and the app's README
+described the control-mode map as "pad index = row * 4 + column, **row 0 at the top**".
+The firmware does not remap anything: `DawControlPadLogic::onPadPress` sends `padIdx`
+as it came from `PadManager` (the control-mode `pad` frame, or note `baseNote_ + padIdx`
+in keyboard mode), and the host lights the same index back. So the map is in the order
+above, and only the words were wrong:
+
+| pads (index) | printed on the case | control mode |
+|---|---|---|
+| 0..3 | PAD 1-4, bottom row | Play · Stop · Record · Loop (REAPER: Repeat) |
+| 4..7 | PAD 5-8 | FL: Pattern - / + ; Live, REAPER: previous / next track · Metronome · Undo |
+| 8..15 | PAD 9-16, top two rows | mutes, PAD 9 = channel / track 1 |
+
+The comments and the README were corrected in crosspad-dawcontrol PR #4 (docs only, the
+indices did not move). Whether the transport should move to the top row is a separate
+product decision; if it ever does, change the `CTRL_*` constants in all three scripts
+together and re-check with the `LED_HOST` photograph above.
