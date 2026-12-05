@@ -16,7 +16,27 @@ if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/.vscode/settings.json"
     endif()
 endif()
 
+# The repository's git hooks (tools/githooks: pre-push refuses a gitlink to a
+# submodule commit that is not on GitHub, which CI cannot check out). Set on a
+# clone with no hooks path of its own; one that has one keeps it.
+find_package(Git QUIET)
+if(GIT_FOUND AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/tools/githooks/pre-push")
+    execute_process(COMMAND "${GIT_EXECUTABLE}" config --get core.hooksPath
+                    WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"
+                    RESULT_VARIABLE _hooks_unset OUTPUT_QUIET ERROR_QUIET)
+    if(_hooks_unset EQUAL 1)
+        execute_process(COMMAND "${GIT_EXECUTABLE}" config core.hooksPath tools/githooks
+                        WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}" OUTPUT_QUIET ERROR_QUIET)
+        message(STATUS "git hooks: core.hooksPath set to tools/githooks (pre-push checks submodule commits)")
+    endif()
+endif()
+
 add_compile_options(-DUSE_LVGL -DCROSSPAD_REGISTER_APP_NAMED_FUNCTIONS)
+# GCC's IPA-SRA makes a private copy of a small inline function in every file
+# that calls it (std::string::_M_create was in the image 38 times): 27 kB of
+# .flash.text, a 64 kB page of PSRAM (config/image_budget.json). The hot paths
+# turn it back on (main/CMakeLists.txt, _hot_flags).
+add_compile_options(-fno-ipa-sra)
 
 # ---------------------------------------------------------------------------
 # The board revision's sdkconfig, and compile-time configuration for the

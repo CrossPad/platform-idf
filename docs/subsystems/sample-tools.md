@@ -186,13 +186,20 @@ merge does).
   first cut snapped before the loop's start takes the start with it. FREE
   plays from a cut with ATK (`slice_sound()`), as the kit's pad does, so a cut
   played there neither clicks nor hides ATK.
-- FILES in both apps browses the whole card (`requestFolder(dir)` ->
-  `CardFolder`): folders, then WAVs, by name, 40 rows a page, never above
-  `/sdcard`, at most 2000 entries. The names are one block of text with an
-  offsets table, not a string each: allocations up to 64 B come from internal
-  RAM (`SPIRAM_MALLOC_ALWAYSINTERNAL`), and a folder of a few hundred samples
-  would have emptied it. A WAV the reader cannot take (24-bit, compressed)
-  says so when it is opened.
+- FILES in both apps (and Pitch Play's "The card ..." and EDIT's ADD) opens
+  crosspad-gui's file explorer (`lv_CreateFileExplorer`, crosspad-gui 2.15),
+  the one the Sampler's pad and pitched editors pick samples with: folders on
+  the left, what the highlighted one holds on the right, each by name, 40
+  rows a page, the whole card reachable, opened on
+  `/crosspad/recordings` and then the folder last looked in. Its paths are
+  the card's (`/crosspad/...`); the Recorder and the Slicer hand the tools
+  `IGuiPlatform::storagePath()` of them. A listing is one block of names with
+  an offsets table, not a string each: allocations up to 64 B come from
+  internal RAM (`SPIRAM_MALLOC_ALWAYSINTERNAL`), and a folder of a few hundred
+  samples would have emptied it. A WAV the reader cannot take (24-bit,
+  compressed) says so when it is opened. `requestFolder(dir)` -> `CardFolder`
+  stays for the listings that are not a browser (the kit browser's and Pitch
+  Play's take lists, the Sequencer's library).
 - **Slice kits** (core 2.5, `SampleToolsEngine::doExport()`): KIT writes
   `/sdcard/crosspad/slicer/<name>/kit.json` (the kit browser's SLICE list is that
   folder) and **one** WAV,
@@ -257,6 +264,16 @@ closing the editor mid-render hands the pad to the load task. Traps: copies
 accumulate, one per setting tried; and a copy the player has open (its handle
 cache keeps files after a reload) cannot be deleted until it lets go -- a
 restart does. Folders starting with a dot are not listed by the card browser.
+
+**TR, the whole kit at once.** The Sampler's top row has TR beside the kit's
+name (`sampler_panel.cpp`, hidden for a Pitch kit): turned with the encoder,
+-12..+12 semitones, it is the kit's `"pitch"` (`KitInfo::pitch`, the field the
+Slicer's PITCH writes) and sets every pad to its own PITCH plus TR in the
+native engine on the detent (`setPadPitch`, no file read or rendered). It is
+kept with the kit in memory and written to kit.json only when the kit is
+saved; a take builds it in (`buildTakeSpec()`). The pad editor's PITCH steps
+the pad to its own value plus TR. Measured on the board (HIL SINE A, mixer
+USB bus): pad 1 300 -> 599 Hz and pad 6 1410 -> 2820 Hz at TR +12.
 
 ## Hits
 

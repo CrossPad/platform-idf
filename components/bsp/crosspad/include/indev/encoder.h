@@ -13,6 +13,7 @@
 #include "crosspad-gui/theme/crosspad_theme.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
 #include "indev/encoder_hil.h"
+#include "crosspad-gui/components/encoder_accel.h"
 #include <cstdio>
 
 extern lv_group_t *encoderTop_group;
@@ -65,7 +66,10 @@ void encoderTop_read(lv_indev_t *indev, lv_indev_data_t *data)
     // Steps are + where the STM's count rises (one physical direction);
     // negate so GUI focus moves the way the user expects (matches the prior
     // last-minus-current convention this rewrite replaced).
-    data->enc_diff = -ddiff + encoderTop_hil_diff().exchange(0);
+    // A fast turn steps further where Settings -> Encoder speed-up allows it;
+    // an injected ENC_ROTATE stays exactly what the scenario asked for.
+    data->enc_diff = crosspad_gui::encoder_accel_steps(indev, lv_tick_get(), -ddiff) +
+                     encoderTop_hil_diff().exchange(0);
 
     const uint32_t now_ms = lv_tick_get();
     const bool hil_held = (int32_t)(encoderTop_hil_press_until().load() - now_ms) > 0;
