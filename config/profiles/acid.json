@@ -6,7 +6,7 @@
   "platform": "esp-idf",
   "features": {},
   "standalone": "Acid",
-  "top_bar": true,
+  "top_bar": false,
   "sample_engine": false,
   "radio": false,
   "apps": {
