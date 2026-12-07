@@ -74,9 +74,18 @@ points (`fw_store_view_*`, `fw_updates_view_*`,
 The tab bar is reachable by encoder and touch. In the app the tabview's content
 is not scrollable: a swipe would slide to a page that is not built.
 
-**Tiles.** 3 per row, 2 rows at rest (`fw_grid_create()`, `kRowsShown`), 48 px
-icon or, while it has none, the first letter of the name (ASCII upper-cased,
-UTF-8 aware), the display name and a meta line. Focus is an outline drawn
+**Look (2026-12-08).** The views wear the home map's palette and shapes
+(`fw_views_common.h`: `kFwBg` 0x16181B, `kFwCell` 0x20242A, `kFwText`, `kFwDim`,
+`kFwWarn` amber; radius 5, a 4 px coloured edge, a white 2 px focus edge): flat
+tab titles underlined in the theme colour, `fw_button()` keys (the main action in
+the theme colour, the rest cell-coloured), `fw_panel()` boxes, `fw_section_label()`
+heads in small dim capitals, `fw_tag()` tags. An edge in the theme colour = on
+the card / running; amber = community or a slot that did not start.
+
+**Tiles.** 2 per row, wide (`fw_grid_create()`): the 48 px icon on the left or,
+while it has none, the first letter of the name (ASCII upper-cased, UTF-8
+aware), the display name and a meta line beside it, each one line cut with
+dots; as many rows as the page holds (two on the board), the rest scrolled to. Focus is an outline drawn
 inside the tile (a border would move the content; an outline outside is
 clipped by the grid). A tile whose item cannot be used is dimmed. Meta line
 badges, all from glyphs the fonts have:
@@ -96,10 +105,11 @@ its newest usable version among the complete packages on the card (at most
 **32**, what the space cleanup handles, `kFwLibMax`) and the images in slots
 A/B, plus a row for a slot image the card has no copy of (a board flashed over
 USB; `Slot A` when it has no kit). Order: the running kit, the other slot's,
-then by display name. The right side reads `<version>` with `▶` when that
-version runs, `(▶ <running version>)` when an older one of the kit runs, `⚠`
-for a community build, the save mark when pinned; `incomplete` / `n %` /
-the verdict / `rolled back` dimmed. **A click runs the kit**: `Running now`
+then by display name. A row is a map cell: the name over
+its state in words (`▶ running · slot A`, `slot B`, `newer`, `on the card`, then
+`· ⚠ community`, `· <save> kept`; `incomplete download`, `downloading n %`, the
+verdict, `⚠ slot B - did not start`, dimmed), the version on the right, the edge
+in the theme colour for the running image and amber for community. **A click runs the kit**: `Running now`
 for the running one; a switch (`kFwActRun`) when the other slot holds it; an
 install into the other slot and a restart (`kFwActInstallRun`) when only the
 card holds it -- also for a rolled-back slot whose package is on the card
@@ -110,7 +120,7 @@ section. `FW_UI` reports `tab=more` and the row count while it is open.
 
 **Store.** A row of **shelves** -- **Music**, **Tools**, **Games**, the
 catalog's per-kit `category` (core `FwCategory`; a kit without one, or with an
-unknown one, is Music) -- and a **Community** checkbox, then a one-line status,
+unknown one, is Music) as one segmented key -- and a **Community** switch, then a one-line status,
 then the grid of that shelf's kits: official only, or with the switch on
 **Official** then **Community** sections (`fwStoreOrder()`). The shelf and the
 switch stay as left until the next boot. With less room than two rows of tiles
@@ -123,39 +133,47 @@ never "n days ago"), `Never fetched`, `Store unavailable - catalog of another
 board` / `- catalog unreadable`, followed on the same line by ` - ` and the WiFi
 refusal or the updater's error in words (`fw_updates_error_text()`).
 
-**Updates.** A status block (`Running <version>, checked <date>` -- `checked`
-alone when the catalog's answer had no usable Date, `not checked yet` before the
-first check that succeeded -- or the job in progress), **Check now**, a hidden **Run the new version** row (shown while the
-updater is in `READY_TO_RESTART`), **Settings** (opens the Settings app on B's
-Updates page; absent in network mode), then *For the kits on the card*: one row
-`<kit> <have> -> <new>` with **Update** per owned kit that has a newer version
+**Updates.** A panel on top: the headline (`Up to date`, `1 update`, `n updates`
+in the theme colour, `No catalog yet`), **Check now**, the status line under it
+(`Running <version>, checked <date>` -- `checked` alone when the catalog's answer
+had no usable Date, `not checked yet` before the first check that succeeded --
+or the job in progress, with a progress bar while a download or an install
+runs), a hidden **Run the new version** key (shown while the updater is in
+`READY_TO_RESTART`) and **Update all** (two or more updates). Then *UPDATES*:
+one row per owned kit that has a newer version (its name, `<have> > <new>`
+under it, **Update**; the running kit's row has the theme-coloured edge)
 in its channel (`fwStoreUpdates()`). *Owned* = complete packages with a kit
 **plus the kits in slots A and B** (a board flashed over USB holds its kit in a
 slot only). A slot holding a newer build of the kit counts as owned at that
 version, so the row disappears while a slot already has it: the view says
-`Everything on the card is up to date.` while `FW_UPD_STATUS` may still say
+`Up to date` while `FW_UPD_STATUS` may still say
 `available` for the running slot. **Update** on the running kit's row is
 *Install and run* (download, the other slot, a restart into it); on any other
 kit's row it is *Download* (the package lands on the card and runs from More).
-With two or more rows, **Update all** queues every update
+**Update all** queues every update
 (`fw_actions_update_all()`): the downloads one after the other, the running
 kit's install last, then the restart into it; community builds not accepted
 before are asked about once for the whole batch; a toast says how it went. The
 queue lives while the app does: leaving it lets the running job finish and
-drops the rest. **This firmware** lists the running kit's version and every
+drops the rest. *THIS FIRMWARE* (a panel) lists the running kit's version and every
 app it was built with at the app's own version (`AppVersion::version`, `git
-describe --tags` of the app's submodule at build time; ` *` = built dirty). In the app, the **Over USB** block (CDC status, *Switch USB to
-CDC*, auto-accept checkbox, `core · git`, *Close*) ends the Updates page,
-unchanged from the one-page app; its focusables are the page's tail.
+describe --tags` of the app's submodule at build time; ` *` = built dirty), then
+*Channel, check at startup* with **Settings** (opens the Settings app on B's
+Updates page; absent in network mode). In the app, the **Over USB** block (a
+panel: CDC status, *Switch USB to CDC*, an auto-accept switch, `core · git`; then
+*Close*) ends the Updates page; Settings and its focusables are the page's tail,
+behind the rows.
 
 **Kit card.** A full-screen overlay on `getOverlayParent()` (the top layer),
 opened from a Store tile, an older-versions row or a long press on a row of More, with its own encoder group
 and a `ui_back_push()` handler (power click closes it and returns the encoder to
 the tile it came from; `lv_indev_restore_group()`, never a raw saved pointer).
-Contents: Back, icon (or letter), display name, `<version>  <slot letter>
-<check> <warning>`, description, **app chips**, `size · channel · tier · by
-author`, *What's new* (the notes, hidden when empty), a status line, the action
-buttons, and *Older versions (n)* (collapsed; each row opens that version's card,
+Contents, the keys on screen without a scroll: a head (a Back key, the icon (or
+letter) on a cell, display name, `<version>  <slot letter> <check> <warning>`),
+tags (`official` in the theme colour or `community` amber, `stable` / `beta`,
+size, `by author`), a status line, the action keys (run / install in the theme
+colour, Delete in red), then the description, *APPS* (the app chips), *WHAT'S
+NEW* (the notes, hidden when empty), and *Older versions (n)* (collapsed; each row opens that version's card,
 and installing it asks first). Chips: the profile's app id (`pad-mixer`) matches
 a running app (`Pad Mixer`) when both are equal ignoring case, spaces, `-` and
 `_`; the first 4 matches show their launcher icon, the rest (and unmatched ids)
@@ -224,7 +242,8 @@ device then still fetches only size 6 924 and re-validates what it got.
   check shows the same way, passively (`fw_views_wifi_reason()`), until a press
   or a job; `busy` is not shown.
 - `no_mem` (the lease's own gate, or the radio's gate after the lease) calls
-  `wifi_fallback_offer()` **once per showing** and never from a timer, a verb or a
+  `wifi_fallback_offer()` **once per showing, and not again unasked for 10 minutes**
+  (a tab flipped back and forth asks once; Check now asks at once) and never from a timer, a verb or a
   background path; a refused Download/Install press, and a check the user
   started, offer it too. **Nothing is ever offered in network mode** (`net_mode_active()`),
   from timers or from verbs. With a kit card open the offer gives the encoder back

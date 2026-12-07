@@ -17,6 +17,7 @@
 #include "crosspad/CrosspadCoreVersion.hpp"
 #include "NvsSettingsStore.hpp"
 #include "crosspad-gui/fw/fw_app.h"
+#include "crosspad-gui/fw/fw_views_common.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
 
 #include "fw_slots.h"
@@ -28,7 +29,6 @@ extern lv_group_t * encoderTop_group;
 
 static const char * TAG = "update_app";
 
-static const lv_color_t kColorMuted = lv_color_make(140, 140, 140);
 static const lv_color_t kColorWarn  = lv_color_make(255, 160, 0);
 
 static lv_group_t * s_group = nullptr;   // the app's encoder group, where the Restore Audio buttons go
@@ -120,67 +120,57 @@ static void on_close_cb(lv_event_t * e) {
     }
 }
 
-static lv_obj_t * make_section_header(lv_obj_t * container, const char * text) {
-    lv_obj_t * lbl = lv_label_create(container);
-    lv_label_set_text(lbl, text);
-    lv_obj_set_width(lbl, LV_PCT(100));
-    lv_obj_set_style_text_color(lbl, CROSSPAD_THEME_PRIMARY, 0);
-    lv_obj_set_style_text_font(lbl, &lv_font_montserrat_14, 0);
-    lv_obj_set_style_pad_top(lbl, 4, 0);
-    return lbl;
-}
-
 /* The Over USB block, in screen order: status, Switch USB to CDC, auto-accept,
- * the versions, Close. Its focusables go to `group` in that order. */
+ * the versions, Close -- in the Firmware views' look. Its focusables go to
+ * `group` in that order. */
 static void build_usb_block(lv_obj_t * parent, lv_group_t * group) {
     s_usbBox = lv_obj_create(parent);
     lv_obj_remove_style_all(s_usbBox);
     lv_obj_set_size(s_usbBox, LV_PCT(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(s_usbBox, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(s_usbBox, 6, 0);
+    lv_obj_set_style_pad_row(s_usbBox, kFwPad, 0);
 
-    make_section_header(s_usbBox, "Over USB");
+    fw_section_label(s_usbBox, "OVER USB");
+    lv_obj_t * panel = fw_panel(s_usbBox);
 
-    s_usb_status_label = lv_label_create(s_usbBox);
-    lv_obj_set_style_text_font(s_usb_status_label, &lv_font_montserrat_10, 0);
+    s_usb_status_label = lv_label_create(panel);
+    lv_obj_add_style(s_usb_status_label, fw_views_text_style(), 0);
     lv_obj_set_width(s_usb_status_label, LV_PCT(100));
     lv_label_set_long_mode(s_usb_status_label, LV_LABEL_LONG_WRAP);
 
-    s_switch_btn = lv_button_create(s_usbBox);
-    lv_obj_add_style(s_switch_btn, &styleButton, 0);
+    s_switch_btn = fw_button(panel, LV_SYMBOL_USB "  Switch USB to CDC", FwButtonKind::Normal, group);
     lv_obj_set_width(s_switch_btn, LV_PCT(100));
-    lv_obj_t * sw_label = lv_label_create(s_switch_btn);
-    lv_obj_center(sw_label);
-    lv_label_set_text(sw_label, LV_SYMBOL_USB "  Switch USB to CDC");
-    lv_obj_set_style_text_font(sw_label, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_bg_color(s_switch_btn, kFwBg, 0);   // a key on the panel, not the panel's colour
     lv_obj_add_event_cb(s_switch_btn, on_switch_usb_cb, LV_EVENT_CLICKED, NULL);
-    lv_group_add_obj(group, s_switch_btn);
 
-    s_auto_accept_cb = lv_checkbox_create(s_usbBox);
-    lv_checkbox_set_text(s_auto_accept_cb, "Auto-accept updates over USB");
-    lv_obj_set_style_text_font(s_auto_accept_cb, &lv_font_montserrat_10, 0);
-    lv_obj_set_style_text_color(s_auto_accept_cb, lv_color_white(), 0);
+    lv_obj_t * row = lv_obj_create(panel);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t * auto_label = lv_label_create(row);
+    lv_obj_add_style(auto_label, fw_views_text_style(), 0);
+    lv_label_set_text(auto_label, "Auto-accept updates over USB");
+    lv_obj_align(auto_label, LV_ALIGN_LEFT_MID, 0, 0);
+    s_auto_accept_cb = lv_switch_create(row);
+    lv_obj_set_size(s_auto_accept_cb, 34, 18);
+    lv_obj_set_style_bg_color(s_auto_accept_cb, kFwBg, 0);
+    lv_obj_set_style_bg_color(s_auto_accept_cb, CROSSPAD_THEME_PRIMARY, LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(s_auto_accept_cb, kFwText, LV_PART_KNOB);
+    lv_obj_align(s_auto_accept_cb, LV_ALIGN_RIGHT_MID, 0, 0);
     if (nvs_get_auto_accept()) lv_obj_add_state(s_auto_accept_cb, LV_STATE_CHECKED);
     lv_obj_add_event_cb(s_auto_accept_cb, on_auto_accept_changed, LV_EVENT_VALUE_CHANGED, NULL);
     lv_group_add_obj(group, s_auto_accept_cb);
 
     const esp_app_desc_t * app_desc = esp_app_get_description();
-    lv_obj_t * version_label = lv_label_create(s_usbBox);
+    lv_obj_t * version_label = lv_label_create(panel);
     lv_label_set_text_fmt(version_label, "core %s \xC2\xB7 git %s", CROSSPAD_CORE_VERSION, app_desc->version);
     lv_obj_set_width(version_label, LV_PCT(100));
     lv_label_set_long_mode(version_label, LV_LABEL_LONG_DOT);
-    lv_obj_set_style_text_color(version_label, kColorMuted, 0);
-    lv_obj_set_style_text_font(version_label, &lv_font_montserrat_10, 0);
+    lv_obj_add_style(version_label, fw_views_dim_style(), 0);
 
-    s_close_btn = lv_button_create(s_usbBox);
-    lv_obj_add_style(s_close_btn, &styleButton, 0);
+    s_close_btn = fw_button(s_usbBox, LV_SYMBOL_CLOSE "  Close", FwButtonKind::Normal, group);
     lv_obj_set_width(s_close_btn, LV_PCT(100));
-    lv_obj_t * close_label = lv_label_create(s_close_btn);
-    lv_obj_center(close_label);
-    lv_label_set_text(close_label, LV_SYMBOL_CLOSE "  Close");
-    lv_obj_set_style_text_font(close_label, &lv_font_montserrat_14, 0);
     lv_obj_add_event_cb(s_close_btn, on_close_cb, LV_EVENT_CLICKED, NULL);
-    lv_group_add_obj(group, s_close_btn);
 
     update_usb_status_ui();
 }
