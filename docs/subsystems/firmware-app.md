@@ -117,7 +117,10 @@ name (~90 px, so a build between tags is shortened by `fw_short_version()`:
 `1.1.5-5-gaf6d0d8-dirty` reads `1.1.5+5*`): `▶ 1.1.5` running, `0.9.0 · slot
 B`, `1.2.0 · newer`, the version alone on the card, then ` ⚠` community and
 ` <save>` kept; `<download> n %`, `<download> incomplete`, the verdict and
-`⚠ did not start` are dimmed. The edge is the theme colour for the running
+`⚠ did not start` are dimmed. A kit the cached catalog (`.catalog.json`, no
+network; the page loads it while open) has a newer version of in its channel --
+newer than every copy on the board and the card -- gets a third line in the
+theme colour, `> 1.1.7 available` (`FwTileView::note`). The edge is the theme colour for the running
 image, amber for community and a rolled-back slot. **A click runs the kit**:
 `Running now` for the running one; a switch (`kFwActRun`) when the other slot
 holds it; an install into the other slot and a restart (`kFwActInstallRun`)
