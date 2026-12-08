@@ -25,7 +25,8 @@ in `main/app/update/update_app.cpp`) is a launcher of kit tiles in two tabs:
 Games -- with community builds behind a switch) and **Updates** (kits on the
 card with a newer version, *Update all*, the running firmware's app versions,
 plus the *Over USB* block). What is **on the SD card** is run from **More** on
-the home map (crosspad-gui `fw_sd_kits.cpp`): a row per kit, a click runs it.
+the home map, or from **Load App from SD** on the grid and list home screens
+(crosspad-gui `fw_sd_kits.cpp`): a tile per kit, a click runs it.
 Official firmware runs without a question; only community builds are warned
 about (see Actions). A tile opens a full-screen **kit card** (description, app
 chips with each app's version, notes, older versions) whose buttons come from crosspad-gui's `fwCardPlan()`.
@@ -99,24 +100,33 @@ badges, all from glyphs the fonts have:
 | download mark and `n %` | `LV_SYMBOL_DOWNLOAD` | being downloaded now (More: `incomplete` for a half download nobody is working on) |
 
 **More: the firmware on the SD card** (took over from the Library tab,
-2026-12-04). Below More's app rows, *Firmware on the SD card*: **one row per
-kit** (packages grouped by kit id; an image without one is a row of its own) at
-its newest usable version among the complete packages on the card (at most
+2026-12-04; tiles since 2026-12-08). More is a page: the head (`More`, `hold a
+kit: details`), the apps no pad opens as keys two a row under *APPS* (only when
+there are any; more than two rows scroll), then the kits as the Store's tiles
+(icon, name, one line), the slots under **On this board**, the rest under **On
+the SD card**. The same tiles are a page of their own, **Load App from SD**
+(`fw_sd_app_create()`, registered by `update_app.cpp` with `sd_app.png`), on
+the grid and list home screens; More leaves that entry out. **One tile per
+kit** (packages grouped by kit id; an image without one is a tile of its own)
+at its newest usable version among the complete packages on the card (at most
 **32**, what the space cleanup handles, `kFwLibMax`) and the images in slots
-A/B, plus a row for a slot image the card has no copy of (a board flashed over
+A/B, plus a tile for a slot image the card has no copy of (a board flashed over
 USB; `Slot A` when it has no kit). Order: the running kit, the other slot's,
-then by display name. A row is a map cell: the name over
-its state in words (`▶ running · slot A`, `slot B`, `newer`, `on the card`, then
-`· ⚠ community`, `· <save> kept`; `incomplete download`, `downloading n %`, the
-verdict, `⚠ slot B - did not start`, dimmed), the version on the right, the edge
-in the theme colour for the running image and amber for community. **A click runs the kit**: `Running now`
-for the running one; a switch (`kFwActRun`) when the other slot holds it; an
-install into the other slot and a restart (`kFwActInstallRun`) when only the
-card holds it -- also for a rolled-back slot whose package is on the card
-(written afresh). **A long press opens the kit card** (Pin, Delete, details,
-older versions). The rows exist only while More is open (a 250 ms timer drives
-`fw_views_poll()`); with no `IFwViewService` registered (host tests) there is no
-section. `FW_UI` reports `tab=more` and the row count while it is open.
+then the running kit's newer version, then by display name. The line under the
+name (~90 px, so a build between tags is shortened by `fw_short_version()`:
+`1.1.5-5-gaf6d0d8-dirty` reads `1.1.5+5*`): `▶ 1.1.5` running, `0.9.0 · slot
+B`, `1.2.0 · newer`, the version alone on the card, then ` ⚠` community and
+` <save>` kept; `<download> n %`, `<download> incomplete`, the verdict and
+`⚠ did not start` are dimmed. The edge is the theme colour for the running
+image, amber for community and a rolled-back slot. **A click runs the kit**:
+`Running now` for the running one; a switch (`kFwActRun`) when the other slot
+holds it; an install into the other slot and a restart (`kFwActInstallRun`)
+when only the card holds it -- also for a rolled-back slot whose package is on
+the card (written afresh). **A long press opens the kit card** (Pin, Delete,
+details, older versions), on the release (`TileGridConfig::held`). The tiles
+exist only while the page is open (a 250 ms timer drives `fw_views_poll()`);
+with no `IFwViewService` registered (host tests) there are none. `FW_UI`
+reports `tab=more`, the tile count and the selection while it is open.
 
 **Store.** A row of **shelves** -- **Music**, **Tools**, **Games**, the
 catalog's per-kit `category` (core `FwCategory`; a kit without one, or with an
@@ -426,10 +436,10 @@ release whose kit packages carry icons). Its teardown removes the test catalog's
 
 | Situation | Outcome |
 |---|---|
-| No WiFi, WiFi refused, catalog unreachable | Store shows the last fetched catalog with its date and the reason; More's firmware rows and Updates still work |
+| No WiFi, WiFi refused, catalog unreachable | Store shows the last fetched catalog with its date and the reason; More's firmware tiles and Updates still work |
 | No cache file | `Never fetched` |
 | Cache written for another board revision | `Store unavailable - catalog of another board`; nothing of it is offered |
-| Cache truncated (card pulled mid-write), `"v":2`, or no kit parses | `Store unavailable - catalog unreadable`; the Store grid is empty, More's firmware rows work |
+| Cache truncated (card pulled mid-write), `"v":2`, or no kit parses | `Store unavailable - catalog unreadable`; the Store grid is empty, More's firmware tiles work |
 | Icon missing, invalid or not fetched | the tile keeps its letter; the next check retries |
 | Detail file missing or without this version | the card shows the manifest's text, else `No description.` |
 | Package without `.complete` | `incomplete` / the live progress; the card offers *Resume download* and Delete |
@@ -477,7 +487,7 @@ release whose kit packages carry icons). Its teardown removes the test catalog's
 
 ## Known limitations
 
-- **32 packages.** The scan, the cleanup and More's firmware rows hold at most 32 package
+- **32 packages.** The scan, the cleanup and More's firmware tiles hold at most 32 package
   directories (`kFwGcMaxPackages`, 34 items with the two slot-only ones); `FW_LIST`
   prints 16. The 33rd package is on the card but not listed: its card keeps offering
   Download/Install although the catalog says `on_card`. Delete one package to see it.

@@ -17,6 +17,7 @@
 #include "crosspad/CrosspadCoreVersion.hpp"
 #include "NvsSettingsStore.hpp"
 #include "crosspad-gui/fw/fw_app.h"
+#include "crosspad-gui/fw/fw_sd_kits.h"
 #include "crosspad-gui/fw/fw_views_common.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
 
@@ -234,3 +235,16 @@ static const char * firmware_app_icon() {
 REGISTER_APP_PL(Firmware, nullptr, firmware_app_icon(),
                  lv_CreateUpdateApp, lv_UpdateApp_destroy,
                  nullptr, nullptr, nullptr, 8, "Firmware");
+
+// "Load App from SD": the grid and list home screens' way to the SD card's
+// firmware, the tiles More shows on the pad map (crosspad-gui fw_sd_kits.h;
+// More leaves this entry out). Written out, not REGISTER_APP: the name has spaces.
+static lv_obj_t * lv_CreateSdApp(lv_obj_t * parent, App *) { return fw_sd_app_create(parent); }
+
+void _register_LoadAppFromSD_app() {
+    static const crosspad::AppEntry entry = {
+        FW_SD_APP_NAME, "sd_app.png", lv_CreateSdApp, fw_sd_app_destroy, 7, nullptr,
+        true   // sd_app.png is a black glyph
+    };
+    crosspad::AppRegistry::getInstance().registerApp(entry);
+}
