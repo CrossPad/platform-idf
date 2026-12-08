@@ -1,0 +1,18 @@
+{
+  "name": "reps",
+  "display_name": "REPS",
+  "icon": "icons/reps.png",
+  "description": "Finger-drumming lessons: 117 looping grooves in 15 courses, every hit judged, reps, tempo and stars. A built-in drum kit. No sampler, no radio.",
+  "platform": "esp-idf",
+  "features": {},
+  "standalone": "Reps",
+  "top_bar": false,
+  "sample_engine": false,
+  "radio": false,
+  "apps": {
+    "reps": {
+      "track": "pinned",
+      "commit": "3a0edc7bce6a835c063015f2fe3d0576783a39f1"
+    }
+  }
+}
