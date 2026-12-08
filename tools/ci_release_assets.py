@@ -4,13 +4,15 @@
   ci_release_assets.py --tag v1.3.0 --dist dist --out out --matrix '<ci_matrix json>' --key key.pem
 
 dist/build-<rev>-<kit>/ is one matrix cell (CrossPad.bin, assets.bin,
-assets_id.txt, components.txt, bootloader/, partition_table/, CrossPad.elf). Every cell
+assets_id.txt, components.txt, app_versions.json, bootloader/, partition_table/,
+CrossPad.elf). Every cell
 becomes a signed package, published flat:
   CrossPad-<tag>-<rev>-<kit>.bin, -assets.bin, -icon.bin, -manifest.json,
   -manifest.sig
 The default kit's cells also keep the names the companion and CP Tools read:
   CrossPad-<tag>-<rev>.bin, -assets.bin, -bootloader.bin, -partition-table.bin, .elf
-CrossPad-<tag>-kits.json lists the kits with their tier and display fields for
+CrossPad-<tag>-kits.json lists the kits with their tier, display fields,
+category and apps' versions (each from the kit's first cell's manifest) for
 crosspad.app's /api/device/catalog. CrossPad-<tag>-components.json is the commit
 of every submodule the default kit was built from: its cells' components.txt, the
 build job's `git submodule status` after the kit's profile was applied -- a
@@ -41,6 +43,9 @@ LEGACY_FILES = (("CrossPad.bin", "{p}.bin"), ("assets.bin", "{p}-assets.bin"),
                 ("partition_table/partition-table.bin", "{p}-partition-table.bin"),
                 ("CrossPad.elf", "{p}.elf"))
 META_KEYS = ("display_name", "description", "author", "apps")
+# In a manifest only when the profile names a category and the cell's build
+# wrote app_versions.json (make_fw_package.py); left out of kits.json likewise.
+OPTIONAL_META_KEYS = ("category", "app_versions")
 
 
 def _validate(tag: str, cells: list[dict]) -> None:
@@ -122,7 +127,8 @@ def build_release(tag: str, dist: Path, out: Path, cells: list[dict], key: Path,
                 for name, pattern in LEGACY_FILES:
                     shutil.copyfile(src / name, staged / pattern.format(p=f"CrossPad-{tag}-{rev}"))
             entry = kits.setdefault(kit, {"kit": kit, "tier": tier, "revs": [],
-                                          **{k: manifest[k] for k in META_KEYS}})
+                                          **{k: manifest[k] for k in META_KEYS},
+                                          **{k: manifest[k] for k in OPTIONAL_META_KEYS if k in manifest}})
             entry["revs"].append(rev)
         doc = {"v": 1, "tag": tag, "kits": sorted(kits.values(), key=lambda k: k["kit"])}
         (staged / f"CrossPad-{tag}-kits.json").write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")

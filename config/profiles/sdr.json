@@ -3,6 +3,7 @@
   "display_name": "SDR",
   "icon": "icons/sdr.png",
   "description": "The board's own Wi-Fi radio as a receiver: 2.4 GHz spectrum, waterfall and I/Q on the panel, settings on the encoder. No WiFi or Bluetooth while it runs.",
+  "category": "tools",
   "platform": "esp-idf",
   "features": {},
   "standalone": "Sdr",

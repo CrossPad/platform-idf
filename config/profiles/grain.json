@@ -3,6 +3,7 @@
   "display_name": "GRAIN",
   "icon": "icons/grain.png",
   "description": "A granular synth and Repeater over one sample from the card, the inputs or the demo, with filter, crush, delay and reverb. No radio.",
+  "category": "music",
   "platform": "esp-idf",
   "features": {},
   "standalone": "Grain",

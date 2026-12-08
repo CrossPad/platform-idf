@@ -39,12 +39,13 @@ def setup(tmp_path):
     dist = tmp_path / "dist"
     cell(dist, "v1", "full", rev_num=1)
     cell(dist, "v2", "full")
-    cell(dist, "v2", "drums")
+    drums = cell(dist, "v2", "drums")
+    (drums / "app_versions.json").write_text(json.dumps({"apps": {"sampler": "v0.24.3", "arrange": "0.42.2"}}))
     profiles = tmp_path / "profiles"
     profile(profiles / "full.json", display_name="Full", description="The full kit.", apps=APPS)
     (profiles / "community").mkdir()
     profile(profiles / "community" / "drums.json", display_name="Drums", description="The drums kit.",
-            author="Ola", apps=APPS)
+            author="Ola", apps=APPS, category="games")
     cells = [{"rev": "v1", "kit": "full", "profile": "full", "tier": "official"},
              {"rev": "v2", "kit": "full", "profile": "full", "tier": "official"},
              {"rev": "v2", "kit": "drums", "profile": "community/drums", "tier": "community"}]
@@ -70,13 +71,16 @@ def test_release_files(tmp_path):
     m = json.loads((out / f"CrossPad-{TAG}-v2-drums-manifest.json").read_text())
     assert m["name"] == "drums-1.3.0-rc1" and m["tier"] == "community" and m["channel"] == "beta"
     assert m["display_name"] == "Drums" and "icon.bin" in m["files"]
+    assert m["category"] == "games" and m["app_versions"] == {"sampler": "0.24.3"}   # signed with the rest
     kits = json.loads((out / f"CrossPad-{TAG}-kits.json").read_text())
     assert kits == doc
     assert kits == {"v": 1, "tag": TAG, "kits": [
         {"kit": "drums", "tier": "community", "revs": ["v2"], "display_name": "Drums",
-         "description": "The drums kit.", "author": "Ola", "apps": ["mixer", "sampler"]},
+         "description": "The drums kit.", "author": "Ola", "apps": ["mixer", "sampler"],
+         "category": "games", "app_versions": {"sampler": "0.24.3"}},
+        # No app_versions.json in its cells (an older build job): no app_versions.
         {"kit": "full", "tier": "official", "revs": ["v1", "v2"], "display_name": "Full",
-         "description": "The full kit.", "author": "", "apps": ["mixer", "sampler"]}]}
+         "description": "The full kit.", "author": "", "apps": ["mixer", "sampler"], "category": "music"}]}
 
 
 def test_components_are_what_the_default_kit_was_built_from(tmp_path):

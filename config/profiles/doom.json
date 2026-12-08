@@ -3,6 +3,7 @@
   "display_name": "DOOM",
   "icon": "icons/doom.png",
   "description": "DOOM's shareware episode on the pads, the encoder and the panel, with its music. Quit Game goes back; pad 16 held at boot starts the main firmware.",
+  "category": "games",
   "platform": "esp-idf",
   "features": {},
   "standalone": "Doom",

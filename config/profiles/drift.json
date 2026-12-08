@@ -3,6 +3,7 @@
   "display_name": "Drift",
   "icon": "icons/drift.png",
   "description": "An ambient machine that plays itself: drones, melodies, textures and pulses on the pads, all in key, steered by XY and scenes. No sampler, no radio.",
+  "category": "music",
   "platform": "esp-idf",
   "features": {},
   "standalone": "Drift",

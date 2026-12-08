@@ -3,6 +3,7 @@
   "display_name": "ACID",
   "icon": "icons/acid.png",
   "description": "A synthesised 808-style drum machine and acid bass, each with its step sequencer on one clock. No samples, no sampler, no radio.",
+  "category": "music",
   "platform": "esp-idf",
   "features": {},
   "standalone": "Acid",

@@ -1024,10 +1024,20 @@ Details, numbers, limitations: [docs/subsystems/firmware-updates.md](docs/subsys
 
 The **Firmware** app (crosspad-gui `src/fw/fw_app.cpp`, registered with the
 Over USB block by `main/app/update/update_app.cpp`) is a launcher of kit
-tiles in three tabs: **Library** (the card and slots A/B), **Store** (the
-catalog B's check cached, Official then Community) and **Updates** (+ the Over
-USB block). A tile opens a full-screen **kit card** (description, apps, notes,
-older versions) whose buttons come from crosspad-gui's `fwCardPlan()`: a rolled-back
+tiles in two tabs: **Store** (the catalog B's check cached, on shelves Music /
+Tools / Games -- the catalog's per-kit `category`, core `FwCategory` -- with
+community kits behind a **Community** switch) and **Updates** (+ **Update all**,
+the running firmware's apps at their own versions, the Over USB block). **What
+is on the SD card runs from More** on the home map (crosspad-gui
+`fw_sd_kits.cpp`, was the Library tab): a row per kit at its newest version, a
+click switches to it or installs it into the other slot and restarts, a long
+press opens its card. **Official firmware runs without a question**; asked are
+only the community warning (once per kit), "replace?" when the slot to be
+written holds firmware with no copy on the card, and per-image warnings (no
+CPFI, old STM protocol, no rollback) -- `fw_actions.cpp`. A tile opens a
+full-screen **kit card** (description, apps with their versions -- `app_versions`
+from the profile build's `app_versions.json`, notes, older versions) whose
+buttons come from crosspad-gui's `fwCardPlan()`: a rolled-back
 slot is offered both *Try this slot again* and *Reinstall*, Delete is absent
 while pinned and refused for slot packages. Store/Updates hold a WiFi lease
 while shown and check once a minute at most (not during a trial boot); offline
