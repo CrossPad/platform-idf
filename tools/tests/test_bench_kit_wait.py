@@ -64,6 +64,6 @@ def test_flash_does_not_need_a_kit(monkeypatch):
         seen["kit"] = kit
         return bench.EXIT_BENCH        # stop right after: only the call matters
 
-    monkeypatch.setattr(hardware, "ensure", fake_ensure)
+    monkeypatch.setattr(bench, "ensure", fake_ensure)
     assert bench.cmd_flash(type("A", (), {"assets": False})()) == bench.EXIT_BENCH
     assert seen == {"kit": False}

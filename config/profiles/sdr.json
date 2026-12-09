@@ -16,9 +16,6 @@
     "# CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB is not set"
   ],
   "apps": {
-    "sdr": {
-      "track": "pinned",
-      "commit": "190dad85ec2ad76ab650c13eb0617649ee84aa83"
-    }
+    "sdr": { "track": "pinned", "commit": "190dad85ec2ad76ab650c13eb0617649ee84aa83" }
   }
 }

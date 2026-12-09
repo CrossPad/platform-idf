@@ -173,7 +173,10 @@ def test_main_yml_checks_ranges_in_every_official_cell():
     steps = doc["jobs"]["build"]["steps"]
     names = [s.get("name", "") for s in steps]
     i = names.index("Dependency ranges hold (${{ matrix.profile }})")
-    assert names.index("Apply the kit's profile (${{ matrix.profile }})") == i - 1
+    # After the profile is applied (the cell's own pins), before anything is built; steps
+    # that only fetch tags may sit between.
+    assert names.index("Apply the kit's profile (${{ matrix.profile }})") < i
+    assert i < next(n for n, name in enumerate(names) if name.startswith("Build (rev"))
     assert steps[i]["if"] == "matrix.tier == 'official'"
     assert steps[i]["run"] == 'python3 tools/deps_resolve.py check --profile "${{ matrix.profile }}"'
 
@@ -183,4 +186,8 @@ def test_the_repository_itself_is_consistent():
     if not (root / "components" / "crosspad-core" / "include").is_dir():
         pytest.skip("submodules not checked out")
     apps = json.loads((root / "config" / "profiles" / "full.json").read_text())["apps"]
+    # The build cells run this same check with every app checked out; a partial checkout
+    # (core and gui only) cannot read the apps' crosspad-app.json.
+    if not all((root / "components" / f"crosspad-{a}" / "crosspad-app.json").is_file() for a in apps):
+        pytest.skip("app submodules not checked out")
     assert dr.check_tree(root, sorted(apps)) == []

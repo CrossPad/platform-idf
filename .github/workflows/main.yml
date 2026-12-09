@@ -167,6 +167,54 @@ jobs:
           fi
           python3 tools/ci_matrix.py $all --revs "${REVS:-v2}" --github-output
 
+  # The host test suites, no board and no firmware build: tools/tests (pytest,
+  # the Python tools and the workflow files themselves) and main/tests
+  # (Catch2, the CDC text and the display-lock forwarder, under
+  # AddressSanitizer). Runs wherever the build does, so it is skipped for a
+  # pull request that only touches Markdown or docs/. Only crosspad-core and
+  # crosspad-gui are checked out: the C++ tests include core's headers and
+  # the floor test compiles crosspad_deps.h against both version headers;
+  # the rest is covered by the build cells (tools/deps_resolve.py check).
+  # The image has no pytest: a venv with the versions IDF's own Python env
+  # pins (tools/ci/idf-python-constraints.txt) for PyYAML and pyserial, and
+  # pytest pinned here, so the image's Python stays untouched.
+  host-tests:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    timeout-minutes: 20
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
+    container:
+      image: ghcr.io/crosspad/crosspad-ci:v5.5.5-1@sha256:d89e2175ab2371eca90278a6a8774108b9387775344b2bbf837eabc2a30036bd
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    permissions:
+      packages: read
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.SUBMODULE_PAT || github.token }}
+      - name: Submodules the tests read
+        shell: bash
+        run: git submodule update --init --depth 1 components/crosspad-core components/crosspad-gui
+
+      - name: Python tools (pytest)
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          . "$RUNNER_TEMP/venv/bin/activate"
+          pip install pytest==9.1.0 PyYAML==6.0.3 pyserial==3.5
+          python -m pytest -q -p no:cacheprovider tools/tests
+
+      - name: Firmware host tests (Catch2)
+        shell: bash
+        run: |
+          cmake -S main/tests -B "$RUNNER_TEMP/host-tests" -G Ninja
+          cmake --build "$RUNNER_TEMP/host-tests"
+          ctest --test-dir "$RUNNER_TEMP/host-tests" --output-on-failure
+
   build:
     needs: matrix
     # The default kit keeps the check names the main-branch ruleset requires
