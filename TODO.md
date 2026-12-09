@@ -37,13 +37,6 @@ znika stąd (historia jest w commitach).
       Opcje: minimalna liczba trafień, zanim krok jest oceniany, albo werdykt
       z sumy po krokach. Przy kitach z długimi samplami sprawdzić najpierw
       detektor onsetów.
-- [ ] **ESP wiesza się przy wyjściu z profilu audio po wielu minutach w nim.**
-      Ścieżka SysEx w profilu audio jest zdrowa; zawiesza się dopiero
-      przełączenie profilu: log kończy się na `usbd_uac: UAC Device
-      deinitialized`, a `usb_audio_bridge_deinit()` nigdy nie dochodzi do
-      swojego `Deinitialized` — czyli `usb_audio_port_stop()` albo
-      `switch_i2s_to_default()` (`main/usb_audio_bridge.c`). Czynnikiem jest
-      długość pobytu, nie strumień.
 - [ ] ESP potrafi przestać nadawać na USB MIDI OUT (RX i CDC żyją,
       `usb_drop=0` w `PAD_STATS`); ratunek `console --reset`. Ramki SysEx
       ponad 256 B są cięte z założenia (`SysExMaxSize = 256` w
@@ -54,12 +47,7 @@ znika stąd (historia jest w commitach).
       `LoadMainScreen()` zrzucającego cache obrazów; free wraca normalnie.
       Zbadać arenę/alokator obrazów (`main/lvgl_mem_psram.c`, `engine_arena.cpp`).
 - [ ] Tor USB audio: kontrola końca `.flash.text` względem granicy strony
-      PSRAM po buildzie (przekroczenie jest ciche: +64 kB PSRAM); TinyUSB ma
-      przestać dostarczać żądania (disconnect albo uninstall) przed
-      `uac_device_deinit()` w `main/usb_config_manager.cpp`: callbacki z zadania
-      TinyUSB (`tud_audio_set_itf_cb`, `tud_audio_set_itf_close_EP_cb`, żądania
-      sterujące, `tud_audio_feedback_params_cb`) czytają `s_uac_device`
-      i uchwyty zadań bez `s_mux`.
+      PSRAM po buildzie (przekroczenie jest ciche: +64 kB PSRAM).
 
 ## Wymaga rąk na ławce (nie zrobi tego żaden HIL)
 
