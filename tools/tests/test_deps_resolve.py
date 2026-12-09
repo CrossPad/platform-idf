@@ -186,4 +186,8 @@ def test_the_repository_itself_is_consistent():
     if not (root / "components" / "crosspad-core" / "include").is_dir():
         pytest.skip("submodules not checked out")
     apps = json.loads((root / "config" / "profiles" / "full.json").read_text())["apps"]
+    # The build cells run this same check with every app checked out; a partial checkout
+    # (core and gui only) cannot read the apps' crosspad-app.json.
+    if not all((root / "components" / f"crosspad-{a}" / "crosspad-app.json").is_file() for a in apps):
+        pytest.skip("app submodules not checked out")
     assert dr.check_tree(root, sorted(apps)) == []
