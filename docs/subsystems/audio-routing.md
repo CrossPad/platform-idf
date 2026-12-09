@@ -76,6 +76,25 @@ playing while USB re-enumerates.
 `IdfI2sInput` is suppressed exactly while the port is active, so the tap is
 the sole RX reader.
 
+**Leaving a profile stops TinyUSB first.** `usb_config_manager_set_mode()`
+tears down in this order: MIDI writes blocked; `tinyusb_stop_delivery()`
+(`tud_disconnect()`, then a function queued to the TinyUSB task parks it
+outside every callback and says so; the wait is bounded at 1 s and logs a
+warning past it); then what the callbacks use -- `uac_device_deinit()` and
+`usb_audio_bridge_deinit()` in the audio profile, `tusb_cdc_acm_deinit()` in
+the CDC one; `tinyusb_driver_uninstall()` last. esp_tinyusb deletes its task
+wherever it is, and a deleted task keeps every lock it held: deleted inside a
+log line (UART0 has no driver, a line is a 4-18 ms busy wait with the console
+lock held) it leaves the console lock taken, and the next log line of the task
+doing the switch never returns -- the board stays on USB, answers nothing, and
+the console ends mid-switch with no panic. Parked, the task holds nothing.
+The UAC callbacks that run in the TinyUSB task (`tud_audio_set_itf_cb`,
+`tud_audio_set_itf_close_EP_cb`, the entity requests,
+`tud_audio_feedback_params_cb`) and the ones in its interrupt use the device
+inside `s_mux` only, and `uac_device_init()` shows them the device once both
+UAC tasks exist: a request that arrives while the device is being built or
+taken down is stalled, never answered from a half-built or freed one.
+
 **The speaker task takes only what the ring can hold.**
 `uac_device_config_t::output_space_cb` (in the local `usb_device_uac`
 component) tells the speaker task how much it may take;
