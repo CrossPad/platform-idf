@@ -3,6 +3,17 @@
 CrossPad keeps one MIDI clock for everything plugged into it. Design:
 [../design/2026-09-23-midi-clock-hub-design.md](../design/2026-09-23-midi-clock-hub-design.md).
 
+## In short
+
+`main/midi_clock.cpp` over core's `MidiClock`: follows a USB host's 24-PPQN clock
+(tempo from a 4-beat fit, click transport from FA/FB/FC), hands back to the
+metronome's tempo after 1 s without host traffic and then generates the clock
+itself (`esp_timer`, drift-free). Every tick and transport byte goes to BLE MIDI
+(with a peer) and the STM, never back to the host. The Sequencer app's BPM field turns
+blue and refuses edits while the host drives. `CLOCK_STATUS` over CDC;
+`crosspad-hil run midi_clock`. The clock reaches TRS MIDI OUT (STM 1.14), not yet
+the STM's USB port.
+
 ## What it does
 
 - **Follows the USB host.** 0xF8 at 24 PPQN from the DAW sets the tempo: the

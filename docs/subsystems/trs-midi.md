@@ -5,6 +5,17 @@ USART6 on PA4/PA5, 31250 baud, 8N1. Code: `CrossPad_STM32_r2`
 `app/src/midi_trs.c` (the jack), `app/src/midi_router.c` (who sends where);
 register map 0x0012 (crosspad-core 2.24.0, `crosspad/stm32/reg_map.h`).
 
+## In short
+
+The STM owns both: IN on USART2 (PD6), OUT on USART6 (STM 1.14), Type A
+(data on PA4) or B (`CR2.SWAP`, data on PA5), Settings → MIDI → MIDI Out Type.
+`REG_CTL_ROUTING_0/1` are core's `STMRoutingSettings` bytes; MIDI IN → USB/ESP/
+thru, USB → ESP/OUT, ESP → OUT. Loop test (straight cable OUT → IN):
+`crosspad-hil run midi_trs_loop` -- both types, throughput, TX baud skew and a
+bit-flip injector per segment (`MIDI_TRS`, `MIDI_LOOP` over CDC). Measured:
+1027 of the line's 1042 msg/s, clean within ±5 % skew, a bad byte costs its
+own message.
+
 ## Type A and Type B
 
 Board r20 wires `MIDI_OUT_A` = PA4 (R84, 10 Ω) and `MIDI_OUT_B` = PA5 (R85,

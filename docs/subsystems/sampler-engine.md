@@ -15,6 +15,37 @@ stream blocks, taken from the same arena as a kit is set up
 samples), and its small state (`MallocFastMemory`, ~6 kB) from internal RAM
 while 48 kB stays free there.
 
+## In short
+
+The native engine (core `crosspad/sampler/*`, `components/crosspad-platform-idf/SamplerEnginePort.cpp`)
+plays every sampler kit: a kit load ends in `native_sampler_take_kit()`, which
+reads each sample's head into the arena on its own PSRAM-stack task. The asker
+copies the kit into a plain-data `TakeSpec` (core `KitTake.hpp`; a pad edit a
+`TakePadSpec`) -- the worker never reads the `KitInfo` the UI frees -- and a
+take asked for during another runs right after it (`WorkerGate`); `SMPL_ENGINE`
+`kit=` is the kit the engine holds. Every teardown (release, arena reclaim)
+goes through `io_quiesce()`: one streaming pass of its own, then
+`abandonVoices()` for voices a parked render never ends, then the audition. The
+prebuilt streaming engine and the glue only it uses are compiled out unless
+`CONFIG_CROSSPAD_SAMPLER_MARCEL=y` (`components/crosspad-platform-idf/Kconfig`,
+off in `sdkconfig.v*`/`defaults`): then it is back with its own "Sampler"
+mixer channel, the native one on "Sampler2", and `SMPL_ENGINE native|marcel`
+switches; its memory is the caller's (`SampleStreamPlayer_Init(32 kB, 16 kB)` in
+`engine_handoff.cpp`: a first block per sample and 16 kB stream blocks, from the
+arena as a kit is set up -- 1343 kB for HIL SINE A's 16 samples -- and ~6 kB of
+state from internal RAM while 48 kB stays free). Without it the native engine's channel is "Sampler" in the old slot,
+`SMPL_ENGINE` reports `engines=native`, `SMPL_POOL`/`SMPL_BKG` answer
+`ERR only_native`. A file outside the kit (the browser, `SMPL_PREVIEW`, the
+start-up sound `crosspad/STARTUP.wav`) plays on the engine's **audition voice**
+(core `SamplerEngine::previewStart`, its own ring of 4 pool blocks reserved
+with every kit, streamed on audio_bg, heard on the "Preview" channel; the next
+one, `SMPL_PREVIEW_STOP`, closing the browser or a kit load ends it). The
+live scope is the native node's own `ScopeTap` (32 kB PSRAM, taken the first
+time it is shown). While the native engine holds a kit the song and preview
+rings borrow the arena's slack (`engine_arena_lend()`: never what its pool
+may still grow by, plus one head), and give it back before every reset. Mixer desks are matched by channel name (crosspad-mixer desk
+v4), so a desk from either layout loads onto the right channels.
+
 ## What it is built for
 
 1. **Memory follows the kit.** Heads and stream blocks are taken as a kit

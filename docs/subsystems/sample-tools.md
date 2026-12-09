@@ -22,6 +22,46 @@ IN1/IN2 as MIC/LINE, the capture bus as PADS, no USB). Host tests:
   effects the slices move onto; KIT saves them as a Slice kit (one WAV, a
   region a pad, one voice).
 
+## In short
+
+The kit browser lists PERF, DRUMS, SLICE, PITCH (then SONGS, USER), filed by
+the folder a kit is in (core `KitFolders`, all three scanned at boot):
+`/crosspad/kits` PERF, `/crosspad/drums` DRUMS, `/crosspad/slicer` SLICE (where
+the Slicer's KIT writes); a kit elsewhere by its kit.json. PERF starts with
+**+ NEW KIT** and DRUMS with **+ NEW DRUMS**: an empty kit of one's own in that
+folder, sixteen coloured pads, filled in the Sampler's pad editor; `"own": true`
+(core 2.32 `KitInfo::own`) makes it the user's to rename and delete while a drum
+kit's category stays `drums`. **Drums** kits carry
+`category` drums (`KitInfo::isDrums()`): the native engine
+plays them at most 12 voices (`voiceCap()`, `TakeSpec::voiceCap`, applied on a
+take and on a seamless swap's first pad). **Slice** kits (`"engine": "slice"`,
+what the Slicer's KIT writes) are one WAV in regions, a pad each
+(`{sample, start, end}`), one voice (choke group 1 forced in
+`buildTakeSpec()`), the kit's `"pitch"` and each pad's `"attack"` in real
+time; a trim that ends inside its file fades over `kTrimFadeMs`.
+**Pitch** plays at most 4 voices (`PitchedSampleNode::kVoiceCap`).
+**One song holds Drums, Slice, Pitch and audio at once** (core 2.6): route 0
+the kits' engine, 2 the Pitch instrument (`AudioSong::seqRoute()`); up to eight
+tracks (`kTracks`), every seq track but the armed one frozen, kit tracks a kit
+each taking turns on the one kits' engine (`AudioSong::liveKit`, whose kit is
+the song's and the Sampler's; `liveRoute()`; no second kit engine since core
+2.42) -- and the Pitch track's instrument is built **beside** the kits' engines
+(`PitchedLoadOptions::besideKits`: general PSRAM heap, not the arena, so a
+kit take's arena reset leaves it; `instrument_host_beside()`, INST_STATUS
+`beside=1`); only a bank in the arena (`pitchedBankInArena()`) still makes the
+kits give way. Arrange's ADD TRACK is AUDIO / KITS, and KITS is Perf, Drums,
+Slice or Pitch, a kit picked from the browser's list of its kind
+(`IKitPicker::open(..., KitList)`). With Pitch armed the fingers play the
+instrument and the song's route-0 notes still reach the kit (`PitchFingers`).
+Measured (`tools/hil_perf_song.py --only C`): ~760 us of work a 1451 us block,
+no underruns, a few single passes over the block a minute. Slice filter and
+sample position are next.
+
+Code:
+
+- Kit browser (UX 2000: PERF / DRUMS / SLICE / PITCH / SONGS / USER, filed by folder (core `KitFolders`), LOAD, EDIT card, pads play the highlighted kit via a `kit_peek` worker) and the kit picker: `components/crosspad-sampler/src/ui/kit_selector.cpp`, `components/crosspad-sampler/src/logic/kit_gate.cpp`
+- Recorder / Slicer (sample tools: takes, audition, loops, kits from slices): `components/crosspad-platform-idf/SampleToolsPort.cpp`, `crosspad/sampletools/`
+
 ## Threads
 
 | Thread | Does |

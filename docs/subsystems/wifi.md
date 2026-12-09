@@ -1,6 +1,6 @@
 # WiFi on demand
 
-> Source of truth for this subsystem. CLAUDE.md carries only the summary; when behaviour changes, update this file and the summary together.
+> Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
 
 Code: `main/wifi_link.{h,cpp}` (the link), `main/wifi_creds.{h,cpp}` (saved
 networks), `main/wifi_verbs.cpp` (`WIFI_*` verbs). Shared types and names:
@@ -18,6 +18,36 @@ the kit leaves ~71-76 kB of PSRAM on the integrated image (the launcher
 ~149 kB) against a 116736 B gate; that is the case the network-mode fallback
 exists for. See "Memory gates", "Memory" and "Known limitations". v1: not
 measured; v1 builds.
+
+## In short
+
+Nothing turns WiFi on: a caller holds a lease (`wifi_link_acquire/release`,
+`main/wifi_link.cpp`). **A board paired to a crosspad.app account with Remote
+management on (the default) holds one all the time** (`"remote"`,
+`main/cp_remote.cpp`, while WiFi is allowed), so its WiFi stays up and BLE off;
+turning BLE on in Settings turns Remote management off. The first lease starts the radio and joins the saved
+networks in order; the last one arms a 30 s linger, then the radio stops and
+its RAM comes back. One control task (`wifi_ctl`, internal stack) makes every
+`esp_wifi_*` call; BLE gives way while WiFi runs and comes back after.
+**Four checks on three heaps run before anything is built** (internal
+`DEFAULT` 10240 B, all internal 48128 B, PSRAM 116736 B, a free PSRAM block of
+20480 B; `radio_fits()`), set from a connected link's measured peak. They hold
+in a normal boot because LVGL's blend code left IRAM ([build-and-memory.md](build-and-memory.md)). **A
+Sampler with a kit is refused by design** (`failed(no_mem)`; measured with the
+earlier fixed engine arena, not re-measured with the dynamic one): the user-facing request then offers **network mode**
+(`main/net_mode.cpp`, `wifi_fallback_offer()`), a boot with no engine, kits or
+BLE and its own screen; background callers and verbs answer `ERR no_mem`.
+Verbs: `WIFI_STATUS|ENABLE|SET|LIST|FORGET|UP|DOWN|SCAN|PING`, `NET_MODE
+1|0` (CDC-only); `WIFI_SET` saves first and answers `ERR short_pass` under 8
+characters. Saved networks live in NVS `wifi/nets`, shared by both slots.
+Testing: `WIFI_ENABLE 1` first; the test network comes from `CROSSPAD_WIFI_SSID`
+/ `CROSSPAD_WIFI_PASS` in the environment (keep credentials out of every repo),
+then `python3 tools/bench.py test wifi`. The TLS client costs a 64 kB PSRAM page: check `ext_ram.dummy`
+(2949088) after touching the network code.
+
+Code:
+
+- WiFi (link, saved networks, verbs, page, fallback) / network mode (boot flag, screen): `main/wifi_link.cpp`, `main/wifi_creds.cpp`, `main/wifi_verbs.cpp`, `main/wifi_ping.cpp`, `main/gui/wifi_page.cpp`, `main/gui/wifi_fallback.cpp`, `main/net_mode.cpp`, `main/gui/net_mode_screen.cpp`
 
 ## Lease model
 
