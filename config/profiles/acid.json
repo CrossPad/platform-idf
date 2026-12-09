@@ -11,9 +11,6 @@
   "sample_engine": false,
   "radio": false,
   "apps": {
-    "acid": {
-      "track": "pinned",
-      "commit": "21bf83a179c08377be2f50960e12762cde8c01b9"
-    }
+    "acid": { "track": "pinned", "commit": "21bf83a179c08377be2f50960e12762cde8c01b9" }
   }
 }

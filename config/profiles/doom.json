@@ -10,9 +10,6 @@
   "top_bar": false,
   "sample_engine": false,
   "apps": {
-    "doom": {
-      "track": "pinned",
-      "commit": "791aef0b38a8bcb93b13ac649cc557c5ccfff356"
-    }
+    "doom": { "track": "pinned", "commit": "791aef0b38a8bcb93b13ac649cc557c5ccfff356" }
   }
 }

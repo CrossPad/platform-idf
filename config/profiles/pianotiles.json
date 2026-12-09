@@ -10,9 +10,6 @@
   "top_bar": false,
   "sample_engine": false,
   "apps": {
-    "pianotiles": {
-      "track": "pinned",
-      "commit": "125665c7980e021d11759bf88fda6aaf06ce098e"
-    }
+    "pianotiles": { "track": "pinned", "commit": "125665c7980e021d11759bf88fda6aaf06ce098e" }
   }
 }
