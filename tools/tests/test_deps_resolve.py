@@ -173,7 +173,10 @@ def test_main_yml_checks_ranges_in_every_official_cell():
     steps = doc["jobs"]["build"]["steps"]
     names = [s.get("name", "") for s in steps]
     i = names.index("Dependency ranges hold (${{ matrix.profile }})")
-    assert names.index("Apply the kit's profile (${{ matrix.profile }})") == i - 1
+    # After the profile is applied (the cell's own pins), before anything is built; steps
+    # that only fetch tags may sit between.
+    assert names.index("Apply the kit's profile (${{ matrix.profile }})") < i
+    assert i < next(n for n, name in enumerate(names) if name.startswith("Build (rev"))
     assert steps[i]["if"] == "matrix.tier == 'official'"
     assert steps[i]["run"] == 'python3 tools/deps_resolve.py check --profile "${{ matrix.profile }}"'
 
