@@ -30,6 +30,9 @@ target_include_directories(hil_text_tests PRIVATE
     ${CORE_DIR}/include
 )
 target_link_libraries(hil_text_tests PRIVATE Catch2::Catch2WithMain)
+# The firmware's link options, read by the test that compares the --wrap
+# list with the counters of WRAP_STATS (main/include/wrap_stats.h).
+target_compile_definitions(hil_text_tests PRIVATE MAIN_CMAKELISTS="${MAIN_DIR}/CMakeLists.txt")
 
 # The formatters write into fixed buffers on the board: every test runs
 # under AddressSanitizer, so an append past a buffer fails here, not there.

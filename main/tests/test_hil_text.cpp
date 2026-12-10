@@ -8,8 +8,12 @@
 
 #include "hil_text.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <regex>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -226,6 +230,46 @@ TEST_CASE("AUDIO_LEVEL line", "[hil_text]") {
     CHECK(std::string(out) == "AUDIOLVL: L=0.50000 R=0.00000 amp=1 allowed=0\r\n");
 }
 
+TEST_CASE("WRAP_STATS line", "[hil_text]") {
+    char out[kHilWrapLineChars];
+    const uint32_t calls[WRAP_STATS_COUNT] = {212, 48213, 977, 41002, 1, 1630, 0};
+    hil_text_wrap_stats(out, sizeof(out), calls);
+    CHECK(std::string(out) ==
+          "WRAP: dcd_event_handler=212 lv_malloc_core=48213 lv_realloc_core=977 lv_free_core=41002 "
+          "sdmmc_card_init=1 sdmmc_read_sectors=1630 sdmmc_write_sectors=0\r\n");
+}
+
+TEST_CASE("WRAP_STATS line holds every count at its largest", "[hil_text][bounds]") {
+    char out[kHilWrapLineChars];
+    uint32_t calls[WRAP_STATS_COUNT];
+    for (uint32_t &c : calls) c = UINT32_MAX;
+    const size_t n = hil_text_wrap_stats(out, sizeof(out), calls);
+    const std::string line(out, n);
+    CHECK(line.find(" sdmmc_write_sectors=4294967295\r\n") != std::string::npos);
+}
+
+TEST_CASE("every --wrap of the firmware link has a WRAP_STATS counter", "[hil_text][wraps]") {
+    /* The link options and the counted list are two files; a wrap in one and
+     * not in the other is a wrap nobody would see stop being called. */
+    std::ifstream cmake(MAIN_CMAKELISTS);
+    REQUIRE(cmake.good());
+    std::stringstream text;
+    text << cmake.rdbuf();
+    const std::string src = text.str();
+    std::vector<std::string> linked;
+    const std::regex wrap("-Wl,--wrap=([A-Za-z0-9_]+)");
+    for (std::sregex_iterator it(src.begin(), src.end(), wrap), end; it != end; ++it) {
+        linked.push_back((*it)[1]);
+    }
+    std::sort(linked.begin(), linked.end());
+
+#define WRAP_STATS_NAME(name) #name,
+    std::vector<std::string> counted = {WRAP_STATS_LIST(WRAP_STATS_NAME)};
+#undef WRAP_STATS_NAME
+    std::sort(counted.begin(), counted.end());
+    CHECK(linked == counted);
+}
+
 namespace {
 /// Room each sweep tries: every buffer size from nothing to past the longest line.
 constexpr size_t kSweepCap = 1200;
@@ -287,6 +331,10 @@ TEST_CASE("every formatter stays inside its buffer, however long the values", "[
     AudioLevel lv;
     lv.left = lv.right = 3.4e38f;
     sweep([&](char* out, size_t cap) { return hil_text_audio_level(out, cap, lv, true, true); });
+
+    uint32_t wraps[WRAP_STATS_COUNT];
+    for (uint32_t& c : wraps) c = UINT32_MAX;
+    sweep([&](char* out, size_t cap) { return hil_text_wrap_stats(out, cap, wraps); });
 }
 
 TEST_CASE("KIT_LIST cuts a name too long for a line and keeps every line ended", "[hil_text][bounds]") {

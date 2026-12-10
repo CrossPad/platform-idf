@@ -22,6 +22,7 @@
 #include "crosspad/control/MixerLevels.hpp"
 #include "crosspad/control/PitchedStatus.hpp"
 #include "crosspad/control/WaveStatus.hpp"
+#include "wrap_stats.h"
 
 /// KITSTATUS: current= loading= pending= name=
 size_t hil_text_kit_status(char *out, size_t cap, const crosspad::control::KitStatus &st);
@@ -86,3 +87,10 @@ void hil_text_kit_list_end(HilKitListText &text, int count, int current);
 /// AUDIOLVL: L= R= amp= allowed=
 size_t hil_text_audio_level(char *out, size_t cap, const crosspad::control::AudioLevel &lv, bool ampOn,
                          bool ampAllowed);
+
+/// Long enough for a WRAP line with every count at its ten digits.
+constexpr size_t kHilWrapLineChars = 8 + WRAP_STATS_COUNT * 32;
+
+/// WRAP: <wrapped function>=<calls since boot> for every linker wrap, in
+/// WRAP_STATS_LIST's order. @p calls holds WRAP_STATS_COUNT counts.
+size_t hil_text_wrap_stats(char *out, size_t cap, const uint32_t *calls);

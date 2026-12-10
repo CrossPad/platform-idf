@@ -51,6 +51,7 @@
 #include "freertos/FreeRTOS.h"
 #include "multi_heap.h"
 #include "lvgl.h"
+#include "wrap_stats.h"
 
 #define LVGL_MEM_CAPS (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
 
@@ -175,16 +176,19 @@ static void *lvgl_psram_realloc(void *p, size_t new_size)
 
 void *__wrap_lv_malloc_core(size_t size)
 {
+    WRAP_STATS_HIT(lv_malloc_core);
     return lvgl_psram_malloc(size);
 }
 
 void *__wrap_lv_realloc_core(void *p, size_t new_size)
 {
+    WRAP_STATS_HIT(lv_realloc_core);
     return lvgl_psram_realloc(p, new_size);
 }
 
 void __wrap_lv_free_core(void *p)
 {
+    WRAP_STATS_HIT(lv_free_core);
     lvgl_psram_free(p);
 }
 

@@ -207,3 +207,19 @@ size_t hil_text_audio_level(char *out, size_t cap, const AudioLevel &lv, bool am
            (double)lv.left, (double)lv.right, ampOn ? 1 : 0, ampAllowed ? 1 : 0);
     return n;
 }
+
+size_t hil_text_wrap_stats(char *out, size_t cap, const uint32_t *calls)
+{
+#define WRAP_STATS_NAME(name) #name,
+    static const char *const kNames[WRAP_STATS_COUNT] = {WRAP_STATS_LIST(WRAP_STATS_NAME)};
+#undef WRAP_STATS_NAME
+    /* The line's end keeps its room: a cut line still ends as a line. */
+    const size_t fieldsEnd = cap > kLineEndChars ? cap - kLineEndChars : 0;
+    size_t n = 0;
+    append(out, fieldsEnd, n, "WRAP:");
+    for (int i = 0; i < WRAP_STATS_COUNT; ++i) {
+        append(out, fieldsEnd, n, " %s=%u", kNames[i], (unsigned)calls[i]);
+    }
+    append(out, cap, n, "\r\n");
+    return n;
+}
