@@ -56,8 +56,17 @@ Each bullet is a decision with the measurement that forced it. The rule that fol
   64 kB page (2026-11-27, 52 → 51 pages). Every `-O2` path gets `-fipa-sra`
   back (`_hot_flags` in `main/CMakeLists.txt`), so the render's code is what
   was measured; a new `-O2` file takes `${_hot_flags}`, not a bare `-O2`.
-  Check `xtensa-esp32s3-elf-size -A build_v2/CrossPad.elf | grep ext_ram.dummy`
-  after anything big.
+  **CI holds the page count.** `tools/check_image_budget.py --rev v2 --kit full`
+  reads the built ELF's section headers and prints the pages (code +
+  constants) and how many bytes each is from its next page: one byte of
+  `.flash.text` past its boundary moves every constant a page up. The build
+  job runs it on every cell and writes the result into the job summary; a kit
+  with a baseline in `config/image_budget.json` (only v2 `full`) fails when it
+  needs more pages, a community kit is reported and never fails. A pull
+  request that needs a page raises the number there and rewrites the one-line
+  reason. The same commit has less headroom in CI (IDF 5.5.5, the `full`
+  profile) than in a local build (5.5.4, every app checked out), so judge a
+  change by the summary of its CI run.
 - **LVGL's software blend lives in flash, and only the renderers we draw with
   are built.** `LV_ATTRIBUTE_FAST_MEM_USE_IRAM` put ~68 kB of blend code in
   IRAM, and the AL88/L8/I1 renderers nothing produces cost 41 kB more. Both are

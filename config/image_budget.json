@@ -1,0 +1,12 @@
+{
+  "about": "The image is PSRAM: its code and constants are copied there at boot in 64 kB pages, so a page the image grows is 64 kB the UI loses. tools/check_image_budget.py runs on every CI build and fails a kit listed here that needs more pages than its baseline. A pull request that needs a page raises the number here and rewrites the reason (one line: what the page buys, and the launcher's free PSRAM measured with it). Community kits are not listed: they are reported, never failed.",
+  "page_bytes": 65536,
+  "baseline": {
+    "v2": {
+      "full": {
+        "pages": 51,
+        "reason": "placeholder until the first CI run of this file"
+      }
+    }
+  }
+}
