@@ -9,7 +9,7 @@ znika stąd (historia jest w commitach).
 - [ ] **BLE + Sampler + pitched na długiej sesji** — dryf `psram_largest`
       (niżej „Fragmentacja”) przy BLE + pitched bez resetu. Wolnego PSRAM na
       launcherze jest mało — pilnować po każdej zmianie obrazu.
-- [ ] **MIDI Clock, część STM** (`docs/subsystems/midi-clock.md` „Open”):
+- [ ] **MIDI Clock, część STM** (`docs/subsystems/midi-clock.md`):
       (a) tempo hosta omija rescale sekwencera i może trafić do
       `sequences.json` przy nagrywaniu pętli z DAW — ścieżka tempa bez zapisu;
       (b) klik dryfuje od DAW ~0,08 beatu / 4 min przy 90 BPM — phase-lock do
