@@ -102,7 +102,13 @@ CONFIG_BSP_LCD_DRAW_BUF_HEIGHT=30
 # LVGL Configuration
 CONFIG_LV_CONF_SKIP=y
 CONFIG_LV_PERF_MONITOR_ALIGN_TOP_RIGHT=y
-CONFIG_LV_USE_CLIB_MALLOC=y
+# LVGL's allocator is a Kconfig choice and the revision's sdkconfig.v* decides
+# it, not this file: v2 builds LV_USE_CUSTOM_MALLOC (the hooks at the end of
+# main/lvgl_mem_psram.c), v1 still LV_USE_CLIB_MALLOC
+# (config/sdkconfig_drift_allow.json). Either way every allocation reaches
+# PSRAM through the -Wl,--wrap in main/CMakeLists.txt, which is why that wrap
+# stays whatever this line says.
+CONFIG_LV_USE_CUSTOM_MALLOC=y
 CONFIG_LV_USE_CLIB_SPRINTF=y
 CONFIG_LV_USE_CLIB_STRING=y
 CONFIG_LV_COLOR_DEPTH_24=y
@@ -126,7 +132,9 @@ CONFIG_LV_FS_DEFAULT_DRIVER_LETTER=65
 CONFIG_LV_TXT_ENC_UTF8=y
 CONFIG_LV_USE_THEME_DEFAULT=y
 CONFIG_LV_THEME_DEFAULT_DARK=y
-CONFIG_LV_LOG_LEVEL=3
+# The level is a choice; LV_LOG_LEVEL (2 = warn) is derived from it and a line
+# setting the number is ignored.
+CONFIG_LV_LOG_LEVEL_WARN=y
 CONFIG_LV_CACHE_DEF_SIZE=196608
 CONFIG_LV_IMAGE_HEADER_CACHE_DEF_CNT=16
 
@@ -151,8 +159,10 @@ CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 # Re-enable for debugging: CONFIG_HEAP_POISONING_COMPREHENSIVE=y
 CONFIG_HEAP_POISONING_LIGHT=y
 
-# Hardware Stack Guard - Use CPU watchpoints to detect stack overflows
-CONFIG_ESP_SYSTEM_HW_STACK_GUARD=y
+# No CONFIG_ESP_SYSTEM_HW_STACK_GUARD here: the option exists on RISC-V chips
+# only (SOC_ASSIST_DEBUG_SUPPORTED), so on the ESP32-S3 the line set nothing.
+# A stack overflow is caught by FREERTOS_WATCHPOINT_END_OF_STACK (FreeRTOS
+# Configuration above) and the canary check below.
 
 # Assertions - Enable runtime checks
 CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
@@ -195,12 +205,17 @@ CONFIG_UAC_SPK_TASK_CORE=-1
 CONFIG_UAC_MIC_TASK_PRIORITY=15
 CONFIG_UAC_MIC_TASK_CORE=-1
 
-# Black box: panic/task-WDT leave an ELF core dump in the coredump partition
+# Black box: a panic leaves an ELF core dump in the coredump partition (v2;
+# sdkconfig.v1 builds without it, config/sdkconfig_drift_allow.json)
 CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
 CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
 CONFIG_ESP_COREDUMP_CHECKSUM_CRC32=y
 CONFIG_ESP_COREDUMP_CHECK_BOOT=y
-CONFIG_ESP_TASK_WDT_PANIC=y
+# A task-watchdog timeout prints the stuck task's backtrace and the board
+# carries on: it is not a panic, so it resets nothing and leaves no core dump.
+# Both sdkconfig.v* have built this way all along; =y here would be a change of
+# behaviour (a stuck task reboots the board), to be made in sdkconfig.v* too.
+# CONFIG_ESP_TASK_WDT_PANIC is not set
 
 # Heap tracing on demand (HEAP_TRACE over CDC); costs nothing until started
 CONFIG_HEAP_TRACING_STANDALONE=y
