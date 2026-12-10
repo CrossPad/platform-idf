@@ -74,6 +74,12 @@ def make_elf(path, text=TEXT, rodata=RODATA, spiram=True):
     return path
 
 
+@pytest.fixture(autouse=True)
+def outside_actions(monkeypatch):
+    """The suite runs in CI too, where the tool would add its annotation to every failure."""
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+
+
 @pytest.fixture
 def budget(tmp_path):
     p = tmp_path / "image_budget.json"
