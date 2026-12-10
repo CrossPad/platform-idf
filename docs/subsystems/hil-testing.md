@@ -1,6 +1,6 @@
 # Hardware-in-the-loop Testing
 
-> Source of truth for this subsystem. `CLAUDE.md` carries only the summary; when behaviour changes, update this file and the summary together.
+> Source of truth for this subsystem. `CLAUDE.md` carries the commands and the traps; when behaviour changes, update this file and that section together.
 
 There are no unit tests here. The test suite is
 [**crosspad-hil**](https://github.com/CrossPad/crosspad-hil) — a pip-installable

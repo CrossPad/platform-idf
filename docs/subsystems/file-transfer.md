@@ -1,6 +1,24 @@
 # Assets Flashing and File Transfer over CDC
 
-> Source of truth for this subsystem. `CLAUDE.md` carries only the summary; when behaviour changes, update this file and the summary together.
+> Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
+
+## In short
+
+Device `main/file_transfer.cpp`, host `tools/fs_transfer.py`
+(`assets | roots | ls | push | pull | rm | mkdir`), mounts `/assets`, `/spiflash`,
+`/sdcard` only. Framing is a mode switch for an announced byte count, decided in
+`cdc_dispatch_lines()` beside OTA. The assets image is staged whole in PSRAM and
+CRC-checked before the erase. All filesystem work runs on `fx_worker` (5 kB
+**internal** stack — under BLE it cannot be created and verbs answer
+`FS_ERR no_worker …`; `BLE_STOP` first). Chunk size 4096 on both ends, fixed.
+Test: `crosspad-hil run fs_transfer [--assets build_v2/assets.bin]`.
+
+Code:
+
+- Assets flashing / file transfer (device): `main/file_transfer.cpp`, `main/include/file_transfer.h`
+- Assets flashing / file transfer (host): `tools/fs_transfer.py`
+
+## In detail
 
 App OTA writes the app partition and nothing else, so a board kept up to date
 with `tools/ota_flash.py` keeps whatever `assets` image its last UART flash left

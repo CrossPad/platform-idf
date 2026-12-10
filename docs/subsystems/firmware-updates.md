@@ -1,7 +1,6 @@
 # Firmware Updates (catalog, signed packages, background checks)
 
-> Source of truth for this subsystem. CLAUDE.md carries only the summary; when
-> behaviour changes, update this file and the summary together.
+> Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
 
 Design: [2026-10-02-fw-catalog-updates-design.md](../design/2026-10-02-fw-catalog-updates-design.md)
 (Revision 2 binding; its "As built" note lists where the code diverges). Builds
@@ -13,6 +12,40 @@ hardware run passed against a local copy of the server serving the
 real CI-signed release `v1.1.0-fwstore.3`. The crosspad.app routes are live
 since 2026-10-24 (`https://crosspad.app/api/device/catalog?rev=v2`). v1 builds
 and is not measured.
+
+## In short
+
+CI builds every kit (`config/profiles/*.json`, community kits in
+`config/profiles/community/`) for v2 (`tools/ci_matrix.py`; v1 only on request,
+`-DCROSSPAD_FW_KIT=<kit>`, `-DPROJECT_VER=<tag>`) into a draft release and signs
+each package's `manifest.json` (ECDSA P-256, `tools/fw_sign.py`). **The private
+key is only in the Actions secret `FW_SIGNING_KEY`, set by a maintainer; no
+agent or tool ever touches it** -- only public keys are committed
+(`config/fw_signing/`, generated `main/fw_sign_pubkey.h`, max 2). On the
+self-hosted runner the build jobs run in the `crosspad-ci` container
+(root-owned build files), the release job (the key) on GitHub's runner unless
+`CI_SECRETS_RUNNER` says otherwise, and core commits must be on GitHub first. crosspad.app
+`/api/device/catalog?rev=v2` lists published releases, `/api/device/file` serves
+them with `Range` (live since 2026-10-24). One tag rule everywhere (CI,
+Worker, local test server; `tools/tests/fw_tag_rules.json`): a `-` = beta, never the
+pre-release tick; at most 23 characters with the `v` (the manifest keeps it). The board checks in the
+background (boot if *Check at startup*, daily when idle in the launcher;
+silent unless it succeeds; abandoned on a pad, an app or the kit selector;
+held on a trial boot until the image confirms) on a WiFi lease; downloads and
+installs are manual from the Updates view (Firmware app; network mode is the
+fallback on `no_mem`): `.part` resumed, SHA-256 vs the signed manifest,
+`.complete` last, then *Run the new version now?*. Result in NVS `fwupd` →
+orange glyph; the board's own check beats the hub's `FW_LATEST`. Cleanup keeps
+the library ≤ 512 MB and 10 % of the card free, never touching slot or
+`.pinned` packages. Job task: 8 kB PSRAM stack, never flash. Verbs
+`FW_UPD_STATUS|FW_CHECK|FW_CATALOG|FW_DOWNLOAD|FW_UPD_CFG|FW_UPD_CHANNEL|FW_UPD_URL`
+(replies built in static buffers: the 4 kB main task overflowed under
+`FW_CHECK`); local test server `crosspad_hil.fw_server`, scenario `fw_update`.
+
+Code:
+
+- Firmware updates (catalog, download, cleanup, triggers, verbs, Updates view, Settings page): `main/fw_updater.cpp`, `main/fw_updater_verbs.cpp`, `main/fw_download.cpp`, `main/fw_catalog.cpp`, `main/fw_http.cpp`, `main/fw_gc.cpp`, crosspad-gui `src/fw/fw_updates_view.cpp`, `main/app/settings/settings_updates.cpp`
+- Firmware signing and CI kits: `tools/fw_sign.py`, `tools/make_fw_package.py`, `tools/ci_matrix.py`, `tools/ci_release_assets.py`, `config/fw_signing/`, `main/fw_sign_pubkey.h`, `main/fw_verify.cpp`
 
 ## In one paragraph
 
