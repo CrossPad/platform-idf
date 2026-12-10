@@ -149,6 +149,14 @@ jobs:
       - name: Kit pins match the gitlinks
         shell: bash
         run: python3 tools/app_bump.py check
+
+      # The build reads the revision's checked-in sdkconfig.v*, and that file
+      # wins over sdkconfig.defaults for every key it holds: a line in the
+      # defaults that says something else describes a build nobody makes.
+      # Deliberate differences: config/sdkconfig_drift_allow.json.
+      - name: sdkconfig.defaults says what sdkconfig.v* build with
+        shell: bash
+        run: python3 tools/sdkconfig_drift.py
       - id: m
         shell: bash
         env:

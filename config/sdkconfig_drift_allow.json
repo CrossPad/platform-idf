@@ -1,0 +1,39 @@
+{
+  "allow": [
+    {
+      "key": "CONFIG_LV_USE_CUSTOM_MALLOC",
+      "rev": "v1",
+      "defaults": "y",
+      "sdkconfig": "not set",
+      "why": "v1 lands LVGL's allocator choice on LV_USE_CLIB_MALLOC; the -Wl,--wrap in main/CMakeLists.txt routes it to PSRAM either way. Moving v1 to CUSTOM changes what it builds and needs a boot check on a v1 board."
+    },
+    {
+      "key": "CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH",
+      "rev": "v1",
+      "defaults": "y",
+      "sdkconfig": "not set",
+      "why": "v1 builds without a flash core dump (CLAUDE.md, Hardware Revisions; reset_log.cpp RSTLOG_COREDUMP). Turning it on changes what v1 builds and needs a v1 board."
+    },
+    {
+      "key": "CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF",
+      "rev": "v1",
+      "defaults": "y",
+      "sdkconfig": "absent",
+      "why": "Only exists with CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH, which v1 builds without."
+    },
+    {
+      "key": "CONFIG_ESP_COREDUMP_CHECKSUM_CRC32",
+      "rev": "v1",
+      "defaults": "y",
+      "sdkconfig": "absent",
+      "why": "Only exists with CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH, which v1 builds without."
+    },
+    {
+      "key": "CONFIG_ESP_COREDUMP_CHECK_BOOT",
+      "rev": "v1",
+      "defaults": "y",
+      "sdkconfig": "absent",
+      "why": "Only exists with CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH, which v1 builds without."
+    }
+  ]
+}
