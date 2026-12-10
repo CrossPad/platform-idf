@@ -372,15 +372,19 @@ own CDC — no log has to be attached when it happens (`main/reset_log.cpp`):
   0x000C), previous uptime (5 min granularity) and the app that was up.
   `RESET_LOG STM` reads the STM counters live; `RESET_LOG CLEAR` wipes ring
   and core dump.
-- `COREDUMP_INFO` — panic and task-WDT write an ELF core dump to the
-  `coredump` partition (`ESP_COREDUMP_ENABLE_TO_FLASH`, `ESP_TASK_WDT_PANIC`);
-  this prints task, PC, cause and the backtrace, ready for
+- `COREDUMP_INFO` — a panic writes an ELF core dump to the `coredump`
+  partition (`ESP_COREDUMP_ENABLE_TO_FLASH`, v2 only). A task-watchdog timeout
+  does not: `ESP_TASK_WDT_PANIC` is not set in either `sdkconfig.v*`, so it
+  prints the stuck task's backtrace and the board carries on. `COREDUMP_INFO`
+  prints task, PC, cause and the backtrace, ready for
   `xtensa-esp32s3-elf-addr2line -e build_<rev>/CrossPad.elf`. The dump belongs to
   the ring entry marked `COREDUMP`.
 - `RESET_TEST panic|wdt|stmwd` kills the device each way on purpose; the
   three signatures are `PANIC`+dump, `TASK_WDT`+dump, and
   `POWERON stm_last=0x01 stm_wd+1` — the last one is the STM resetting a
-  silent ESP, which no ESP-side log would ever show.
+  silent ESP, which no ESP-side log would ever show. `TASK_WDT`+dump needs
+  `ESP_TASK_WDT_PANIC`, which no revision builds with today (see
+  `COREDUMP_INFO` above): `wdt` then only starves IDLE0 on the CDC task.
 - `STM_REG <hexaddr> [len]` — raw register-map read; `0x1000` is the STM's
   live LPUART2/DMA/banner-parser debug block for when no SWD probe is attached.
 - `STM_REGW <hexaddr> <hexval>` — raw register-map write beside it, for
