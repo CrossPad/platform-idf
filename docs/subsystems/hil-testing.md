@@ -2,7 +2,8 @@
 
 > Source of truth for this subsystem. `CLAUDE.md` carries the commands and the traps; when behaviour changes, update this file and that section together.
 
-There are no unit tests here. The test suite is
+Host tests (`main/tests/`, Catch2; `tools/tests/`, pytest; commands in
+`CLAUDE.md`) cover what needs no board. Everything else is tested by
 [**crosspad-hil**](https://github.com/CrossPad/crosspad-hil) — a pip-installable
 package (from git; not on PyPI yet; library + CLI + NDJSON daemon) that drives a real board — and a
 scenario run against hardware is what "tested" means in this repo.
