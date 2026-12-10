@@ -213,8 +213,8 @@ CONFIG_ESP_COREDUMP_CHECKSUM_CRC32=y
 CONFIG_ESP_COREDUMP_CHECK_BOOT=y
 # A task-watchdog timeout prints the stuck task's backtrace and the board
 # carries on: it is not a panic, so it resets nothing and leaves no core dump.
-# Both sdkconfig.v* have built this way all along; =y here would be a change of
-# behaviour (a stuck task reboots the board), to be made in sdkconfig.v* too.
+# Neither sdkconfig.v* builds with it; =y would be a change of behaviour (a
+# stuck task reboots the board), and has to be made in sdkconfig.v* to count.
 # CONFIG_ESP_TASK_WDT_PANIC is not set
 
 # Heap tracing on demand (HEAP_TRACE over CDC); costs nothing until started
