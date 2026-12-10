@@ -4,8 +4,8 @@
   "baseline": {
     "v2": {
       "full": {
-        "pages": 51,
-        "reason": "placeholder until the first CI run of this file"
+        "pages": 52,
+        "reason": "What CI builds from main 3f4fab5 (2026-12-10): 40 code + 12 constants. The 51 of #43 was gone before this gate existed; 5628 B less code or 6248 B less constants gives it back."
       }
     }
   }
