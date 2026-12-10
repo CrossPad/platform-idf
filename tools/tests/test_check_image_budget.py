@@ -117,8 +117,9 @@ def test_one_byte_of_code_past_the_boundary_is_a_page_and_fails(tmp_path, capsys
     assert code == 1
     assert out[0] == "PSRAM image pages (rev v2, kit full): 52, baseline 51"
     assert out[1] == "  40 code + 12 constants, 64 kB each (.ext_ram.dummy 3407840 B)"
-    assert out[-1].startswith("OVER THE BASELINE by 1 page: 64 kB of PSRAM the UI loses.")
-    assert "baseline.v2.full.pages in config/image_budget.json" in out[-1]
+    assert out[-2].startswith("OVER THE BASELINE by 1 page: 64 kB of PSRAM the UI loses.")
+    assert "baseline.v2.full.pages in config/image_budget.json" in out[-2]
+    assert out[-1] == "  one page back: 1 B less code, or 50200 B less constants"
 
 
 def test_constants_past_their_boundary_are_a_page_too(tmp_path, capsys, budget):
@@ -130,7 +131,7 @@ def test_constants_past_their_boundary_are_a_page_too(tmp_path, capsys, budget):
 
 def test_two_pages_over_says_two(tmp_path, capsys, budget):
     code, out = run(capsys, make_elf(tmp_path / "a.elf", text=TEXT + 2 * PAGE), budget)
-    assert code == 1 and out[-1].startswith("OVER THE BASELINE by 2 pages: 128 kB")
+    assert code == 1 and out[-2].startswith("OVER THE BASELINE by 2 pages: 128 kB")
 
 
 def test_a_kit_without_a_baseline_is_reported_and_never_fails(tmp_path, capsys, budget):
@@ -179,7 +180,7 @@ def test_the_summary_gets_the_report_as_markdown_pass_or_fail(tmp_path, capsys, 
     assert text.startswith("### earlier step\n### rev v2, kit full — PSRAM pages of the image\n```\n")
     assert text.count("### rev v2, kit full") == 2 and text.count("```") == 4
     assert "  headroom to the next page: 14488 B\n" in text
-    assert text.endswith(out[-1] + "\n```\n") and "OVER THE BASELINE by 1 page" in out[-1]
+    assert text.endswith(out[-1] + "\n```\n") and "OVER THE BASELINE by 1 page" in text
 
 
 def test_actions_gets_an_error_annotation_only_when_the_gate_fails(tmp_path, capsys, budget, monkeypatch):

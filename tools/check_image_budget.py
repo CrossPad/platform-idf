@@ -129,6 +129,7 @@ def lines_for(r: Report, rev: str, kit: str, baseline: dict | None, page: int) -
         lines.append(f"OVER THE BASELINE by {extra} page{'s' if extra > 1 else ''}: {extra * kb} kB of PSRAM the UI loses. "
                      f"Shrink the image, or raise baseline.{rev}.{kit}.pages in config/image_budget.json "
                      "in this pull request and give the reason there.")
+        lines.append(f"  one page back: {page - r.text_headroom} B less code, or {page - r.data_headroom} B less constants")
     elif baseline and r.pages < allowed:
         lines.append(f"  under the baseline by {allowed - r.pages}: lower baseline.{rev}.{kit}.pages "
                      "in config/image_budget.json to keep the gain")
