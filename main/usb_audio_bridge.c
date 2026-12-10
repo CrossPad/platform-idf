@@ -60,7 +60,7 @@ esp_err_t usb_audio_bridge_init(void)
      * es8388_config_dac/adc), the format the UAC descriptors advertise, at
      * bsp_i2s_get_sample_rate(). So a profile switch leaves them alone --
      * the render keeps both DACs fed through it, and no channel is disabled
-     * under a DMA that may not stop (TODO.md, the hang leaving audio). */
+     * under a reader or writer still inside it (docs/subsystems/audio-routing.md). */
     for (int i = 0; i < BSP_I2S_INTERFACE_MAX; i++) {
         if (!bsp_i2s_get_tx_handle((bsp_i2s_interface_t)i) ||
             !bsp_i2s_get_rx_handle((bsp_i2s_interface_t)i)) {

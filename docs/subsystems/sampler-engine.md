@@ -460,15 +460,12 @@ Tests that imitate what a player does — the heaviest kit, one sample on every
 pad, turning the pitch knob, changing kits over and over — find these; a
 benchmark finds only the ones that crash outright.
 
-## What is still open
+## Memory on demand
 
-- PSRAM on demand. The arena is not a reserved block but the general heap, every block on one list (`engine_arena.cpp`, a 512 kB
-  floor kept for the UI); heads are HeadPlan's 64 kB, not 256 kB; and the pool
-  reserves the audition's ring and one voice ring at a take, grows a ring for
-  every voice that waits for one (`SamplerEngine::ringsWaiting()`, core 2.2.0:
-  a voice keeps asking while its head plays) and trims back after 4 s with
-  nothing streaming (`pool_follow_voices()`). POP_ICONIC: 1268 → 914 kB held;
-  160 hits at 16/s, 7 voices: pool 192 → 576 → 192 kB, norings 0, underrun 0.
-- The MIDI+UAC2 profile is unmeasured; switching into it needs a SysEx request
-  the board confirms on the encoder while `USB_GUARD` is 1.
-- Why the note thread waits as long as it does (above).
+The arena is not a reserved block but the general heap, every block on one list (`engine_arena.cpp`, a 512 kB
+floor kept for the UI); heads are HeadPlan's 64 kB, not 256 kB; and the pool
+reserves the audition's ring and one voice ring at a take, grows a ring for
+every voice that waits for one (`SamplerEngine::ringsWaiting()`, core 2.2.0:
+a voice keeps asking while its head plays) and trims back after 4 s with
+nothing streaming (`pool_follow_voices()`). POP_ICONIC: 1268 → 914 kB held;
+160 hits at 16/s, 7 voices: pool 192 → 576 → 192 kB, norings 0, underrun 0.

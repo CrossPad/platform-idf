@@ -994,18 +994,12 @@ back too).
 parent can be baked from files while the user is inside: entering is slower when
 the parent has unfrozen seq tracks.
 
-**Known limitations.**
+**Limits.**
 - Entering an element writes the song's tempo and the stretch change into the
   element itself, so another song that uses it finds it at that tempo, still
   playing from its own bake.
-- A failed Copy at a copy-on-leave ancestor leaves its original pointing at the
-  copy, with only a draft on the card, until the user resolves it.
-- The list of copies made for the song (`elementsCopied()`) is in memory and is
-  lost after a reset; the drafts on the card are what is found again.
-
-**Left for later:** effects (spec section 8). A chain in an element's
-`song.json` would enter its content hash and the disk mix-down; their place is
-kept, nothing is built.
+- The list of copies made for the song (`elementsCopied()`) is in memory; after
+  a reset the drafts on the card are what is found again.
 
 ## Verbs (CDC)
 

@@ -65,22 +65,9 @@ the STM's USB port.
   ticks_out last_gap_us max_jitter_us max_late_us`.
 - HIL: `crosspad-hil run midi_clock [--bpms 90,120,174 --beats 16]`.
 
-## Open
+## Limits
 
-- The host tempo is written to the metronome, not through the sequencer's
-  rescale: a loop take recorded while a DAW drives can land off-grid and the
-  host tempo can reach `sequences.json` on the next save (sequencer parked).
-- The click follows the host tempo within 0.02 BPM but is not phase-locked to
-  the host's beats: ~0.08 beat of drift per 4 minutes at 90 BPM.
-
-## Open (STM firmware)
-
-- STM `midi_router`: the ESP's stream reaches TRS MIDI OUT since STM 1.14
-  (`ESP2Midi`, [trs-midi.md](trs-midi.md)), the clock with it; not yet the
-  STM's USB MIDI port (`ESP2USB`), and realtime bytes do not yet skip the TX
-  queue.
-- Forwarded-clock jitter as the host sees it (STM USB port) — measurable once the
-  STM route exists.
-- With the clock on the STM's USB port the host receives its own clock on a
-  second port: a DAW syncing to that port closes a loop. To be settled before
-  that route ships.
+- The click follows the host tempo within 0.02 BPM; it is not phase-locked to
+  the host's beats (~0.08 beat of drift per 4 minutes at 90 BPM).
+- The clock reaches TRS MIDI OUT (STM 1.14, `ESP2Midi`,
+  [trs-midi.md](trs-midi.md)), not the STM's USB MIDI port.
