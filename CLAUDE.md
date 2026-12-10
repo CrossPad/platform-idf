@@ -587,7 +587,8 @@ python3 tools/hil_track_transitions.py --tracks 5   # kit loads, ARM, TRACKKIT, 
 python3 tools/hil_touch_in_splash.py [--gesture swipe]   # a reset, then a contact while the boot splash plays: no panic, the screen comes up
 ```
 
-Device side of the command set: `main/hil_control.cpp` (add verbs there); the
+Device side of the command set: `main/hil_control.cpp` (add verbs there, or in the
+subsystem's `main/*_verbs.cpp` it calls); the
 state of the verbs the simulator answers too comes from crosspad-core
 `crosspad/control/`, their CDC text from `main/hil_text.cpp` (host goldens in
 `main/tests/`); host side: `crosspad_hil/verbs.py` + `knowledge/cdc.yaml`. No finger needed:
