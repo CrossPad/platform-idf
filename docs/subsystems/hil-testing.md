@@ -48,7 +48,7 @@ The core scenarios (the package's `crosspad_hil/scenarios/` has more, e.g.
 | `release_gate` | the whole chain, one report: smoke through stability (`--quick` for a CI-length dry run, `--keep-going`; `--help` lists the steps) |
 | `rt_glitch` | phased UAC2 capture: clicks under pad/LED load that a held pad does not have |
 | `sampler_record` | record the sampler through the board's own UAC2 endpoint and score it |
-| `smoke` | reset, capture the boot log, check markers / E-lines / fatals / boot loops |
+| `smoke` | reset, capture the boot log, check markers / E-lines / fatals / boot loops, then that every linker wrap was called (`WRAP_STATS`) |
 | `speaker_acoustic` | record the built-in mics while the sampler plays; did the speaker sound? |
 | `speedtest` | ramp the pad hit rate until the device drops hits, per pad set |
 | `stability` | soak: watch the console for resets, fatals, stalls, bad boots and heap drift |
@@ -576,6 +576,18 @@ with no CDC.
   the companion SysEx, for the profile with no CDC.
 - `SD_BOUNCE 0|1` -- the card's sector bounce (`sd_sector_io.cpp`) off and
   on, for an A/B; `SD_BENCH` measures the card itself.
+- `WRAP_STATS` -- calls since boot of every function the firmware replaces
+  at link time (`-Wl,--wrap` in `main/CMakeLists.txt`): `WRAP:
+  dcd_event_handler=N lv_malloc_core=N lv_realloc_core=N lv_free_core=N
+  sdmmc_card_init=N sdmmc_read_sectors=N sdmmc_write_sectors=N`. A wrap
+  reaches only the callers the linker sees, so an IDF, TinyUSB or LVGL update
+  that renames or inlines one of these, or moves its caller, links and boots
+  with the replacement never called: the card back on a command a sector,
+  no host detection, the UI on internal RAM. A zero here is that. `smoke`
+  asserts every count after a boot (the write wrap after one directory made
+  and removed on the card, since a boot only reads it). The list is
+  `WRAP_STATS_LIST` in `main/include/wrap_stats.h`; a `--wrap=` without an
+  entry there fails `main/tests/`. Also over the companion SysEx.
 - `UAC_STATS` ends with `asrc_ppm asrc_cyc_max asrc_read asrc_loop`: the
   playback resampler's ratio and cost.
 - `INPUT_MON MIC|LINE|MICLINE|USB [0|1]` -- an input heard live or not, as

@@ -5,6 +5,21 @@
 Each bullet is a decision with the measurement that forced it. The rule that follows from it is in `CLAUDE.md`, Build Gotchas.
 
 - **`sdkconfig.defaults` silently wins a Kconfig `choice` over `sdkconfig.v*`.** `main/lvgl_mem_psram.c` is gated on `LV_USE_STDLIB_MALLOC == CUSTOM`, but `sdkconfig.defaults` sets `CONFIG_LV_USE_CLIB_MALLOC=y`, which wins in every build dir — `sdkconfig.v2`'s `CUSTOM` choice included — and every LVGL widget then costs ~48 B of internal RAM (internal RAM free: launcher 28 kB without the PSRAM allocator, 63 kB with it; Sampler+kit 4.7 kB against 63 kB). So `lv_malloc_core`/`lv_realloc_core`/`lv_free_core` are routed through `-Wl,--wrap` in `main/CMakeLists.txt`, outside the Kconfig guard — that holds regardless of how a regenerated sdkconfig lands the choice. Verify with `crosspad-hil` `mem --blocks`: the `<=64`/`<=128` used-block counts should match the launcher baseline, and the internal-RAM win should show up as `psram_blocks` growing instead. Other `sdkconfig.defaults` vs `sdkconfig.v*` choices may be in the same state — check before trusting one.
+- **A `-Wl,--wrap` that is no longer called fails nothing by itself.** Seven
+  functions of IDF, TinyUSB and LVGL are replaced at link time
+  (`main/CMakeLists.txt`: `dcd_event_handler`, `lv_malloc_core`,
+  `lv_realloc_core`, `lv_free_core`, `sdmmc_card_init`, `sdmmc_read_sectors`,
+  `sdmmc_write_sectors`). The linker redirects only the references it sees:
+  after a library update that renames or inlines one, or calls another entry
+  point, the image links, boots and passes a boot check with the replacement
+  unused. Measured on a v2 board with `dcd_event_handler` unlinked on purpose
+  (2026-12-10): every boot marker present, `USB_HOST` reads `detected=none`
+  for good. So each wrap counts its calls since boot (`WRAP_STATS`,
+  `main/include/wrap_stats.h`) and crosspad-hil's `smoke` fails on a zero;
+  a normal boot reads 92 / 18102 / 2659 / 17492 / 1 / 10462 / 0, the write
+  wrap moving only once something writes the card. `main/tests/` compares
+  the `--wrap=` list with `WRAP_STATS_LIST`, so an eighth wrap cannot be
+  added uncounted.
 - **PSRAM, not internal RAM, is what the UI runs out of.** The heap pool is
   6.2 MB. The engines take PSRAM as a kit needs it (64 kB heads, a stream pool that grows with the voices
   playing and shrinks after 4 s of quiet, `engine_arena.cpp` floor 512 kB) --
