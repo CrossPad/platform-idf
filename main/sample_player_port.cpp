@@ -31,6 +31,7 @@
 #include "crosspad/platform/PlatformServices.hpp"
 #include "crosspad/song/ISongEngine.hpp"
 #include "SamplerEnginePort.hpp"
+#include "sample_player_port.h"
 #include "audio/audio_task.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -245,7 +246,6 @@ static void drain_deferred(void)
 /* Who reaches into the file port, by task. Every open, seek and read is
  * meant to come from audio_bg (streaming) or a mutator holding the file
  * mutex; a caller outside those two is a race with the stream. */
-struct PortCallers { uint32_t audio_bg; uint32_t other; char lastOther[16]; };
 PortCallers g_port_opens = {};
 PortCallers g_port_seeks = {};
 PortCallers g_port_closes = {};
@@ -1283,7 +1283,6 @@ void sample_player_port_engine_started(void)
 
 /* Last eight events the engine played, for SMPL_LAST over CDC — listening
  * cannot tell "the pad below sounds" from "the wrong note arrived". */
-struct EngineNoteEvent { uint8_t note; uint8_t wavIdx; uint32_t ms; };
 EngineNoteEvent g_engine_last[8];
 std::atomic<uint32_t> g_engine_last_count{0};
 

@@ -16,6 +16,7 @@
 #include "midi_loop_test.h"
 #include "lat_trace.h"
 #include "midi_kit_pc.h"
+#include "hil_control.h"
 #include "host_midi.h"   /* a host's Bank Select + Program Change can pick the kit */
 #include "SamplerEnginePort.hpp"
 #include "driver/gpio.h"

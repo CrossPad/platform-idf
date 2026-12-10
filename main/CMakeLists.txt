@@ -134,6 +134,8 @@ idf_component_register(
         "wifi_verbs.cpp"
         "song_verbs.cpp"
         "mixer_verbs.cpp"
+        "kit_verbs.cpp"
+        "sampler_verbs.cpp"
         "imu_midi.cpp"
         "instrument_host.cpp"
         "kit_convert_port.cpp"
@@ -386,11 +388,12 @@ set_source_files_properties(${_pidf_dir}/EspBleMidi.cpp ${_pidf_dir}/SequenceSto
 # Every verb runs inside hil_control_handle_cdc()'s frame, on the main task's
 # stack (CONFIG_ESP_MAIN_TASK_STACK_SIZE, internal RAM): a frame in that file
 # past this is a build error here rather than a stack overflow on the board.
-# The dispatcher is 1216 B; CDC_STATS stack_min= is what the verbs leave.
+# The dispatcher is 1200 B; CDC_STATS stack_min= is what the verbs leave.
 set_source_files_properties(hil_control.cpp PROPERTIES COMPILE_OPTIONS -Werror=stack-usage=1280)
 # A verb in a file of its own runs one call below that frame, so its function's
 # own frame is held down the same way (the largest, MIX_EQ, is 448 B).
-set_source_files_properties(song_verbs.cpp mixer_verbs.cpp PROPERTIES COMPILE_OPTIONS -Werror=stack-usage=512)
+set_source_files_properties(song_verbs.cpp mixer_verbs.cpp kit_verbs.cpp sampler_verbs.cpp
+    PROPERTIES COMPILE_OPTIONS -Werror=stack-usage=512)
 
 if(IDF_TARGET STREQUAL "esp32s3")
     # Endpoint FIFO, deliberately NOT derived from CONFIG_UAC_MIC_INTERVAL_MS.

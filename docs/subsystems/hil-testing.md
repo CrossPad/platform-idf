@@ -189,7 +189,9 @@ switches. Anything long-running listens on the latter.
 new verb is added, or the subsystem's own verb file that it calls in the
 verb's place in the chain (`main/song_verbs.cpp`: `SEQ_DUMP`, `SEQ`, `SONG`,
 `ASONG*`, `CLIP`; `main/mixer_verbs.cpp`: `OUTVOL`, `SPEAKERS`, `MIX_*`,
-`INPUT_MON`; `main/wifi_verbs.cpp`; `main/fw_updater_verbs.cpp`), and `crosspad_hil/verbs.py` is where the host learns to speak
+`INPUT_MON`; `main/kit_verbs.cpp`: `KIT_*`, `WAVE_STATUS`, `PAD_INFO`,
+`PAD_MIX`; `main/sampler_verbs.cpp`: `SMPL_*`, `ARENA`, `INST_*`,
+`PITCHED_*`; `main/wifi_verbs.cpp`; `main/fw_updater_verbs.cpp`), and `crosspad_hil/verbs.py` is where the host learns to speak
 it. A verb the simulator's control port answers too reads its state through
 crosspad-core's `crosspad/control/` (KIT_STATUS/LIST/LOAD, LED_STATE, MIX_LVL,
 PITCHED_STATUS, WAVE_STATUS, AUDIO_LEVEL, PAD_*, APP_START): core gathers it
@@ -466,9 +468,11 @@ lost command is indistinguishable from a handler that ignored it.
   deeper than that goes to a task of its own; `main/CMakeLists.txt` makes a
   frame over 1280 B in `hil_control.cpp` a build error. A verb in a
   `*_verbs.cpp` file runs one call below that frame, in a function of its own
-  that is never inlined (`song_verbs.cpp`, `mixer_verbs.cpp`: a frame over
-  512 B is a build error): `ASONG` 272 B, `SEQ` 272, `SONG` 320, `MIX_EQ` 448,
-  plus 32 for the file's dispatcher.
+  that is never inlined (`song_verbs.cpp`, `mixer_verbs.cpp`, `kit_verbs.cpp`,
+  `sampler_verbs.cpp`: a frame over 512 B is a build error): `ASONG` 272 B,
+  `SEQ` 272, `SONG` 320, `MIX_EQ` 448, `SMPL_PEAK` 368, `KIT_STATUS` 224,
+  plus 32 for the file's dispatcher. A reply buffer of a few hundred bytes
+  in such a verb is a PSRAM static (`KIT_PC`, `PAD_INFO`), not a local.
 - **A quiet console is not a hung board.** With the PerfMon heartbeat off, an
   idle firmware prints nothing for minutes; the
   stability soak therefore judges liveness by a `MEM` probe over CDC every
