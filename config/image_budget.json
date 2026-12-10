@@ -5,7 +5,7 @@
     "v2": {
       "full": {
         "pages": 52,
-        "reason": "What CI builds from main 3f4fab5 (2026-12-10): 40 code + 12 constants. The 51 of #43 was gone before this gate existed; 5628 B less code or 6248 B less constants gives it back."
+        "reason": "What CI builds from main 3f4fab5 (2026-12-10): 40 code + 12 constants. #70 (Firmware Store) added 10 kB of code over 5 kB of headroom and took the 51st page of #43 before this gate existed; 5628 B less code gives it back."
       }
     }
   }
