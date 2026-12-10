@@ -86,8 +86,6 @@ resets the error code; no forwarded message is lost on either direction of
 the ESP link (no PAD_TOUCH frame between status and data, the 8-byte RX FIFO
 as slack for the DMA re-arm).
 
-## Open
+## Limits
 
-- ESP → USB on the STM's port (see Routing).
-- The pads' channel: the ESP parses the STM's stream on channel 1 only
-  (`STM32MIDI.begin()`); a `midiChannel` other than 1 is not heard.
+- The ESP reads the STM's stream on channel 1 (`STM32MIDI.begin()`).
