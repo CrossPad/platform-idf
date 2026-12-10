@@ -680,4 +680,3 @@ documentation ships with the code. Full text: [docs/MANIFESTO.md](docs/MANIFESTO
 | Partition table | `partitions_16mb.csv` |
 | Subsystem deep-dives (source of truth for the summaries above) | `docs/subsystems/*.md`, `docs/MANIFESTO.md` |
 | SDK config defaults | `sdkconfig.defaults` |
-| Open work (short list) | `TODO.md` |
