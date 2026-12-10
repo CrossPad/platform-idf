@@ -11,7 +11,7 @@ tags:
   - CrossPad
 
 dependencies:
-  idf: ">=5.3" # We use I2C Driver-NG from IDF v5.2 but esp-codec-dev supports from v5.3
+  idf: ">=5.5.4,<6.0"
   esp_lcd_ili9341: "^2.0.1"
 
   espressif/esp_lvgl_port:

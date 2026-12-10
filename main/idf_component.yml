@@ -1,6 +1,8 @@
 ## IDF Component Manager Manifest File
 dependencies:
-  idf: ^5.0
+  # 5.5.4 is the oldest ESP-IDF this builds on, 6.x is not supported (README.md).
+  # The components in this repo declare the same range.
+  idf: ">=5.5.4,<6.0"
   espressif/esp_tinyusb: ^1.7.6
   # Held at 0.19: 0.21 sends UAC2 feedback as 4-byte 16.16 even on full speed
   # and dropped CFG_TUD_AUDIO_ENABLE_FEEDBACK_FORMAT_CORRECTION. macOS answers

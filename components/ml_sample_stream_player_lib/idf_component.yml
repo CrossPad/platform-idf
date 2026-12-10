@@ -3,4 +3,4 @@ description: "My ESP-IDF compatible library"
 url: "https://github.com/yourname/my_library"
 
 dependencies:
-  idf: ">=5.0"
+  idf: ">=5.5.4,<6.0"
