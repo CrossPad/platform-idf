@@ -431,6 +431,17 @@ jobs:
             build_${{ matrix.rev }}/app_versions.json
             build_${{ matrix.rev }}/flash_args
 
+      # The image is copied into PSRAM at boot in 64 kB pages, so a page it
+      # grows is 64 kB the UI loses, and nothing else says so. Read from the
+      # ELF this cell built: CI's headroom is not a local build's. Every cell
+      # gets its page count and headroom in the summary; only a kit with a
+      # baseline in config/image_budget.json (v2 full) can fail, a community
+      # kit never does. Last, so a cell one page over still leaves its image
+      # to flash and measure (tools/bench.py flash --pr).
+      - name: PSRAM pages of the image (rev ${{ matrix.rev }}, kit ${{ matrix.kit }})
+        shell: bash
+        run: python3 tools/check_image_budget.py --rev ${{ matrix.rev }} --kit ${{ matrix.kit }} --summary "$GITHUB_STEP_SUMMARY"
+
   # Required check (ruleset). Passes at once for any PR that is not the bot's
   # auto/app-bump; for that one it enforces the auto-merge rules (spec, "Exact
   # rules: Auto-merge"): only official apps' gitlinks and their pins move, one
