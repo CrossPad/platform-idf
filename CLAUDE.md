@@ -585,6 +585,7 @@ python3 tools/hil_torture_song.py --actions 250 # every Arrange action at random
 python3 tools/hil_track_capacity.py            # a song built track by track to 8, played with chords at each count: what is safe
 python3 tools/hil_track_transitions.py --tracks 5   # kit loads, ARM, TRACKKIT, edits, PUNCH under a playing song: underruns, card time by task
 python3 tools/hil_touch_in_splash.py [--gesture swipe]   # a reset, then a contact while the boot splash plays: no panic, the screen comes up
+python3 tools/hil_seq_halve_playing.py [--rounds 24]     # the current scene halved while it plays, playhead past the new end: no burst of notes, same beat
 ```
 
 Device side of the command set: `main/hil_control.cpp` (add verbs there); the
