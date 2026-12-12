@@ -4,7 +4,7 @@
 #include <atomic>
 #include <cstring>
 
-#include "esp_attr.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -51,17 +51,25 @@ struct Event {
 /* Inputs arrive a few per second, a drag at the panel's ~100 Hz; the MIDI
  * task drains every millisecond. 256 is seconds of slack. */
 constexpr unsigned kCap = 256;
-/* The ring, the host bytes and the pump's frames live in PSRAM: tasks only
- * (no ISR, no DMA), and the 8 kB stay out of the internal RAM the image is short of. */
-EXT_RAM_BSS_ATTR Event    s_ring[kCap];
+/* The host's messages ride beside the ring: a HOST event's length is in its b,
+ * its bytes in `bytes`, in the same order (a DAW's LCD row is ~60 bytes, SysEx
+ * at most 256). */
+constexpr unsigned kBytesCap = 4096;
+
+/* The ring, the host bytes and the pump's frames: one PSRAM block (tasks only,
+ * no ISR, no DMA), taken when a twin attaches and handed back by the pump once
+ * its keepalive has lapsed, so a board no twin talks to holds none of it. */
+struct Buffers {
+    Event   ring[kCap];
+    uint8_t bytes[kBytesCap];
+    uint8_t frame[16 + 300 + 300 / 7 + 2];
+    uint8_t host[300];
+};
+/* Set and cleared under s_lock; the pump reads it without the lock, because
+ * only the pump frees it. */
+std::atomic<Buffers *> s_buf{nullptr};
 unsigned s_head = 0, s_tail = 0;
 bool     s_lost = false;
-
-/* The host's messages ride beside the ring: a HOST event's length is in its b,
- * its bytes here, in the same order (a DAW's LCD row is ~60 bytes, SysEx at
- * most 256). */
-constexpr unsigned kBytesCap = 4096;
-EXT_RAM_BSS_ATTR uint8_t  s_bytes[kBytesCap];
 unsigned s_bHead = 0, s_bTail = 0;
 portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 
@@ -85,14 +93,16 @@ void push(uint8_t kind, uint8_t a, int16_t b, int16_t c, const uint8_t *bytes = 
 {
     if (!twin_mirror_active()) return;
     portENTER_CRITICAL(&s_lock);
+    Buffers *buf = s_buf.load(std::memory_order_relaxed);
+    if (!buf) { portEXIT_CRITICAL(&s_lock); return; }
     const unsigned next = (s_head + 1) % kCap;
     const unsigned used = (s_bHead + kBytesCap - s_bTail) % kBytesCap;
     if (next == s_tail || (bytes && used + (unsigned)b >= kBytesCap)) {
         s_lost = true;
     } else {
-        s_ring[s_head] = Event{lv_tick_get(), kind, a, b, c};
+        buf->ring[s_head] = Event{lv_tick_get(), kind, a, b, c};
         s_head = next;
-        for (int i = 0; bytes && i < b; ++i) { s_bytes[s_bHead] = bytes[i]; s_bHead = (s_bHead + 1) % kBytesCap; }
+        for (int i = 0; bytes && i < b; ++i) { buf->bytes[s_bHead] = bytes[i]; s_bHead = (s_bHead + 1) % kBytesCap; }
     }
     portEXIT_CRITICAL(&s_lock);
 }
@@ -143,6 +153,25 @@ void put_tick(uint8_t *f, uint32_t t)
     f[0] = (t >> 21) & 0x7F; f[1] = (t >> 14) & 0x7F; f[2] = (t >> 7) & 0x7F; f[3] = t & 0x7F;
 }
 
+/* The pump, once no twin keeps the mirror alive: the block goes back. A twin
+ * that attaches meanwhile keeps it (the check is repeated under the lock). */
+void release_buffers()
+{
+    Buffers *gone = nullptr;
+    portENTER_CRITICAL(&s_lock);
+    if (!twin_mirror_active()) {
+        gone = s_buf.load(std::memory_order_relaxed);
+        s_buf.store(nullptr, std::memory_order_relaxed);
+        s_head = s_tail = s_bHead = s_bTail = 0;
+        s_lost = false;
+    }
+    portEXIT_CRITICAL(&s_lock);
+    if (gone) {
+        heap_caps_free(gone);
+        ESP_LOGI(TAG, "twin detached, %u B freed", (unsigned)sizeof(Buffers));
+    }
+}
+
 } // namespace
 
 void twin_mirror_attach(lv_indev_t *indev)
@@ -162,9 +191,32 @@ void twin_mirror_host(const uint8_t *msg, size_t len)
 
 void twin_mirror_enable(bool on)
 {
-    const bool was = twin_mirror_active();
-    s_aliveUntil.store(on ? esp_timer_get_time() + kAliveUs : 0);
-    if (on && !was) ESP_LOGI(TAG, "twin attached");
+    if (!on) { s_aliveUntil.store(0); return; }
+    /* The block is allocated outside the lock and installed under it, with the
+     * keepalive, so the pump can never free it between the two. */
+    Buffers *fresh = nullptr;
+    bool was = false;
+    for (;;) {
+        portENTER_CRITICAL(&s_lock);
+        if (!s_buf.load(std::memory_order_relaxed) && fresh) {
+            s_buf.store(fresh, std::memory_order_relaxed);
+            fresh = nullptr;
+        }
+        const bool have = s_buf.load(std::memory_order_relaxed) != nullptr;
+        if (have) {
+            was = twin_mirror_active();
+            s_aliveUntil.store(esp_timer_get_time() + kAliveUs);
+        }
+        portEXIT_CRITICAL(&s_lock);
+        if (have) break;
+        fresh = (Buffers *)heap_caps_calloc(1, sizeof(Buffers), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!fresh) {
+            ESP_LOGW(TAG, "no memory for the twin mirror (%u B)", (unsigned)sizeof(Buffers));
+            return;
+        }
+    }
+    if (fresh) heap_caps_free(fresh);
+    if (!was) ESP_LOGI(TAG, "twin attached");
 }
 
 bool twin_mirror_active(void) { return esp_timer_get_time() < s_aliveUntil.load(std::memory_order_relaxed); }
@@ -172,18 +224,23 @@ bool twin_mirror_active(void) { return esp_timer_get_time() < s_aliveUntil.load(
 void twin_mirror_pump(void (*send)(const uint8_t *frame, size_t len))
 {
     static int64_t s_clockAt = 0;
-    if (!send || !twin_mirror_active()) return;
-    EXT_RAM_BSS_ATTR static uint8_t f[16 + 300 + 300 / 7 + 2];
-    EXT_RAM_BSS_ATTR static uint8_t host[300];
+    if (!twin_mirror_active()) {
+        if (s_buf.load(std::memory_order_relaxed)) release_buffers();
+        return;
+    }
+    Buffers *buf = s_buf.load(std::memory_order_relaxed);
+    if (!send || !buf) return;
+    uint8_t *const f = buf->frame;
+    uint8_t *const host = buf->host;
     for (;;) {
         Event e;
         bool have = false, lost = false;
         uint32_t clock = 0;
         portENTER_CRITICAL(&s_lock);
         if (s_tail != s_head) {
-            e = s_ring[s_tail]; s_tail = (s_tail + 1) % kCap; have = true;
+            e = buf->ring[s_tail]; s_tail = (s_tail + 1) % kCap; have = true;
             if (e.kind == HOST)
-                for (int i = 0; i < e.b; ++i) { host[i] = s_bytes[s_bTail]; s_bTail = (s_bTail + 1) % kBytesCap; }
+                for (int i = 0; i < e.b; ++i) { host[i] = buf->bytes[s_bTail]; s_bTail = (s_bTail + 1) % kBytesCap; }
         }
         else { lost = s_lost; s_lost = false; clock = lv_tick_get(); }
         portEXIT_CRITICAL(&s_lock);

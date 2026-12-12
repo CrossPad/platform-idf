@@ -16,6 +16,21 @@ if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/.vscode/settings.json"
     endif()
 endif()
 
+# The repository's git hooks (tools/githooks: pre-push refuses a gitlink to a
+# submodule commit that is not on GitHub, which CI cannot check out). Set on a
+# clone with no hooks path of its own; one that has one keeps it.
+find_package(Git QUIET)
+if(GIT_FOUND AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/tools/githooks/pre-push")
+    execute_process(COMMAND "${GIT_EXECUTABLE}" config --get core.hooksPath
+                    WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}"
+                    RESULT_VARIABLE _hooks_unset OUTPUT_QUIET ERROR_QUIET)
+    if(_hooks_unset EQUAL 1)
+        execute_process(COMMAND "${GIT_EXECUTABLE}" config core.hooksPath tools/githooks
+                        WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}" OUTPUT_QUIET ERROR_QUIET)
+        message(STATUS "git hooks: core.hooksPath set to tools/githooks (pre-push checks submodule commits)")
+    endif()
+endif()
+
 add_compile_options(-DUSE_LVGL -DCROSSPAD_REGISTER_APP_NAMED_FUNCTIONS)
 # GCC's IPA-SRA makes a private copy of a small inline function in every file
 # that calls it (std::string::_M_create was in the image 38 times): 27 kB of
@@ -84,6 +99,8 @@ endif()
 # image itself rather than its apps. "standalone" names the one app a
 # single-app firmware starts into -- no launcher, only that app in the
 # registry (main/app/CMakeLists.txt); "top_bar": false gives it the whole
+# panel -- an app drawn 320x240 (a bar of its own, or none) needs that: under
+# the firmware's 40 px bar its area is 200 px and its bottom row is off the
 # panel; "sample_engine": false leaves the sampler's 4.6 MB arena, the
 # start-up sound and the kit scan out of the boot (a game needs the PSRAM);
 # "radio": false hands the radio to the app -- no WiFi lease, no BLE, no

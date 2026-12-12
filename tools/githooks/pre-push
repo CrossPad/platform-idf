@@ -1,0 +1,13 @@
+#!/bin/sh
+# Refuses a push whose commits point a submodule at a commit that is not on
+# GitHub: CI's checkout could not fetch it (tools/submodules_pushed.py).
+# Active through core.hooksPath=tools/githooks, which the build sets on a
+# clone that has no hooks path of its own (CMakeLists.txt).
+root=$(git rev-parse --show-toplevel) || exit 0
+for py in python3 python; do
+    if command -v "$py" >/dev/null 2>&1; then
+        exec "$py" "$root/tools/submodules_pushed.py" pre-push "$@"
+    fi
+done
+echo "pre-push: no python found, submodule commits not checked" >&2
+exit 0

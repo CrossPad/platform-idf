@@ -1,6 +1,26 @@
 # STM32 In-Field Update
 
-> Source of truth for this subsystem. `CLAUDE.md` carries only the summary; when behaviour changes, update this file and the summary together.
+> Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
+
+## In short
+
+The ESP reflashes the STM32 over UART from `/assets/stm32_fw.bin`
+(`main/stm32_fw/stm32_fw.bin`, staged by `collect_assets.cmake` — travels in the
+`assets` partition, which OTA does not touch; use `tools/fs_transfer.py assets`).
+Every image carries a `CPFW` descriptor at 0x100 (major, minor, protocol, PCB);
+a bundle for another board is never offered. `stm32_fw_update_check()` runs right
+after `bsp_stm32_init()`; an update is *due* when the bundle is newer or speaks
+another protocol (never older). With a display the user decides
+(`stm_fw_overlay`, once the launcher is up); only a headless board updates on
+its own, late in boot, and defers below 20 % battery with no charger. Off-device:
+`STM_FW_INFO`, `STM_FW_UPDATE [path] [FORCE]`; UI in `main/gui/stm_fw_overlay.cpp`;
+browser flasher `tools/webflasher/`.
+
+Code:
+
+- STM32 in-field update: `components/stm32_hal/stm32_fw_update.c`, UI `main/gui/stm_fw_overlay.cpp`, image `main/stm32_fw/stm32_fw.bin`
+
+## In detail
 
 The ESP reflashes the STM32 co-processor itself, over the UART link, from an
 image it carries — so a firmware that needs a newer STM (a new register, a

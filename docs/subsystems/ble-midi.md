@@ -1,6 +1,21 @@
 # BLE MIDI
 
-> Source of truth for this subsystem. `CLAUDE.md` carries only the summary; when behaviour changes, update this file and the summary together.
+> Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
+
+## In short
+
+Browser companion control shares NimBLE: custom GATT service `7e400001-b5a3-f393-e0a9-e50e24dcca9e`, bounded request/reply mailbox, main-task HIL dispatch. The same verb set rides USB MIDI SysEx `0x1F` (`main/companion_sysex.cpp`, `crosspad-hil companion "<VERB>"`) — that is the control plane of the MIDI+UAC2 profile, which has no CDC. A host's request for the CDC profile (SysEx `0x1B 01`) is confirmed **on the device** unless `USB_GUARD 0` (persisted; a development board sets it once). Protocol and limits: `docs/subsystems/ble-midi.md`. No files or OTA over BLE or SysEx.
+
+NimBLE, both roles, routed through the same `MidiInputHandler` as every other
+transport (`components/crosspad-platform-idf/EspBleMidi.{hpp,cpp}`, wiring in
+`main/midiCallbacks.cpp`). Lazy-started after boot per `wireless.enableBLE`.
+**Cost: ~30–60 kB of internal RAM while running** — with BLE up the launcher sits
+at ~8 kB free, which is why `v1.0.0-rc1` ships it off and why anything that needs
+an internal stack (audio tasks, `fx_worker`) must be checked against `MEM` /
+`MEM_BLOCKS`. Off-device: `BLE_ENABLE 0|1` (persisted — `crosspad-hil ble enable off`
+puts a development board in the rc1 shape), `BLE_START|STOP|STATUS|SCAN|CONNECT|SEND|TXOFF`.
+
+## In detail
 
 NimBLE, wired to the same `MidiInputHandler` router every other transport uses.
 `components/crosspad-platform-idf/EspBleMidi.{hpp,cpp}` implements
@@ -56,7 +71,7 @@ are load-bearing:
   TinyUSB FIFOs and the I2S bridge — nothing about them needs internal RAM, and
   with BLE running two 4 kB internal stacks make entering audio mode fail
   (`Failed to create usb_spk task`).
-- **LittleFS allocates from PSRAM** and `SPIRAM_MALLOC_ALWAYSINTERNAL` is 128,
+- **LittleFS allocates from PSRAM** and `SPIRAM_MALLOC_ALWAYSINTERNAL` is 16,
   so only genuinely small allocations stay internal.
 
 Measure rather than guess: `MEM` reports free/largest/min internal and PSRAM,
