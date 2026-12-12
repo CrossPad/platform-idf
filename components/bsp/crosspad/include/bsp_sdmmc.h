@@ -35,12 +35,9 @@
  *  @{
  */
 /* uSD card MMC pins are defined per-revision in pinout/pinout_v*.h
-   (BSP_SD_D0..D3, BSP_SD_CLK, BSP_SD_CMD, BSP_SD_DET, BSP_SD_WIDTH) */
-#if defined(CONFIG_BSP_BOARD_REV_V2)
-#  include "pinout/pinout_v2.h"
-#elif defined(CONFIG_BSP_BOARD_REV_V1)
-#  include "pinout/pinout_v1.h"
-#endif
+   (BSP_SD_D0..D3, BSP_SD_CLK, BSP_SD_CMD, BSP_SD_DET, BSP_SD_WIDTH);
+   crosspad_s3.h is the one place that picks the revision's header */
+#include "crosspad_s3.h"
 
 /** @} */ // end of storage
 
