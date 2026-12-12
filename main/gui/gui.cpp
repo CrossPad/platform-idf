@@ -135,7 +135,11 @@ void InitializeAppRegistry() {
     crosspad_sampler::KitSelectorAppCallbacks kitSelector;
     crosspad_sampler::kit_gate_install(gate, kitSelector);
     sampler_platform_port_init(kitSelector);
-    song_sounds_start();               // the open song's kit and instrument
+    /* The open song's kit and instrument. Not in a kit without the sample
+     * engine: it reads no kit list and has nothing that plays a song, so the
+     * song's kit would be reported missing at every boot and its Pitch
+     * instrument loaded for nobody. */
+    if (CROSSPAD_FW_SAMPLE_ENGINE) song_sounds_start();
 
     crosspad_gui::OrchestratorConfig config;
     config.pre_launch    = pre_launch;
