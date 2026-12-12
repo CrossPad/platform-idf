@@ -28,7 +28,8 @@ gotchas, driving a board.
 - **Portability first.** Apps must depend on crosspad-core interfaces (`IEventBus`, `IPadLogicHandler`, `IKeyValueStore`, etc.), never on ESP-IDF APIs directly. This ensures they compile on both ESP-IDF and Arduino.
 - **LVGL thread safety.** All LVGL mutations from non-LVGL tasks must go through `IGuiPlatform::postToGui()` / `lv_async_call_locked()` (raw `lv_async_call()` is itself not thread-safe). Deletion via `lv_obj_delete_async()`. Lock with `lvgl_port_lock(timeout_ms)` / `lvgl_port_unlock()`. A pad-logic callback or an event-bus handler must never block on the LVGL lock (the LVGL thread may be waiting for it) — post GUI work with `IGuiPlatform::postToGui()` / `lv_async_call_locked()`, which never make the caller wait.
 - **Long-term solutions over quick hacks.** Even if it means more initial work (event system > raw callbacks, REGISTER_APP > manual wiring).
-- **Build verification.** After code changes, build to confirm. Known harmless warnings: ArduinoJson deprecations (`DynamicJsonDocument`, `createNestedObject`).
+- **Build verification.** After code changes, build to confirm. Known harmless warnings: ArduinoJson deprecations (`DynamicJsonDocument`, `createNestedObject`). CI runs `tools/check_sdkconfig.py` (the Kconfig values a measured budget depends on, reasons in `config/sdkconfig_invariants.json`) and `tools/check_conventions.py` (the rules here a compiler does not check) before anything compiles.
+- **Prove firmware changes on the board.** There are no unit tests here: a firmware change is done when it was flashed and a HIL scenario passed on a real board (`smoke` at least, plus the one for the area touched). With the crosspad MCP server connected, build, flash and test through its tools (`crosspad_build`, `crosspad_flash`, `crosspad_hil_run`; map in Driving Your Board), not through the shell.
 - **This file stays short.** A subsystem's facts, numbers and verbs go in its page in docs/subsystems/; here it gets one row in Subsystems, and a line elsewhere only for a rule or a trap that holds across subsystems.
 - **Docs move with the code.** A change in subsystem behaviour updates its page in docs/subsystems/ in the same PR; a change that breaks a docs page (command, output, path) opens an issue in CrossPad/crosspad-docs.
 
@@ -506,7 +507,29 @@ Each subsystem has a page that is its source of truth. **Read the page before yo
 
 ## Driving Your Board (start here before any device work)
 
-`python3 tools/bench.py` is the entry point: it checks and prepares the board
+**With the crosspad MCP server connected, use its tools first** (crosspad-mcp
+11 lists every tool at start). They take the bench lease other sessions
+respect, return parsed results instead of console text, and say what to
+check next. The shell commands further down are for a session without the
+server and for the jobs no tool does.
+
+| Job | crosspad MCP tool | Shell fallback |
+|---|---|---|
+| What is connected, what is wrong | `crosspad_devices`, `crosspad_doctor` | `bench.py check` |
+| The board's state in one call | `crosspad_snapshot` | several CDC verbs |
+| Build | `crosspad_build platform=idf` | `idf.py -B build_v2 -DSDKCONFIG=sdkconfig.v2 build` |
+| Flash | `crosspad_bench_claim`, then `crosspad_flash target=esp transport=ota` | `bench.py flash` |
+| Prove a change on hardware | `crosspad_hil_run scenario=smoke` (`action=list` for the catalog), poll with `crosspad_task` | `bench.py test smoke`, `crosspad-hil run` |
+| A CDC verb, the console, the screen | `crosspad_cdc`, `crosspad_console`, `crosspad_ui` | `bench.py hil` |
+| USB profile, audio route | `crosspad_usb_mode`, `crosspad_audio_route` | `bench.py ready` |
+
+Shell only: `bench.py recover` (UART reflash), `bench.py flash --pr N` /
+`--image DIR` (trial builds). `bench.py test` prepares the board (CDC
+profile, MICS route, a kit) before each scenario and `crosspad_hil_run` does
+not: a scenario that exits 2 with "seed kit" needs a kit loaded first
+(`KIT_LOAD` over `crosspad_cdc`, or `bench.py ready`).
+
+`python3 tools/bench.py` is the entry point from a shell: it checks and prepares the board
 connected over USB, so the traps below are handled for you.
 
 ```bash
@@ -597,9 +620,11 @@ python3 tools/hil_torture_song.py --actions 250 # every Arrange action at random
 python3 tools/hil_track_capacity.py            # a song built track by track to 8, played with chords at each count: what is safe
 python3 tools/hil_track_transitions.py --tracks 5   # kit loads, ARM, TRACKKIT, edits, PUNCH under a playing song: underruns, card time by task
 python3 tools/hil_touch_in_splash.py [--gesture swipe]   # a reset, then a contact while the boot splash plays: no panic, the screen comes up
+python3 tools/hil_seq_halve_playing.py [--rounds 24]     # the current scene halved while it plays, playhead past the new end: no burst of notes, same beat
 ```
 
-Device side of the command set: `main/hil_control.cpp` (add verbs there); the
+Device side of the command set: `main/hil_control.cpp` (add verbs there, or in the
+subsystem's `main/*_verbs.cpp` it calls); the
 state of the verbs the simulator answers too comes from crosspad-core
 `crosspad/control/`, their CDC text from `main/hil_text.cpp` (host goldens in
 `main/tests/`); host side: `crosspad_hil/verbs.py` + `knowledge/cdc.yaml`. No finger needed:
@@ -641,7 +666,7 @@ All of it, with the measurements: [docs/subsystems/hil-testing.md](docs/subsyste
 - **A `-Wl,--wrap` that is no longer called fails nothing by itself.** Each wrap counts its calls (`WRAP_STATS`, `main/include/wrap_stats.h`) and `smoke` fails on a zero; a new `--wrap=` in `main/CMakeLists.txt` gets an entry in `WRAP_STATS_LIST` (`main/tests/` fails until it does).
 - **PSRAM, not internal RAM, is what the UI runs out of** (a 6.2 MB pool the engines, the kit list, LVGL's image cache and every app share; the status bar shows `PS` / `BLK`). Three rules: the boot splash is never a decoded picture, `LV_CACHE_DEF_SIZE` stays 192 kB, the kit selector is a virtual list. An LVGL assert is a panic. Measure with `crosspad-hil mem` at the launcher and with the Mixer open.
 - **The I-cache is 32 kB** (`CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB` in both `sdkconfig.v*`), paid for with 16 kB of internal RAM. Check `MEM` int_min after a boot with WiFi up after anything that moves internal RAM.
-- **The image size is PSRAM too** (`.flash.text` and `.rodata` are copied there at boot, in 64 kB pages). The image is built `-Os` and `-fno-ipa-sra`; a hot path takes `${_hot_flags}` in `main/CMakeLists.txt`, never a bare `-O2`, and `crosspad-core` stays off that list. After anything big: `xtensa-esp32s3-elf-size -A build_v2/CrossPad.elf | grep ext_ram.dummy`.
+- **The image size is PSRAM too** (`.flash.text` and `.rodata` are copied there at boot, in 64 kB pages). The image is built `-Os` and `-fno-ipa-sra`; a hot path takes `${_hot_flags}` in `main/CMakeLists.txt`, never a bare `-O2`, and `crosspad-core` stays off that list. CI fails the v2 `full` kit on a page over `config/image_budget.json` and prints the headroom to the next page in every build's summary (`tools/check_image_budget.py`; CI's headroom, not a local build's, decides).
 - **LVGL's software blend lives in flash, and only the renderers we draw with are built.** `LV_ATTRIBUTE_FAST_MEM_USE_IRAM` must stay off in `sdkconfig.v*` and never be set in `sdkconfig.defaults` (~68 kB of internal RAM in any sdkconfig generated from it). RGB888 and ARGB8888 must stay on.
 - **LVGL's flush wait sleeps** (`bsp_flush_wait()`, `crosspad_s3.c`). Without it LVGL spins at priority 4 on core 0 and a CDC verb took 1.4 s.
 - **Nothing slow on the LVGL thread.** Anything touching storage runs on a worker (`kit_load_task_start()` for a kit), its result handed back through atomics and an `lv_timer`.
