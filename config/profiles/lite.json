@@ -3,6 +3,7 @@
   "display_name": "CrossPad Lite",
   "icon": "icons/lite.png",
   "description": "Only the Sampler, with global pad tuning: the smallest firmware.",
+  "category": "music",
   "platform": "esp-idf",
   "features": {
     "CROSSPAD_PAD_CONFIG_LEVEL": "CROSSPAD_PAD_CONFIG_GLOBAL",

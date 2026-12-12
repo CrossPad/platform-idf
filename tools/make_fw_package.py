@@ -8,9 +8,11 @@
 --sign writes manifest.sig: ECDSA P-256 over the exact bytes of manifest.json
 (tools/fw_sign.py). The manifest already carries every file's SHA-256, so one
 signature covers the package. CI signs with the FW_SIGNING_KEY secret.
---profile adds what the Firmware app shows: display_name, description, author
-and apps in the manifest, and icon.bin (tools/fw_icon.py) among the hashed --
-and so signed -- files.
+--profile adds what the Firmware app shows: display_name, description, author,
+category and apps in the manifest, app_versions (each of those apps' own
+version, from <build>/app_versions.json the firmware build writes; left out
+when that file is absent or unreadable), and icon.bin (tools/fw_icon.py) among
+the hashed -- and so signed -- files.
 """
 import argparse, hashlib, json, re, shutil
 from pathlib import Path
@@ -37,6 +39,9 @@ _PART_MAX = 65535
 # sign and publish, and every board would refuse its manifest
 # (tools/tests/test_make_fw_package.py reads kFwVersionMax from core).
 TAG_MAX_LEN = 23
+# An app's version as the device keeps it (crosspad-core kFwAppVersionMax 24
+# with the NUL): git describe without its leading 'v'.
+APP_VERSION_RE = re.compile(r"[0-9A-Za-z.+-]{1,23}")
 
 
 def tag_valid(tag):
@@ -83,10 +88,32 @@ def _profile_meta(profile):
         raise SystemExit(f"{profile}: icon must be {fw_icon.profile_icon(profile.stem)!r}")
     meta = {"display_name": prof["display_name"], "description": prof["description"],
             "author": prof.get("author", ""), "apps": sorted(prof["apps"])}
+    if prof.get("category"):
+        meta["category"] = prof["category"]
     try:
         return meta, fw_icon.convert((profile.parent / prof["icon"]).read_bytes())
     except (OSError, fw_icon.IconError) as e:
         raise SystemExit(f"{profile}: icon: {e}")
+
+
+def app_versions(build_dir, apps):
+    """{app id: version} for `apps` from <build_dir>/app_versions.json, versions
+    without a leading 'v' that fit the device; None when the file is absent or
+    unreadable. A version is display text: a package never fails over one."""
+    try:
+        listed = json.loads((Path(build_dir) / "app_versions.json").read_text()).get("apps")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(listed, dict):
+        return None
+    out = {}
+    for app in apps:
+        v = listed.get(app)
+        if isinstance(v, str):
+            v = v[1:] if v.startswith("v") else v
+            if APP_VERSION_RE.fullmatch(v):
+                out[app] = v
+    return out
 
 
 def build(build_dir, out_root, name, *, tag=None, channel=None, tier="official", sign=None, profile=None):
@@ -115,6 +142,9 @@ def build(build_dir, out_root, name, *, tag=None, channel=None, tier="official",
     meta = {}
     if profile:
         meta, icon = _profile_meta(profile)
+        versions = app_versions(build_dir, meta["apps"])
+        if versions is not None:
+            meta["app_versions"] = versions
         (out / ICON_FILE).write_bytes(icon)
         files[ICON_FILE] = _entry(out / ICON_FILE)
     else:
