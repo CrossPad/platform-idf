@@ -39,7 +39,7 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
 /* SamplerPlatformPort.cpp: audition pad N's first sample through the kit-browser preview path (SysEx 0x1D 0x0A). */
 void hil_preview_pad(unsigned char padIdx);
 
-/* hil_control.cpp: KIT_LOAD by SysEx (0x1D 0x0B) — the audio profile has no CDC. */
+/* kit_verbs.cpp: KIT_LOAD by SysEx (0x1D 0x0B) — the audio profile has no CDC. */
 void hil_kit_load(int kitId);
 
 /* hil_control.cpp: the task that plays bench-injected pad hits (see
@@ -63,6 +63,13 @@ extern std::atomic<uint32_t> g_hil_note_on_count;
  * performance mode (full level, 16 levels) actually turned a hit into. */
 extern std::atomic<uint16_t> g_hil_last_note_on;
 extern std::atomic<uint32_t> g_hil_pad_inject_drop; /* hits refused, queue full */
+/* midiCallbacks.cpp: physical presses and poly-aftertouch samples decoded from
+ * the STM, counted apart from the injected ones, and the last press (note,
+ * pad; 0xFF = none yet). */
+extern std::atomic<uint32_t> g_hil_stm_press_count;
+extern std::atomic<uint32_t> g_hil_stm_at_count;
+extern std::atomic<uint8_t>  g_hil_stm_last_note;
+extern std::atomic<uint8_t>  g_hil_stm_last_pad;
 
 /* A pad hit from the bench (CDC PAD_*, SysEx 0x1D 0x08/0x09). Queued to the
  * hil_pad task and played there through crosspad::control::applyPadInput(),
