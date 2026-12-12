@@ -546,11 +546,8 @@ lv_display_t *bsp_display_start(void)
  * SPI's interrupt), taken by bsp_flush_wait(). */
 static SemaphoreHandle_t s_flush_done;
 
-/* main/CMakeLists.txt wraps lv_display_flush_ready() onto this. */
-void __real_lv_display_flush_ready(lv_display_t *d);
-void __wrap_lv_display_flush_ready(lv_display_t *d)
+void bsp_display_flush_done(void)
 {
-    __real_lv_display_flush_ready(d);
     if (!s_flush_done) return;
     if (xPortInIsrContext()) {
         BaseType_t woken = pdFALSE;

@@ -595,11 +595,11 @@ with no CDC.
 - `WRAP_STATS` -- calls since boot of every function the firmware replaces
   at link time (`-Wl,--wrap` in `main/CMakeLists.txt`): `WRAP:
   dcd_event_handler=N lv_malloc_core=N lv_realloc_core=N lv_free_core=N
-  sdmmc_card_init=N sdmmc_read_sectors=N sdmmc_write_sectors=N`. A wrap
+  lv_display_flush_ready=N sdmmc_card_init=N sdmmc_read_sectors=N sdmmc_write_sectors=N`. A wrap
   reaches only the callers the linker sees, so an IDF, TinyUSB or LVGL update
   that renames or inlines one of these, or moves its caller, links and boots
   with the replacement never called: the card back on a command a sector,
-  no host detection, the UI on internal RAM. A zero here is that. `smoke`
+  no host detection, the UI on internal RAM, LVGL waiting a tick past every band. A zero here is that. `smoke`
   asserts every count after a boot (the write wrap after one directory made
   and removed on the card, since a boot only reads it). The list is
   `WRAP_STATS_LIST` in `main/include/wrap_stats.h`; a `--wrap=` without an

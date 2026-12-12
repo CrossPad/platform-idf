@@ -232,11 +232,11 @@ TEST_CASE("AUDIO_LEVEL line", "[hil_text]") {
 
 TEST_CASE("WRAP_STATS line", "[hil_text]") {
     char out[kHilWrapLineChars];
-    const uint32_t calls[WRAP_STATS_COUNT] = {212, 48213, 977, 41002, 1, 1630, 0};
+    const uint32_t calls[WRAP_STATS_COUNT] = {212, 48213, 977, 41002, 2731, 1, 1630, 0};
     hil_text_wrap_stats(out, sizeof(out), calls);
     CHECK(std::string(out) ==
           "WRAP: dcd_event_handler=212 lv_malloc_core=48213 lv_realloc_core=977 lv_free_core=41002 "
-          "sdmmc_card_init=1 sdmmc_read_sectors=1630 sdmmc_write_sectors=0\r\n");
+          "lv_display_flush_ready=2731 sdmmc_card_init=1 sdmmc_read_sectors=1630 sdmmc_write_sectors=0\r\n");
 }
 
 TEST_CASE("WRAP_STATS line holds every count at its largest", "[hil_text][bounds]") {
