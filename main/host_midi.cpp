@@ -67,6 +67,7 @@
 static const char *TAG = "host_midi";
 
 using crosspad::hostmidi::LedFrame;
+using crosspad::hostmidi::nextArg;
 using crosspad::hostmidi::Rule;
 using crosspad::hostmidi::Target;
 
@@ -1280,32 +1281,6 @@ extern "C" int host_midi_cc_status_line(char *out, size_t len)
     return put < 0 ? 0 : static_cast<int>(strlen(out));
 }
 
-/* Read one argument, honouring "quoted words" for a channel name. File-local:
- * nothing outside this translation unit needs it. */
-static const char *next_arg(char **p, char *quote_buf)
-{
-    char *s = *p;
-    while (*s == ' ' || *s == '\t') ++s;
-    if (!*s) { *p = s; return nullptr; }
-    if (*s == '"') {
-        ++s;
-        char *end = strchr(s, '"');
-        if (!end) { *p = s + strlen(s); return nullptr; }
-        *end = '\0';
-        if (quote_buf) strcpy(quote_buf, s);
-        *p = end + 1;
-        return quote_buf ? quote_buf : s;
-    }
-    char *start = s;
-    while (*s && *s != ' ' && *s != '\t') ++s;
-    if (*s) {
-        *s = '\0';
-        ++s;                      // the next argument starts after this separator
-    }
-    *p = s;
-    return start;
-}
-
 extern "C" const char *host_midi_cc_set(const char *arg)
 {
     if (!arg) return "usage";
@@ -1313,10 +1288,10 @@ extern "C" const char *host_midi_cc_set(const char *arg)
     strncpy(work, arg, sizeof(work) - 1);
     work[sizeof(work) - 1] = '\0';
     char *p = work;
-    const char *what = next_arg(&p, nullptr);
+    const char *what = nextArg(&p);
     if (!what) return "usage";
     if (strcasecmp(what, "ECHO") == 0) {
-        const char *onoff = next_arg(&p, nullptr);
+        const char *onoff = nextArg(&p);
         if (!onoff) return "usage";
         if (strcasecmp(onoff, "ON") == 0) s_echo_on = true;
         else if (strcasecmp(onoff, "OFF") == 0) s_echo_on = false;
@@ -1352,10 +1327,9 @@ extern "C" const char *host_midi_cc_set(const char *arg)
         return nullptr;
     }
     if (strcasecmp(what, "SET") != 0) return "unknown";
-    char name[32] = {};
-    const char *a_ch = next_arg(&p, nullptr);
-    const char *a_cc = next_arg(&p, nullptr);
-    const char *a_target = next_arg(&p, nullptr);
+    const char *a_ch = nextArg(&p);
+    const char *a_cc = nextArg(&p);
+    const char *a_target = nextArg(&p);
     if (!a_ch || !a_cc || !a_target) return "usage";
     const int ch1 = atoi(a_ch), cc = atoi(a_cc);
     if (ch1 < 1 || ch1 > 16 || cc < 0 || cc > 127) return "range";
@@ -1373,7 +1347,7 @@ extern "C" const char *host_midi_cc_set(const char *arg)
         return nullptr;
     }
     if (strcasecmp(a_target, "CHANNEL") == 0) {
-        const char *nm = next_arg(&p, name);
+        const char *nm = nextArg(&p);
         if (!nm || !nm[0]) return "need_name";
         if (strlen(nm) >= sizeof(r.name)) return "name_long";
         r.target = Target::Channel;
@@ -1381,7 +1355,7 @@ extern "C" const char *host_midi_cc_set(const char *arg)
         strncpy(r.name, nm, sizeof(r.name) - 1);
     } else if (strcasecmp(a_target, "OUTPUT") == 0 || strcasecmp(a_target, "HARDWARE") == 0 ||
                strcasecmp(a_target, "PAD") == 0) {
-        const char *a_idx = next_arg(&p, nullptr);
+        const char *a_idx = nextArg(&p);
         if (!a_idx) return "need_index";
         const int idx = atoi(a_idx);
         if (idx < 0) return "range";
@@ -1401,7 +1375,7 @@ extern "C" const char *host_midi_cc_set(const char *arg)
     }
     /* A pan CC is asked for as `... PAN` after the target, or by CC 10 out of
      * habit: the CC number alone decides nothing, so say it. */
-    const char *a_pan = next_arg(&p, nullptr);
+    const char *a_pan = nextArg(&p);
     if (a_pan && strcasecmp(a_pan, "PAN") == 0) r.isPan = true;
     for (size_t i = 0; i < s_rule_count; ++i) {
         if (s_rules[i].channel == r.channel && s_rules[i].cc == r.cc) {
@@ -1441,7 +1415,7 @@ extern "C" const char *host_midi_led_cmd(const char *arg)
     strncpy(work, arg, sizeof(work) - 1);
     work[sizeof(work) - 1] = '\0';
     char *p = work;
-    const char *what = next_arg(&p, nullptr);
+    const char *what = nextArg(&p);
     if (!what) return "usage";
     if (strcasecmp(what, "STATUS") == 0) return nullptr;
     if (strcasecmp(what, "OFF") == 0 || strcasecmp(what, "RESET") == 0) {
@@ -1449,8 +1423,8 @@ extern "C" const char *host_midi_led_cmd(const char *arg)
         return nullptr;
     }
     if (strcasecmp(what, "SET") == 0) {
-        const char *a_pad = next_arg(&p, nullptr), *a_r = next_arg(&p, nullptr);
-        const char *a_g = next_arg(&p, nullptr), *a_b = next_arg(&p, nullptr);
+        const char *a_pad = nextArg(&p), *a_r = nextArg(&p);
+        const char *a_g = nextArg(&p), *a_b = nextArg(&p);
         if (!a_pad || !a_r || !a_g || !a_b) return "usage";
         const int pad = atoi(a_pad), r = atoi(a_r), g = atoi(a_g), b = atoi(a_b);
         if (pad < 0 || pad >= kPadCount) return "range";
@@ -1460,8 +1434,8 @@ extern "C" const char *host_midi_led_cmd(const char *arg)
         return nullptr;
     }
     if (strcasecmp(what, "ALL") == 0) {
-        const char *a_r = next_arg(&p, nullptr), *a_g = next_arg(&p, nullptr);
-        const char *a_b = next_arg(&p, nullptr);
+        const char *a_r = nextArg(&p), *a_g = nextArg(&p);
+        const char *a_b = nextArg(&p);
         if (!a_r || !a_g || !a_b) return "usage";
         const int r = atoi(a_r), g = atoi(a_g), b = atoi(a_b);
         if (r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255) return "range";
@@ -1470,13 +1444,13 @@ extern "C" const char *host_midi_led_cmd(const char *arg)
         return nullptr;
     }
     if (strcasecmp(what, "GRID") == 0) {
-        const char *hex = next_arg(&p, nullptr);
+        const char *hex = nextArg(&p);
         if (!hex) return "usage";
         if (!host_midi_led_hex(hex)) return "hex96";
         return nullptr;
     }
     if (strcasecmp(what, "ANIM") == 0) {
-        const char *which = next_arg(&p, nullptr), *ms = next_arg(&p, nullptr);
+        const char *which = nextArg(&p), *ms = nextArg(&p);
         if (!which) return "usage";
         int mode = -1;
         if (strcasecmp(which, "CHASE") == 0) mode = 0;
@@ -1493,7 +1467,7 @@ extern "C" const char *host_midi_led_cmd(const char *arg)
         return nullptr;
     }
     if (strcasecmp(what, "LEASE") == 0) {
-        const char *ms = next_arg(&p, nullptr);
+        const char *ms = nextArg(&p);
         if (!ms) return "usage";
         int v;
         if (strcasecmp(ms, "AUTO") == 0) {
