@@ -16,6 +16,22 @@ if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/.vscode/settings.json"
     endif()
 endif()
 
+# The firmware is written against ESP-IDF 5.5.x from 5.5.4 on. Older trees miss
+# fixes it relies on and 6.x changed APIs it uses; say so here instead of
+# failing somewhere inside a component.
+set(CROSSPAD_IDF_MAJOR 5)
+set(CROSSPAD_IDF_MINOR 5)
+set(CROSSPAD_IDF_MIN_PATCH 4)
+include($ENV{IDF_PATH}/tools/cmake/version.cmake)
+if(NOT IDF_VERSION_MAJOR EQUAL CROSSPAD_IDF_MAJOR OR NOT IDF_VERSION_MINOR EQUAL CROSSPAD_IDF_MINOR
+        OR IDF_VERSION_PATCH LESS CROSSPAD_IDF_MIN_PATCH)
+    message(FATAL_ERROR
+        "ESP-IDF ${IDF_VERSION_MAJOR}.${IDF_VERSION_MINOR}.${IDF_VERSION_PATCH} at $ENV{IDF_PATH}: "
+        "CrossPad builds with ${CROSSPAD_IDF_MAJOR}.${CROSSPAD_IDF_MINOR}.x, "
+        "${CROSSPAD_IDF_MAJOR}.${CROSSPAD_IDF_MINOR}.${CROSSPAD_IDF_MIN_PATCH} or newer "
+        "(https://crosspad.app/docs/how-to/esp-idf-versions/)")
+endif()
+
 # The repository's git hooks (tools/githooks: pre-push refuses a gitlink to a
 # submodule commit that is not on GitHub, which CI cannot check out). Set on a
 # clone with no hooks path of its own; one that has one keeps it.
@@ -102,7 +118,8 @@ endif()
 # panel -- an app drawn 320x240 (a bar of its own, or none) needs that: under
 # the firmware's 40 px bar its area is 200 px and its bottom row is off the
 # panel; "sample_engine": false leaves the sampler's 4.6 MB arena, the
-# start-up sound and the kit scan out of the boot (a game needs the PSRAM);
+# start-up sound, the kit scan and the open song's kit and instrument
+# (song_sounds) out of the boot (a game needs the PSRAM);
 # "radio": false hands the radio to the app -- no WiFi lease, no BLE, no
 # remote session is ever started (the SDR receives through it); "audio":
 # false starts no audio tasks, codecs or USB audio, whose internal RAM such

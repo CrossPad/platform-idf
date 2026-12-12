@@ -69,7 +69,11 @@ to WAV writes `<song>/<name>.wav`; a song keeps its Pitch pad map
 (`AudioSong::kit`/`instrument`, `main/song_sounds.cpp`): opening it loads them --
 no kit in the song frees the kit's memory -- and a kit or instrument picked
 while it is open is written into it (an unsaved instrument is saved to
-`<song>/pitch/` first). One tempo:
+`<song>/pitch/` first). Not in a firmware kit built with
+`"sample_engine": false` (the one-app kits: FX Pad, ACID, the games): it reads
+no kit list, so `InitializeAppRegistry()` does not start `song_sounds` there --
+the last song's kit would be reported as not on the card at every boot and its
+Pitch instrument loaded for an app that never plays it. One tempo:
 `transportSetTempo()`/`transportCommitTempo()` in core, turned on the top bar's
 BPM (its position locates Arrange while stopped). **Elements** (core 2.25, from a region or a song, baked from the card, copy or replace, a bounded cache): a block can be another arrangement, baked to `.bake/` -- [below](#elements-arrangements-inside-arrangements). `ASONG`/`SONG` over CDC;
 `crosspad-hil run song_bounce`.

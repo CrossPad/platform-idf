@@ -777,8 +777,7 @@ crosspad::MetronomeNode& getMetronome() {
     return *crosspad::s_metronome;
 }
 
-/// The loop recorder, on the metronome's clock. Declared in
-/// <crosspad/sequencer/PatternSequencer.hpp>.
+/// The loop recorder, on the metronome's clock. Declared in CrosspadPlatform.hpp.
 crosspad::PatternSequencer& getSequencer() {
     return *crosspad::s_sequencer;
 }
