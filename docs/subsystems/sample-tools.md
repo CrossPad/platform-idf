@@ -234,9 +234,9 @@ merge does).
   `/crosspad/recordings` and then the folder last looked in. Its paths are
   the card's (`/crosspad/...`); the Recorder and the Slicer hand the tools
   `IGuiPlatform::storagePath()` of them. A listing is one block of names with
-  an offsets table, not a string each: allocations up to 64 B come from
-  internal RAM (`SPIRAM_MALLOC_ALWAYSINTERNAL`), and a folder of a few hundred
-  samples would have emptied it. A WAV the reader cannot take (24-bit,
+  an offsets table, not a string each: when allocations up to 64 B came from
+  internal RAM (`SPIRAM_MALLOC_ALWAYSINTERNAL`, 16 B since), a folder of a few hundred
+  samples would have emptied it, and one block is still cheaper than hundreds. A WAV the reader cannot take (24-bit,
   compressed) says so when it is opened. `requestFolder(dir)` -> `CardFolder`
   stays for the listings that are not a browser (the kit browser's and Pitch
   Play's take lists, the Sequencer's library).
