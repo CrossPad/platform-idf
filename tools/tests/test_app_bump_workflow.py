@@ -74,7 +74,8 @@ def test_tokens():
 
 def test_check_runs_are_read_with_the_jobs_own_token():
     job = JOBS["reconcile"]
-    assert job["permissions"] == {"contents": "read", "checks": "read"}
+    # packages: read pulls the crosspad-ci container image from ghcr.io.
+    assert job["permissions"] == {"packages": "read", "contents": "read", "checks": "read"}
     env = next(s for s in job["steps"] if s.get("name") == "Reconcile")["env"]
     assert env["CHECKS_TOKEN"] == "${{ github.token }}"
     assert env["BUMP_TOKEN"] == "${{ steps.write.outputs.token }}"
@@ -105,7 +106,9 @@ def test_reporter_is_guarded():
                                         ("report-sweep", "sweep")])
 def test_reporters_are_least_privileged_and_serialised(name, args):
     job = JOBS[name]
-    assert job["permissions"] == {"contents": "read", "actions": "write", "pull-requests": "write"}
+    # packages: read pulls the crosspad-ci container image from ghcr.io.
+    assert job["permissions"] == {"packages": "read", "contents": "read", "actions": "write",
+                                  "pull-requests": "write"}
     assert "environment" not in job
     assert job["concurrency"] == {"group": "bump-report", "cancel-in-progress": False}
     assert job["runs-on"] == "${{ vars.CI_RUNNER || 'ubuntu-latest' }}"
@@ -134,4 +137,4 @@ def test_the_job_holding_the_bot_key_runs_on_the_secrets_runner():
 def test_container_image_is_pinned_by_digest():
     for job in JOBS.values():
         image = job["container"]["image"]
-        assert image.startswith("espressif/idf:v5.5.5@sha256:") and len(image.split("@sha256:")[1]) == 64
+        assert image.startswith("ghcr.io/crosspad/crosspad-ci:v5.5.5-1@sha256:") and len(image.split("@sha256:")[1]) == 64

@@ -41,6 +41,8 @@ DESCRIPTION_CHARS, DESCRIPTION_BYTES = 160, 191
 AUTHOR_CHARS, AUTHOR_BYTES = 31, 31
 APP_ID_BYTES = 23
 APPS_MAX = 16
+# The Store's shelves (crosspad/fw/FwStore.hpp FwCategory).
+CATEGORIES = ("music", "tools", "games")
 
 
 def _text_field(path: Path, prof: dict, key: str, max_chars: int, max_bytes: int, required: bool,
@@ -81,6 +83,8 @@ def validate_profile(path: Path) -> list[str]:
     _text_field(path, prof, "display_name", DISPLAY_NAME_CHARS, DISPLAY_NAME_BYTES, True, errors)
     _text_field(path, prof, "description", DESCRIPTION_CHARS, DESCRIPTION_BYTES, True, errors)
     _text_field(path, prof, "author", AUTHOR_CHARS, AUTHOR_BYTES, community, errors)
+    if prof.get("category") not in CATEGORIES:
+        errors.append(f"{path}: category must be one of {', '.join(CATEGORIES)}")
     expected_icon = fw_icon.profile_icon(path.stem)
     if prof.get("icon") != expected_icon:
         errors.append(f"{path}: icon must be {expected_icon!r} (a 64x64 PNG next to the profile)")
