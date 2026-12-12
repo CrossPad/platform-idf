@@ -1,6 +1,6 @@
 # WiFi on demand
 
-> Source of truth for this subsystem. CLAUDE.md carries only the summary; when behaviour changes, update this file and the summary together.
+> Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
 
 Code: `main/wifi_link.{h,cpp}` (the link), `main/wifi_creds.{h,cpp}` (saved
 networks), `main/wifi_verbs.cpp` (`WIFI_*` verbs). Shared types and names:
@@ -16,8 +16,38 @@ and up/down cycles leak nothing. **With a Sampler kit loaded the start is
 refused by design** (`failed(no_mem)` at the first-lease gate, nothing built):
 the kit leaves ~71-76 kB of PSRAM on the integrated image (the launcher
 ~149 kB) against a 116736 B gate; that is the case the network-mode fallback
-exists for. See "Memory gates", "Memory" and "Known limitations". v1: not
+exists for. See "Memory gates", "Memory" and "Limits". v1: not
 measured; v1 builds.
+
+## In short
+
+Nothing turns WiFi on: a caller holds a lease (`wifi_link_acquire/release`,
+`main/wifi_link.cpp`). **A board paired to a crosspad.app account with Remote
+management on (the default) holds one all the time** (`"remote"`,
+`main/cp_remote.cpp`, while WiFi is allowed), so its WiFi stays up and BLE off;
+turning BLE on in Settings turns Remote management off. The first lease starts the radio and joins the saved
+networks in order; the last one arms a 30 s linger, then the radio stops and
+its RAM comes back. One control task (`wifi_ctl`, internal stack) makes every
+`esp_wifi_*` call; BLE gives way while WiFi runs and comes back after.
+**Four checks on three heaps run before anything is built** (internal
+`DEFAULT` 10240 B, all internal 48128 B, PSRAM 116736 B, a free PSRAM block of
+20480 B; `radio_fits()`), set from a connected link's measured peak. They hold
+in a normal boot because LVGL's blend code left IRAM ([build-and-memory.md](build-and-memory.md)). **A
+Sampler with a kit is refused by design** (`failed(no_mem)`; measured with the
+earlier fixed engine arena, not re-measured with the dynamic one): the user-facing request then offers **network mode**
+(`main/net_mode.cpp`, `wifi_fallback_offer()`), a boot with no engine, kits or
+BLE and its own screen; background callers and verbs answer `ERR no_mem`.
+Verbs: `WIFI_STATUS|ENABLE|SET|LIST|FORGET|UP|DOWN|SCAN|PING`, `NET_MODE
+1|0` (CDC-only); `WIFI_SET` saves first and answers `ERR short_pass` under 8
+characters. Saved networks live in NVS `wifi/nets`, shared by both slots.
+Testing: `WIFI_ENABLE 1` first; the test network comes from `CROSSPAD_WIFI_SSID`
+/ `CROSSPAD_WIFI_PASS` in the environment (keep credentials out of every repo),
+then `python3 tools/bench.py test wifi`. The TLS client costs a 64 kB PSRAM page: check `ext_ram.dummy`
+(2949088) after touching the network code.
+
+Code:
+
+- WiFi (link, saved networks, verbs, page, fallback) / network mode (boot flag, screen): `main/wifi_link.cpp`, `main/wifi_creds.cpp`, `main/wifi_verbs.cpp`, `main/wifi_ping.cpp`, `main/gui/wifi_page.cpp`, `main/gui/wifi_fallback.cpp`, `main/net_mode.cpp`, `main/gui/net_mode_screen.cpp`
 
 ## Lease model
 
@@ -743,34 +773,21 @@ end 0x421D70C0, `.ext_ram.dummy` 2621408.
 `CONFIG_MQTT_TRANSPORT_SSL` stays on: the secure WebSocket transport depends on
 it (without it esp-mqtt refuses `wss://` at runtime).
 
-## Known limitations
+## Limits
 
-- **Touch is not exercised by HIL**: there is no touch-injection verb. The
-  page, the keyboard and the fallback dialog were driven by encoder, power
-  click and verbs; touch is believed unchanged.
 - **Sampler with a kit loaded is refused by design**: it leaves ~71-76 kB of
-  PSRAM against a 116736 B gate, and the answer is network mode, not a bug.
+  PSRAM against a 116736 B gate, and the answer is network mode.
   The launcher has ~40 kB of PSRAM above the gate; a feature that takes that
   much in the launcher turns WiFi there into network mode too.
 - **GlobalSign Root CA expires 2028-01-28.** The certificate bundle
   (`main/certs/crosspad_roots.pem`) must be regenerated against the live
   chain before then (the file says how); the GTS and ISRG roots cover a chain
   sent without the cross-signature.
-- **Cold-start TLS stalls.** On one access point, a ping right after a cold radio
-  start occasionally stalls: the board's ACKs and its own segments leave 100-900
-  ms late (the server retransmits), the CPU idle and memory fine. About 2 TLS
-  timeouts in ~35 cold pings, the slow tail up to 12.5 s; on a warm link none in
-  26. Ruled out: BLE (stalls stayed with BLE disabled), WiFi modem sleep,
-  CPU load, memory, `ESP_WIFI_RX_IRAM_OPT` (+10.5 kB IRAM, no change). The 20 s
-  bound covers it. Root cause needs a second AP.
-- **No `WifiFail` value for a failed scan**: `ERR timeout` / `ERR scan`, with
-  `WIFI_STATUS fail=` untouched. `NotNetworkMode` exists and is never produced.
+- **A failed scan has no `WifiFail` value**: it answers `ERR timeout` /
+  `ERR scan`, with `WIFI_STATUS fail=` untouched.
 - **Arguments have no escapes**: an SSID or password with `"` cannot be set
   with `WIFI_SET` (a UI pick can).
-- **An open network was not exercised** on hardware.
-- v1 is built but not measured; the gates are v2 numbers.
-- Saved passwords are stored in clear, and typed ones linger in RAM buffers
-  (the prompt's textarea, the page's candidate) until overwritten.
+- The memory gates are v2 numbers.
 
 ## Traps found on hardware
 

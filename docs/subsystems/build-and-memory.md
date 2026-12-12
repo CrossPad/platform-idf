@@ -1,0 +1,83 @@
+# Build and memory: why the image is built the way it is
+
+> Source of truth for this subsystem. `CLAUDE.md` keeps the rule for each bullet in Build Gotchas; when behaviour changes, update this file.
+
+Each bullet is a decision with the measurement that forced it. The rule that follows from it is in `CLAUDE.md`, Build Gotchas.
+
+- **A checked-in `sdkconfig.v*` wins over `sdkconfig.defaults`, and LVGL's allocator does not depend on either.** Kconfig loads `sdkconfig.defaults` (then `sdkconfig.defaults.esp32s3`) first and the revision's `sdkconfig.v*` on top, so for every key the revision file holds, a `choice` included, the revision file decides; a `sdkconfig.defaults` line only takes effect for a key that file lacks (a new option, a sdkconfig generated from scratch). Measured 2026-12-10 (ESP-IDF 5.5.4, esp-idf-kconfig 2.5.3): `sdkconfig.defaults` said `CONFIG_LV_USE_CLIB_MALLOC=y` and `build_v2/config/sdkconfig.json` had `LV_USE_CUSTOM_MALLOC`; `LV_ATTRIBUTE_FAST_MEM_USE_IRAM=y` and another `DSP_MAX_FFT_SIZE_*` member appended to `sdkconfig.defaults` left it byte-identical. Earlier text here said the opposite; what it had measured was a build whose sdkconfig landed on `CLIB`, where `main/lvgl_mem_psram.c`'s `LV_STDLIB_CUSTOM` hooks compile to nothing and every LVGL widget costs ~48 B of internal RAM (internal RAM free: launcher 28 kB without the PSRAM allocator, 63 kB with it; Sampler+kit 4.7 kB against 63 kB). That can still happen: `sdkconfig.v1` builds `CLIB` today, `sdkconfig.v2` `CUSTOM`. So `lv_malloc_core`/`lv_realloc_core`/`lv_free_core` are routed through `-Wl,--wrap` in `main/CMakeLists.txt`, outside the Kconfig guard — that holds however a sdkconfig lands the choice, and the wrap must stay. Verify with `crosspad-hil` `mem --blocks`: the `<=64`/`<=128` used-block counts should match the launcher baseline, and the internal-RAM win should show up as `psram_blocks` growing instead. Two files saying different things about one key is how this went unnoticed: `python3 tools/sdkconfig_drift.py` (CI, `matrix` job; test `tools/tests/test_sdkconfig_drift.py`) lists every key set in `sdkconfig.defaults` whose value differs in a `sdkconfig.v*`, and the deliberate differences are in `config/sdkconfig_drift_allow.json`, each with its reason.
+- **PSRAM, not internal RAM, is what the UI runs out of.** The heap pool is
+  6.2 MB. The engines take PSRAM as a kit needs it (64 kB heads, a stream pool that grows with the voices
+  playing and shrinks after 4 s of quiet, `engine_arena.cpp` floor 512 kB) --
+  ~4.9 MB free at boot, ~4.0 MB with POP_ICONIC loaded. The status bar always
+  shows `PS` (free) / `BLK` (largest block). Kit list, LVGL's image cache and
+  every app share it with the engines. Three
+  rules keep it working: the boot splash is never a decoded picture
+  (crosspad-gui `src/components/boot_splash.cpp`: objects and a 6 kB alpha logo compiled in; a
+  PNG logo needs a 461 kB decode buffer at a moment ~520 kB are free, and fails
+  on every refresh); `LV_CACHE_DEF_SIZE` is
+  192 kB (600 kB lets decoded thumbnails eat everything the selector needs —
+  `bad_alloc` in the next pitched load, `abort()`, reboot); the kit selector
+  is a virtual list (objects only for ±8 rows around the highlight, ~3 kB and
+  ~50 allocations per row; 79 kits in a non-virtual list are 237 kB). `LoadMainScreen()` also
+  drops the image cache, `lvgl_mem_psram.c` keeps a 64 kB pool of PSRAM only
+  LVGL allocates from once PSRAM is gone (≤ 16 kB a block; handed to the
+  general heap it would be eaten at once), an LVGL assert is a panic, not
+  LVGL's `while(1)` (`main/lvgl_assert/`, `CONFIG_LV_ASSERT_HANDLER_INCLUDE`),
+  and the log callback is budgeted to 20 lines/s. Measure
+  with `crosspad-hil mem` at the launcher (2026-10-03, kit loaded, BLE on:
+  ~275 kB free, largest ~225 kB) and with the Mixer open (~130 kB).
+- **The render runs from PSRAM through the I-cache, which both cores share.**
+  32 kB of it, not 16 (`CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB` in both
+  `sdkconfig.v1` and `sdkconfig.v2`, 2026-10-23):
+  sixteen streamed voices in the USB-audio profile went from 844 to 613 us
+  average a block, worst 1202 -> 1036, and both cores' idle share from 67/61
+  to 79/75 %. The 16 kB of internal RAM it takes were paid by moving tables
+  and stacks nothing realtime touches to PSRAM (waveform cache table, OTA
+  write buffer, `smpl_pad` and `audio_bg` stacks, launcher icon paths, a verb
+  buffer). The render's per-block buffers (`dsp::AlignedVector`: the mixer's
+  channel scratch, buses, pads tap) are internal RAM first, allocated for
+  registered channels only. Check `MEM` int_min after a boot with WiFi up
+  after anything that moves internal RAM.
+- **The image size is PSRAM too.** `SPIRAM_FETCH_INSTRUCTIONS` + `SPIRAM_RODATA`
+  copy `.flash.text` and `.rodata` into PSRAM at boot (`.ext_ram.dummy`, 64 kB
+  pages), so every kB a feature adds to the image is a kB the UI loses: the
+  A/B firmware library and the fonts took the launcher from 286 to 76 kB
+  free, too little for the explorer and the Sampler. The firmware is
+  built `-Os` for that reason, with the hot paths at `-O2` (`main/CMakeLists.txt`):
+  LVGL (Settings list 1.91 µs/px against 2.05 at `-O2` everywhere; its themes,
+  observer and text entry widgets stay at `-Os`, 2.2 kB) and the USB
+  audio path — bridge, UAC, TinyUSB, `crosspad-platform-idf` (but its
+  per-file list of non-RT files), mixer; at `-Os` a UAC2 loopback glitched
+  ~10×/s. 256 kB free. Keep `crosspad-core` off that list: it costs a 64 kB
+  page (141 kB free), too little for the explorer.
+  The image is also built `-fno-ipa-sra` (top-level `CMakeLists.txt`): GCC's
+  IPA-SRA gave every file its own copy of small inline functions
+  (`std::string::_M_create` 38 times), 29 kB of `.flash.text` and with it a
+  64 kB page (2026-11-27, 52 → 51 pages). Every `-O2` path gets `-fipa-sra`
+  back (`_hot_flags` in `main/CMakeLists.txt`), so the render's code is what
+  was measured; a new `-O2` file takes `${_hot_flags}`, not a bare `-O2`.
+  Check `xtensa-esp32s3-elf-size -A build_v2/CrossPad.elf | grep ext_ram.dummy`
+  after anything big.
+- **LVGL's software blend lives in flash, and only the renderers we draw with
+  are built.** `LV_ATTRIBUTE_FAST_MEM_USE_IRAM` put ~68 kB of blend code in
+  IRAM, and the AL88/L8/I1 renderers nothing produces cost 41 kB more. Both are
+  off in `sdkconfig.v*`, and `sdkconfig.defaults` must never set
+  `FAST_MEM_USE_IRAM` again: a sdkconfig generated from it would take it. Together that is
+  +67.8 kB internal RAM (launcher 31 → 99 kB) for a 4 % slower Settings scroll.
+  RGB888 must stay: with `LV_COLOR_DEPTH=24` LVGL renders every opaque layer
+  part in it, and `SCREENSHOT` snapshots it. ARGB8888 must stay too: every PNG
+  decodes to it. XRGB8888, the roller, the menu and the grid layout are off
+  too (nothing produces or creates them; ~8 kB of image). Measured numbers: the WiFi spec, Revision 2
+  (`docs/design/2026-10-02-wifi-on-demand-design.md`).
+- **LVGL's flush wait sleeps** (`bsp_flush_wait()`, `crosspad_s3.c`): without a
+  `flush_wait_cb` LVGL spins on `disp->flushing` at priority 4 on core 0 for the
+  ~3.8 ms each 30-row band takes over the SPI, and a screen redrawn whole every
+  frame leaves nothing below it on core 0 any time -- a CDC verb took
+  1.4 s. A tick's sleep a poll costs ~0.5 ms a band.
+- **Nothing slow on the LVGL thread.** `KitOrchestrator::changeKit()` parses the
+  kit off the SD card — inline in the selector's event handler that is
+  seconds of frozen UI and a task watchdog — so it runs inside
+  `kit_load_task_start(onlyModified, kitId)` with the result handed back through
+  atomics and an `lv_timer`; platform follow-up work goes in
+  `SamplerAudioCallbacks::onKitLoadFinished`. Anything touching storage belongs
+  on that side of the boundary.

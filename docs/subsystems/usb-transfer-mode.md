@@ -1,6 +1,6 @@
 # USB Transfer mode — the SD card as a USB drive
 
-> Source of truth for this subsystem. `CLAUDE.md` carries only the summary; when behaviour changes, update this file and the summary together.
+> Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
 
 Pick Transfer mode on the device, the computer sees the CrossPad's SD card as an
 ordinary USB drive, drag kit folders onto it, eject, leave the mode. No host
@@ -9,6 +9,29 @@ tool, and nothing to learn: the alternative was `tools/fs_transfer.py` over CDC
 
 Design and the decisions behind it:
 [docs/design/2026-09-21-usb-transfer-mode-design.md](../design/2026-09-21-usb-transfer-mode-design.md).
+
+## In short
+
+A third USB profile, **MSC + CDC** (`bcdDevice` profile nibble `0x2`), and a
+**boot mode**: Settings → USB → *SD card as USB drive*, or `USB_MSC 1` over CDC, arms a one-shot
+`RTC_NOINIT_ATTR` flag and restarts. That boot brings up display, LVGL, USB and
+the card raw (`bsp_sdcard_raw_init()`, no FATFS) and starts **no engine, no kit
+scan, no kit loader, no BLE, no SD hotplug** — two writers on one FAT volume
+corrupt it, so the second one is never created. Leaving is another restart; the
+flag never survives a power cycle, and only `ESP_RST_SW` honours it. One
+full-screen LVGL screen with the live state and an Exit reachable by touch,
+encoder and power click. **The `tud_msc_*` callbacks are ours**
+(`main/usb_transfer.cpp`): esp_tinyusb's `tusb_msc_storage.c` `f_mkfs`-es a card
+it cannot mount and panics on unplug in every other profile, and `-Wl,--wrap`
+cannot reach those callbacks (weak definitions in the TU that calls them), so
+`main/CMakeLists.txt` drops that file from the build. PID stays `0x3456` or the
+host tools lose the board. No SysEx/BLE entry point, on purpose. Cost: 2112 B of
+internal RAM in every profile (`CFG_TUD_MSC_EP_BUFSIZE=2048`). Measured 668 kB/s
+read, 495 kB/s write on a card on the 1-bit bus.
+
+Code:
+
+- USB transfer mode (boot flag + MSC callbacks, screen, descriptors): `main/usb_transfer.cpp`, `main/gui/usb_transfer_screen.cpp`, `main/usb_descriptors_transfer.c`
 
 ## It is a boot mode
 

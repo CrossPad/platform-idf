@@ -1,6 +1,49 @@
 # Changing Kits While Playing
 
-> Source of truth for this subsystem. `CLAUDE.md` carries only the summary; when behaviour changes, update this file and the summary together.
+> Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
+
+## In short
+
+Four load-bearing facts: the loader is one long-lived worker (a task created
+`WithCaps` must be deleted `WithCaps`, or every swap leaks its stack); a kit that
+is not current drops its parsed pads (`releaseParsedPads()`); a request made
+mid-load is queued, newest wins; three threads share one prebuilt player through
+`SamplePlayerAccess.hpp` (file mutex per library call + render gate + the streamer
+held out per `SetupSample()`/`WipeOut()`; the library's files are the port's
+handles in `sample_player_port.cpp` — see both); the port gives it a voice cap of
+32 channels after every `Init()` (`SetMaxPolyphony()`, `SMPL_POLY` overrides it) and
+`audio_bg` refills through the library's own `SampleStreamPlayer_BkgProc()`. The swap is
+seamless: a sounding pad finishes its sample before it is reloaded (last one forced after 1 s), the
+render gate is taken only for a sounding pad, a hit on the pad being rebuilt is
+held and played after it, and every bulk reader of the card yields to the
+streamer (`sample_player_port_yield_to_streamer()`). The streamer's refills,
+the loader's preloads and a bounce's pieces all go around stdio straight into
+or out of their PSRAM buffers: the S3's SDMMC cannot DMA to or from PSRAM, and
+the card's sector layer (`sd_sector_io.cpp` -- it also caches single sectors, the directory walks every open repeats, `SD_CACHE`; `--wrap=sdmmc_read_sectors`/
+`_write_sectors`) bounces such a transfer through one internal buffer taken
+at boot, eight sectors a command -- IDF's own path is a CMD17 a sector
+through a fresh malloc (4x slower, "not enough mem" under WiFi). The older 4 kB
+stage is not allocated while the sector bounce is
+(`sample_player_port_direct_io()`). `SD_TRACE` counts every transaction by
+task. Pad LED frames go out from the `pad_anim`
+worker only (coalesced refresh): `audio_rt` records a voice's state and the
+worker paints it -- the render takes no strip lock -- and the engine's voice
+reports are not posted on the event queue. `KIT_SWAP_LOG` over CDC is
+the per-swap evidence. Test with `crosspad-hil run kit_churn [--rapid 0.4]` and
+`kit_swap_audio` (sine kits, recorded through UAC2).
+**The native engine never stops for a kit change**: the loader swaps it pad by
+pad (`native_sampler_swap_pad()`), a sounding voice plays its old sample out,
+and an old head goes back once `SamplerEngine::slotInUse()` is false; no whole
+take after the load while it already holds the kit. See
+[sampler-engine.md](sampler-engine.md#changing-kits-while-playing).
+
+Code:
+
+- Kit-swap audio fixture (two interleaved sine kits, `crosspad-hil run kit_swap_audio`): `tools/make_sine_kits.py`
+- Sample-player thread arbitration: `components/crosspad-platform-idf/include/SamplePlayerAccess.hpp`
+- Kit load worker: `components/crosspad-sampler/src/logic/kit_load_task.cpp`
+
+## In detail
 
 A kit swap is the one operation that restructures the sample engine underneath
 a performance that has not stopped. Four things keep it working, and each is

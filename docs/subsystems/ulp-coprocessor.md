@@ -6,6 +6,20 @@ core" of the C6/P4 (that is `CONFIG_ULP_COPROC_TYPE_LP_CORE`); on the S3 it is
 `components/bsp/crosspad/ulp/ulp_background.c`, started from `app_main()` by
 `bsp_ulp_start()`.
 
+## In short
+
+The S3's RTC-domain RV32IMC core (not a C6/P4 "LP core") runs
+`components/bsp/crosspad/ulp/ulp_background.c` every 100 ms beside the main CPU,
+started by `bsp_ulp_start()` in `app_main()`: a heartbeat. It reaches only RTC
+GPIO/ADC/touch/RTC I2C (GPIO 0–3), never the board buses. Builds and flashes with
+the app image; check with `ULP` over CDC. `ulp` must be in REQUIRES, and
+`BSP_HAS_*` needs a runtime `if`, not `#if`. **Do not take GPIO 8 into the RTC
+mux**: as the "back cover" pin it breaks SD card reads (8 of 8 boots).
+
+Code:
+
+- ULP RISC-V program / BSP API: `components/bsp/crosspad/ulp/ulp_background.c`, `components/bsp/crosspad/include/bsp_ulp.h`
+
 ## What the core can do
 
 | | |

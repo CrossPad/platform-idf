@@ -3,6 +3,31 @@
 Measured through the board's own USB audio capture (rate and RX order
 2026-09-02, MCLK binding 2026-10-26).
 
+## In short
+
+Kits are 44.1 kHz WAVs, so the engine runs at 44.1 kHz by default. The native
+sample engine steps a voice by the file's rate over the engine's (core
+`SamplerEngine`, the audition voice and `STARTUP.wav` too) and the pitched
+instrument converts at load, so a file at another rate keeps its pitch; only
+the optional prebuilt streamer (`CONFIG_CROSSPAD_SAMPLER_MARCEL`) plays files
+1:1 and needs the clock at the content rate. `AudioControl_Setup()` pushes
+`audioEngine.sampleRate` (44100 default, 48000 allowed) into
+`bsp_i2s_set_sample_rate()` before the codec init, and the USB audio bridge and
+UAC report the same rate. Boards that saved settings before core 1.0.3 hold
+`sr_idx=1` (48 kHz) in NVS: `AUDIO_RATE 44100` over CDC, then reboot.
+**I2S0 RX is initialised before TX** — as the full-duplex slave the RX lost
+~165 frames/s at 44.1 kHz (clean at 48 kHz); as the master it is clean at both.
+**MCLK is bound back to the RX divider after the TX init**: setting the TX
+clock binds it to the TX divider, and on about half the boots the codecs'
+MCLK and LRCK then drift against each other (a 200 Hz timing smear, THD+N
+−28 dB at 3 kHz on every output and on USB).
+Measure with `tools/make_tone_kit.py` + `crosspad-hil run sampler_record`;
+judge offline.
+
+Code:
+
+- Audio engine rate (BSP clock, UAC rate, HIL tone kit): `components/bsp/crosspad/i2s_driver.c`, `main/audio/audio_control.cpp`, `tools/make_tone_kit.py`
+
 ## Why the I2S clock follows the content
 
 Kits ship 44.1 kHz WAVs, so the engine runs at 44.1 kHz by default and a
