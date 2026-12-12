@@ -564,9 +564,21 @@ card stays there until a restart; `USB_MSC` says which.
 
 ## Hardware-in-the-loop Testing
 
-There are no unit tests here. The test suite is
+Host tests cover what needs no board, and CI runs them in the `host-tests`
+job: `main/tests/` (Catch2 under AddressSanitizer: the CDC text goldens of
+`main/hil_text.cpp`, CDC line framing, the display-lock forwarder, the NVS
+write queue and more) and `tools/tests/` (pytest: the Python tools and the
+workflow files).
+
+```bash
+cmake -S main/tests -B main/tests/build && cmake --build main/tests/build
+ctest --test-dir main/tests/build --output-on-failure
+python3 -m pytest -q tools/tests
+```
+
+Everything else is tested on a real board: the suite is
 [**crosspad-hil**](https://github.com/CrossPad/crosspad-hil) (pip package: library
-+ CLI + daemon) run against a real board; exit **0** passed, **1** firmware
++ CLI + daemon); exit **0** passed, **1** firmware
 failed, **2** setup problem (host, cable, board state). Install: `pip install -r tools/requirements-hil.txt`
 (the `git+https` form; not on PyPI yet) or `pip install -e "../crosspad-hil[all]"` from
 a checkout. User walkthrough: [Test on hardware](https://crosspad.app/docs/how-to/hil-testing/).
@@ -632,9 +644,10 @@ All of it, with the measurements: [docs/subsystems/hil-testing.md](docs/subsyste
 - **LVGL's software blend lives in flash, and only the renderers we draw with are built.** `LV_ATTRIBUTE_FAST_MEM_USE_IRAM` must stay off in `sdkconfig.v*` and never be set in `sdkconfig.defaults` (~68 kB of internal RAM in any sdkconfig generated from it). RGB888 and ARGB8888 must stay on.
 - **LVGL's flush wait sleeps** (`bsp_flush_wait()`, `crosspad_s3.c`). Without it LVGL spins at priority 4 on core 0 and a CDC verb took 1.4 s.
 - **Nothing slow on the LVGL thread.** Anything touching storage runs on a worker (`kit_load_task_start()` for a kit), its result handed back through atomics and an `lv_timer`.
-- **No unit tests on this side** — `crosspad-hil run <scenario>` against real
-  hardware is the test suite (see [docs/subsystems/hil-testing.md](docs/subsystems/hil-testing.md)). No linting
-  configured.
+- **Tests:** host tests in `main/tests/` (Catch2) and `tools/tests/` (pytest)
+  need no board (commands under Hardware-in-the-loop Testing); what the board
+  does is proven by `crosspad-hil run <scenario>` against real hardware (see
+  [docs/subsystems/hil-testing.md](docs/subsystems/hil-testing.md)). No linting configured.
 
 The measurements behind each memory rule: [docs/subsystems/build-and-memory.md](docs/subsystems/build-and-memory.md).
 
