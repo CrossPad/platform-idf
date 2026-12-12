@@ -34,9 +34,8 @@ can fail before the edition is complete:
   words (`the <em>Handling</em> chapter`) and leave the link to restore in an
   HTML comment next to it, as `en/02-wstep.html` does.
 - **The version line on the cover and in the tip box**, which is the part of a
-  manual that goes stale first. It currently disagrees across the tree: the
-  Polish edition still says v1.1.2 (7 November 2026) while v1.1.4 is what
-  `main` released. Bump both at a release, in the same PR as the release notes.
+  manual that goes stale first. Both editions say v1.1.4 (25 November 2026).
+  Bump both at a release, in the same PR as the release notes.
 
 ## What is translated, and what is left
 

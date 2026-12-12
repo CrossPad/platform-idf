@@ -47,6 +47,7 @@ crosspad::PatternSequencer& getSequencer();
 
 #include <algorithm>
 #include <atomic>
+#include <ctype.h>
 #include <string.h>
 #include <strings.h>
 #include <stdio.h>
@@ -3074,6 +3075,17 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         cdc_reply(out);
         return true;
     }
+    if (strcmp(cmd, "WRAP_STATS") == 0) {
+        /* Calls since boot of every linker wrap (wrap_stats.h): a zero after
+         * a normal boot is a wrap an IDF, TinyUSB or LVGL update took out of
+         * the path. A snapshot first: the counts move while the line is built. */
+        uint32_t calls[WRAP_STATS_COUNT];
+        memcpy(calls, g_wrap_calls, sizeof(calls));
+        char out[kHilWrapLineChars];
+        hil_text_wrap_stats(out, sizeof(out), calls);
+        cdc_reply(out);
+        return true;
+    }
     if (strcmp(cmd, "UAC_LATE") == 0) {
         /* The tasks a SOF more than 1.3 ms late interrupted, with counts:
          * whoever held its core with interrupts off. */
@@ -3425,8 +3437,12 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         handle_app_sha();
         return true;
     }
-    if (sscanf(cmd, "APP_START %31s", name) == 1) {
-        if (!find_app(name)) {
+    if (strncmp(cmd, "APP_START ", 10) == 0) {
+        /* The rest of the line: a name may have spaces ("Load App from SD"). */
+        strncpy(name, cmd + 10, sizeof(name) - 1);
+        name[sizeof(name) - 1] = '\0';
+        for (size_t n = strlen(name); n > 0 && isspace((unsigned char)name[n - 1]); --n) name[n - 1] = '\0';
+        if (!name[0] || !find_app(name)) {
             cdc_reply("ERR unknown app\r\n");
             return true;
         }
@@ -5755,6 +5771,9 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
         strcmp(command, "USB_HOST") == 0 || strcmp(command, "USB_HOST AUTO") == 0 ||
         strcmp(command, "USB_HOST MAC") == 0 || strcmp(command, "USB_HOST LINUX") == 0 ||
         strncmp(command, "USB_ENUM", 8) == 0 ||
+        /* Whether the linker wraps are still in the path (wrap_stats.h):
+         * counts since boot, nothing set or cleared. */
+        strcmp(command, "WRAP_STATS") == 0 ||
         /* Per-channel peaks, routes and mutes: which channel carries what is
          * on an output, in the USB audio profile (over the WiFi remote or
          * BLE -- the listing is longer than a SysEx reply). Read-only. */
