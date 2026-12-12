@@ -1,7 +1,8 @@
 # Include app-specific CMakeLists.txt
 include(${CMAKE_CURRENT_LIST_DIR}/app/CMakeLists.txt)
 
-# Build-time inventory of installed apps and shared submodules (commit + pin),
+# Build-time inventory of installed apps and shared submodules (commit + pin +
+# version), also written to app_versions.json for tools/make_fw_package.py;
 # reported over CDC as APP_VERSIONS and listed in Settings -> Info. The
 # generator lives in crosspad-core so firmware and PC simulator emit the same
 # table the same way.
@@ -26,7 +27,8 @@ crosspad_generate_app_versions(
     SHARED   "${_crosspad_root}/components/crosspad-core"
              "${_crosspad_root}/components/crosspad-gui"
     APPS     ${_crosspad_app_dirs}
-    MANIFEST "${_crosspad_root}/apps.json")
+    MANIFEST "${_crosspad_root}/apps.json"
+    JSON     "${CMAKE_BINARY_DIR}/app_versions.json")
 
 # Auto-discover installed app-library components (crosspad-* except core infra).
 # Same rule as above: this runs in the early requirements pass too, where
@@ -141,6 +143,7 @@ idf_component_register(
         "motion_stream.cpp"
         "lv_async_safe.cpp"
         "lvgl_mem_psram.c"
+        "wrap_stats.c"
         "gui/ota_overlay.cpp"
         "gui/stm_fw_overlay.cpp"
         "gui/fw_flow_overlay.cpp"
@@ -221,9 +224,9 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,-u,s_fw_image_desc")
 
 
 # Route every LVGL allocation to PSRAM (lvgl_mem_psram.c). --wrap rather than
-# only LVGL's LV_STDLIB_CUSTOM hooks: the allocator is a Kconfig choice and
-# sdkconfig.defaults pins it to LV_USE_CLIB_MALLOC, which left those hooks
-# compiled out in every build directory. Wrapping works whichever way the
+# only LVGL's LV_STDLIB_CUSTOM hooks: the allocator is a Kconfig choice that
+# each sdkconfig.v* lands its own way (v2 CUSTOM, v1 CLIB), and on CLIB those
+# hooks are compiled out. Wrapping works whichever way the
 # choice lands, so a regenerated sdkconfig cannot switch the routing back off.
 # The -u entries are needed for the same reason as the block below: liblvgl.a
 # is scanned after libmain.a, so the __wrap_ references it raises would find
@@ -246,6 +249,10 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     # after libmain.a, hence the -u.
     "-Wl,--wrap=dcd_event_handler"
     "-Wl,-u,__wrap_dcd_event_handler")
+# Every wrap above counts its calls (include/wrap_stats.h, WRAP_STATS over
+# CDC): a library update that takes one out of the path links all the same,
+# and the count staying at zero is the only thing that says so. A wrap added
+# here goes into WRAP_STATS_LIST too; main/tests/ fails until it does.
 
 # LVGL's allocator hooks (lvgl_mem_psram.c) live in this component, but
 # liblvgl__lvgl.a is also scanned *after* libmain.a and the link line carries no
@@ -299,23 +306,38 @@ target_include_directories(${_lvgl_lib} PUBLIC "${CMAKE_CURRENT_LIST_DIR}/lvgl_a
 # LVGL's software renderer, and the audio path from I2S through the mixer to
 # the USB audio endpoints — at -Os a host loopback over UAC2 glitched ~10
 # times a second, at -O2 not once.
-target_compile_options(${_lvgl_lib} PRIVATE -O2)
+# The image is built -fno-ipa-sra (top-level CMakeLists.txt); every hot path
+# here gets -fipa-sra back so its code is what it was measured as.
+set(_hot_flags -O2 -fipa-sra)
+target_compile_options(${_lvgl_lib} PRIVATE ${_hot_flags})
 # Not the parts of LVGL no frame waits for: the themes (run once per object
 # created, to pick its styles), the observer (subject notifications) and the
 # text entry widgets (textarea, keyboard: the Wi-Fi password, a kit's name).
 idf_component_get_property(_lvgl_dir lvgl__lvgl COMPONENT_DIR)
+# The PNG decoder runs when an icon is first drawn, not per frame (23 kB at -O2).
 file(GLOB _lvgl_cold "${_lvgl_dir}/src/themes/*/*.c" "${_lvgl_dir}/src/others/observer/*.c"
-     "${_lvgl_dir}/src/widgets/textarea/*.c" "${_lvgl_dir}/src/widgets/keyboard/*.c")
+     "${_lvgl_dir}/src/widgets/textarea/*.c" "${_lvgl_dir}/src/widgets/keyboard/*.c"
+     "${_lvgl_dir}/src/libs/lodepng/*.c")
 set_source_files_properties(${_lvgl_cold} DIRECTORY ${_lvgl_dir} PROPERTIES COMPILE_OPTIONS -Os)
 foreach(_hot crosspad-mixer crosspad-platform-idf usb_device_uac
              espressif__tinyusb espressif__esp_tinyusb)
     idf_component_get_property(_hot_lib ${_hot} COMPONENT_LIB)
-    target_compile_options(${_hot_lib} PRIVATE -O2)
+    target_compile_options(${_hot_lib} PRIVATE ${_hot_flags})
 endforeach()
+# FX Pad sets its engine -O2 in its own CMakeLists; the whole component keeps
+# -fipa-sra so neither the engine nor its UI changes. Outside the fxpad kit it
+# builds nothing (an INTERFACE library).
+if(TARGET __idf_crosspad-fxpad)
+    idf_component_get_property(_fxpad_lib crosspad-fxpad COMPONENT_LIB)
+    get_target_property(_fxpad_type ${_fxpad_lib} TYPE)
+    if(NOT _fxpad_type STREQUAL "INTERFACE_LIBRARY")
+        target_compile_options(${_fxpad_lib} PRIVATE -fipa-sra)
+    endif()
+endif()
 set_source_files_properties(usb_audio_bridge.c
     audio/audio_control.cpp audio/audio_module.cpp audio/audio_task.cpp
     audio/engine_handoff.cpp
-    PROPERTIES COMPILE_OPTIONS -O2)
+    PROPERTIES COMPILE_OPTIONS "${_hot_flags}")
 # The pitched engine's voice render and the DSP it loads with, not the rest of
 # core: at -Os one voice took 123 us of the 1451 us block (49 at -O2), sixteen
 # overran it and the USB capture lost two seconds; all of core at -O2 crosses
@@ -334,7 +356,7 @@ file(GLOB _core_hot "${_core_dir}/src/instrument/*.cpp" "${_core_dir}/src/dsp/*.
 # of core.
 list(APPEND _core_hot "${_core_dir}/src/audio/OutputEq.cpp")
 set_source_files_properties(${_core_hot} DIRECTORY ${_core_dir}
-    PROPERTIES COMPILE_OPTIONS -O2)
+    PROPERTIES COMPILE_OPTIONS "${_hot_flags}")
 # The native sampler's store of resident heads runs when a kit is taken,
 # never in the render: -Os (2026-10-09). So does the take's copy of the kit
 # (KitTake.cpp, built on the asking thread).

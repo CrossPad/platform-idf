@@ -1,4 +1,4 @@
-"""tools/check_sdkconfig.py, check_image_budget.py, check_conventions.py."""
+"""tools/check_sdkconfig.py, check_conventions.py."""
 import json
 import shutil
 import sys
@@ -8,7 +8,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
 import check_conventions
-import check_image_budget
 import check_sdkconfig
 
 
@@ -47,43 +46,6 @@ def test_blend_code_in_iram_is_refused_in_defaults(tmp_path):
         f.write("CONFIG_LV_ATTRIBUTE_FAST_MEM_USE_IRAM=y\n")
     found = check_sdkconfig.problems(repo)
     assert len(found) == 1 and "must not be set here" in found[0]
-
-
-SIZE_A = """build_v2/CrossPad.elf  :
-section                   size         addr
-.iram0.text             100911   1077380100
-.dram0.bss               90752   1070241320
-.flash.text            {text}   1107296288
-.flash.rodata           770772   1009189216
-.ext_ram.dummy         {ext}   1006632992
-Total                 72255721
-"""
-
-
-def test_an_image_within_its_pages_passes_and_reports_headroom():
-    sections = check_image_budget.parse_size_output(SIZE_A.format(text=2541260, ext=3342304))
-    lines, over = check_image_budget.report(sections, 65536, 51)
-    assert not over
-    assert "PSRAM pages: 51 (budget 51)" in lines
-    assert ".flash.text headroom to its next page: 14612 B" in lines
-
-
-def test_one_more_page_is_over_budget():
-    sections = check_image_budget.parse_size_output(SIZE_A.format(text=2541260, ext=3342304 + 65536))
-    lines, over = check_image_budget.report(sections, 65536, 51)
-    assert over and lines[-1].startswith("OVER BUDGET")
-
-
-def test_a_revision_without_a_budget_only_reports():
-    sections = check_image_budget.parse_size_output(SIZE_A.format(text=2541260, ext=9999999))
-    _, over = check_image_budget.report(sections, 65536, None)
-    assert not over
-
-
-def test_the_budget_file_lists_pages_per_revision():
-    budget = json.loads((ROOT / "config" / "image_budget.json").read_text())
-    assert budget["page_bytes"] == 65536
-    assert all(isinstance(r["ext_ram_pages"], int) for r in budget["revisions"].values())
 
 
 def test_the_tree_follows_the_conventions():

@@ -718,9 +718,12 @@ static void sequencer_poll_task(void*)
          * noticed, which is a button press either way. */
         /* A count-in is live too: the take starts on the sample after it,
          * and a hit made just before beat one has to be noticed then. */
+        /* And a pad held under note repeat: stopped, its repeats are timed by
+         * this poll, and 20 ms of it is a beat out of time. */
         const auto st = s_sequencer ? s_sequencer->state() : crosspad::SequencerState::Idle;
         const bool live = st == crosspad::SequencerState::Running ||
-                          st == crosspad::SequencerState::PreBeat;
+                          st == crosspad::SequencerState::PreBeat ||
+                          (s_sequencer && s_sequencer->noteRepeatActive());
         vTaskDelay(pdMS_TO_TICKS(live ? 2 : 20));
     }
 }

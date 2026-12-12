@@ -254,6 +254,40 @@ inline int echoBaseline(Target target, bool isPan, uint8_t v)
     return sevenOf(target, false, levelFrom7(v));
 }
 
+/* ── Verb arguments ────────────────────────────────────────────────────── */
+
+/**
+ * The next argument of a verb line (`MIDI_CC SET 1 7 channel "Drum bus" PAN`),
+ * split in place: the separator, or the closing quote of a "quoted name", is
+ * overwritten with a NUL and the returned pointer is into the caller's own
+ * line. Nothing is copied, so no argument can be longer than the buffer it
+ * already sits in -- whether a name fits a Rule is the caller's check, made on
+ * the text where it lies. Null when the line has run out or a quote is never
+ * closed; @p p then rests on the terminator.
+ */
+inline char *nextArg(char **p)
+{
+    char *s = *p;
+    while (*s == ' ' || *s == '\t') ++s;
+    if (!*s) { *p = s; return nullptr; }
+    if (*s == '"') {
+        ++s;
+        char *end = std::strchr(s, '"');
+        if (!end) { *p = s + std::strlen(s); return nullptr; }
+        *end = '\0';
+        *p = end + 1;
+        return s;
+    }
+    char *start = s;
+    while (*s && *s != ' ' && *s != '\t') ++s;
+    if (*s) {
+        *s = '\0';
+        ++s;                      // the next argument starts after this separator
+    }
+    *p = s;
+    return start;
+}
+
 /* ── Pad LED frames ────────────────────────────────────────────────────── */
 
 /// One pad of a frame. 8 bits per component, the way a Launchpad-style host

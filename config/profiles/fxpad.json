@@ -3,6 +3,7 @@
   "display_name": "FX Pad",
   "icon": "icons/fxpad.png",
   "description": "The CrossPad as a performance multi-effect: line in, the mics and USB through 32 effects on the pads, an XY surface, synced to the tempo. No sampler, no radio.",
+  "category": "music",
   "platform": "esp-idf",
   "features": {},
   "standalone": "FxPad",
@@ -10,6 +11,6 @@
   "sample_engine": false,
   "radio": false,
   "apps": {
-    "fxpad": { "track": "pinned", "commit": "0b632be2be6badedaf4577b3227196b140ac6e7f" }
+    "fxpad": { "track": "pinned", "commit": "b2357e1c401e58a389a92590eb24a80d95202490" }
   }
 }

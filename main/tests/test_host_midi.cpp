@@ -15,6 +15,7 @@
 #include <catch2/catch_approx.hpp>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -108,6 +109,49 @@ TEST_CASE("a level read back off the desk lands on the number a host sent")
     CHECK(sevenFromLevel(1.0f) == 127);
     CHECK(sevenFromLevel(2.0f) == 127);     // a reading past unity stays at the top
     CHECK(sevenFromLevel(-1.0f) == 0);
+}
+
+TEST_CASE("a verb's arguments are read where they lie, a long quoted name included")
+{
+    // The whole of what MIDI_CC SET keeps of a line: 95 characters and a NUL.
+    // A 60-character name is longer than any buffer a Rule has for it (24) and
+    // than the 32-byte copy the reader used to make before anyone measured it.
+    const std::string longName(60, 'n');
+    char line[96];
+    std::snprintf(line, sizeof(line), "SET 1 20 CHANNEL \"%s\" PAN", longName.c_str());
+    char *p = line;
+    CHECK(std::string(nextArg(&p)) == "SET");
+    CHECK(std::string(nextArg(&p)) == "1");
+    CHECK(std::string(nextArg(&p)) == "20");
+    CHECK(std::string(nextArg(&p)) == "CHANNEL");
+    const char *nm = nextArg(&p);
+    REQUIRE(nm);
+    CHECK(nm > line);
+    CHECK(nm < line + sizeof(line));                 // in the line itself: no copy
+    CHECK(std::string(nm) == longName);
+    CHECK(std::strlen(nm) >= sizeof(Rule{}.name));   // what the verb answers name_long to
+    CHECK(std::string(nextArg(&p)) == "PAN");
+    CHECK(nextArg(&p) == nullptr);
+    CHECK(nextArg(&p) == nullptr);                   // and stays run out
+
+    // A name with a space in it is one argument; tabs separate like spaces.
+    char spaced[] = "channel\t\"Drum bus\"  PAN";
+    p = spaced;
+    CHECK(std::string(nextArg(&p)) == "channel");
+    CHECK(std::string(nextArg(&p)) == "Drum bus");
+    CHECK(std::string(nextArg(&p)) == "PAN");
+
+    // An empty name is an argument (the verb refuses it as need_name); a quote
+    // that never closes is none, and the reader stops at the end of the line.
+    char empty[] = "\"\" PAN";
+    p = empty;
+    const char *e = nextArg(&p);
+    REQUIRE(e);
+    CHECK(e[0] == '\0');
+    char open[] = "\"never closed";
+    p = open;
+    CHECK(nextArg(&p) == nullptr);
+    CHECK(*p == '\0');
 }
 
 TEST_CASE("a grid frame arrives whole or not at all")

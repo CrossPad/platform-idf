@@ -97,6 +97,58 @@ jobs:
     steps:
       - run: echo "Only Markdown or docs/ changed; nothing to build."
 
+  # The on-device Help page (main/docs/instructions.md) against the facts it
+  # states: MODE map, kit tabs, Arrange tracks, power holds, dim/sleep
+  # defaults, Settings paths (tools/help_facts.py). No `needs`: a Help-only
+  # pull request is Markdown and skips the build, and is what this is for.
+  # The STM holds come from the tag of the bundled stm32_fw.bin; without
+  # access to that private repo the check falls back to their order.
+  help-facts:
+    name: help facts
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
+    container:
+      image: ghcr.io/crosspad/crosspad-ci:v5.5.5-1@sha256:d89e2175ab2371eca90278a6a8774108b9387775344b2bbf837eabc2a30036bd
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      HAVE_STM_TOKEN: ${{ secrets.SUBMODULE_PAT != '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: The sources the Help page is checked against
+        shell: bash
+        run: git submodule update --init --depth 1 components/crosspad-core components/crosspad-gui components/crosspad-sampler
+      - id: stm
+        if: env.HAVE_STM_TOKEN == 'true'
+        shell: bash
+        run: echo "tag=$(python3 tools/help_facts.py --stm-tag)" >> "$GITHUB_OUTPUT"
+      - name: The bundled STM firmware's power button
+        if: steps.stm.outputs.tag
+        continue-on-error: true
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: CrossPad/CrossPad_STM32_r2
+          ref: ${{ steps.stm.outputs.tag }}
+          path: .stm
+          token: ${{ secrets.SUBMODULE_PAT }}
+          sparse-checkout: |
+            app/src/power_btn.c
+            app/inc/power_btn.h
+          sparse-checkout-cone-mode: false
+      - name: Checker tests
+        shell: bash
+        # The image's python3 has no pip; python3-venv brings one.
+        run: |
+          python3 -m venv /tmp/pytest-venv && /tmp/pytest-venv/bin/pip install --quiet pytest
+          /tmp/pytest-venv/bin/python -m pytest -q tools/tests/test_help_facts.py
+      - name: Help page matches the firmware
+        shell: bash
+        run: |
+          stm=()
+          if [[ -f .stm/app/src/power_btn.c ]]; then stm=(--stm .stm); else
+            echo "::warning::STM sources not reached; ship/on holds checked only for order"; fi
+          python3 tools/help_facts.py "${stm[@]}"
+
   # Which kits to build. A tag (a release), a manual run and a pull request
   # that touches config/profiles build every kit; any other push only the
   # default kit. Only v2 unless a manual run names more (input revs). tools/ci_matrix.py refuses a profile whose name
@@ -116,15 +168,32 @@ jobs:
     outputs:
       cells: ${{ steps.m.outputs.matrix }}
     steps:
+      # The repository alone first: a gitlink to a submodule commit that was
+      # never pushed fails the submodule checkout with a bare "not our ref"
+      # (platform-idf#57). The next step names the submodule, the commit and
+      # the push that fixes it, and stops the run there.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.SUBMODULE_PAT || github.token }}
+      - name: Submodule commits are on GitHub
+        shell: bash
+        run: python3 tools/submodules_pushed.py check
+
       # Submodules for crosspad-gui's font generator: tools/ci_matrix.py checks
       # profile text against the glyph range it lists (tools/fw_text.py). The
       # build job's token; without it (a fork) the run's own, which reaches
-      # public submodules.
+      # public submodules. Same workspace, so only the submodules are fetched.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           submodules: true
           token: ${{ secrets.SUBMODULE_PAT || github.token }}
+      # Their own gitlinks, now that they are checked out (the build job
+      # checks out recursively).
+      - name: Nested submodule commits are on GitHub
+        shell: bash
+        run: python3 tools/submodules_pushed.py check --recursive
 
       # Official kits build what their profile pins, and a pin must equal the
       # gitlink beside it (tools/app_bump.py; spec 2026-10-10 release
@@ -141,6 +210,14 @@ jobs:
         run: |
           python3 tools/check_sdkconfig.py
           python3 tools/check_conventions.py
+
+      # The build reads the revision's checked-in sdkconfig.v*, and that file
+      # wins over sdkconfig.defaults for every key it holds: a line in the
+      # defaults that says something else describes a build nobody makes.
+      # Deliberate differences: config/sdkconfig_drift_allow.json.
+      - name: sdkconfig.defaults says what sdkconfig.v* build with
+        shell: bash
+        run: python3 tools/sdkconfig_drift.py
       - id: m
         shell: bash
         env:
@@ -158,6 +235,54 @@ jobs:
             if [[ -n "$changed" ]]; then all="--all"; fi
           fi
           python3 tools/ci_matrix.py $all --revs "${REVS:-v2}" --github-output
+
+  # The host test suites, no board and no firmware build: tools/tests (pytest,
+  # the Python tools and the workflow files themselves) and main/tests
+  # (Catch2, the CDC text and the display-lock forwarder, under
+  # AddressSanitizer). Runs wherever the build does, so it is skipped for a
+  # pull request that only touches Markdown or docs/. Only crosspad-core and
+  # crosspad-gui are checked out: the C++ tests include core's headers and
+  # the floor test compiles crosspad_deps.h against both version headers;
+  # the rest is covered by the build cells (tools/deps_resolve.py check).
+  # The image has no pytest: a venv with the versions IDF's own Python env
+  # pins (tools/ci/idf-python-constraints.txt) for PyYAML and pyserial, and
+  # pytest pinned here, so the image's Python stays untouched.
+  host-tests:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    timeout-minutes: 20
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
+    container:
+      image: ghcr.io/crosspad/crosspad-ci:v5.5.5-1@sha256:d89e2175ab2371eca90278a6a8774108b9387775344b2bbf837eabc2a30036bd
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    permissions:
+      packages: read
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.SUBMODULE_PAT || github.token }}
+      - name: Submodules the tests read
+        shell: bash
+        run: git submodule update --init --depth 1 components/crosspad-core components/crosspad-gui
+
+      - name: Python tools (pytest)
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          . "$RUNNER_TEMP/venv/bin/activate"
+          pip install pytest==9.1.0 PyYAML==6.0.3 pyserial==3.5
+          python -m pytest -q -p no:cacheprovider tools/tests
+
+      - name: Firmware host tests (Catch2)
+        shell: bash
+        run: |
+          cmake -S main/tests -B "$RUNNER_TEMP/host-tests" -G Ninja
+          cmake --build "$RUNNER_TEMP/host-tests"
+          ctest --test-dir "$RUNNER_TEMP/host-tests" --output-on-failure
 
   build:
     needs: matrix
@@ -249,6 +374,20 @@ jobs:
           GIT_CONFIG_VALUE_0: "*"
         run: python3 tools/app_manager.py profile apply "${{ matrix.profile }}" --remove-extra
 
+      # Each app's own version (app_versions.json: the kit card's chips, the
+      # packages' manifests) is `git describe --tags` of its submodule; the
+      # checkout above is shallow and has no tags, which would leave bare shas.
+      # A failed fetch costs only the version text, never the build.
+      - name: App tags for their versions
+        shell: bash
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: "*"
+        run: |
+          git submodule foreach --quiet \
+            'git fetch --quiet --unshallow --tags origin 2>/dev/null || git fetch --quiet --tags origin 2>/dev/null || true'
+
       # Every pinned app's `requires` holds for the core/gui this cell builds
       # with (tools/deps_resolve.py; spec 2026-10-11 deps resolver). Other apps
       # stay on disk (see above), so check reads only the apps the profile names.
@@ -313,17 +452,6 @@ jobs:
             echo "ccache: $(ccache -s 2>/dev/null | grep -E 'Hits:|Misses:' | tr -s ' ' | paste -sd ' ')"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # The image is copied into PSRAM in 64 kB pages; a page more is 64 kB
-      # the UI loses (config/image_budget.json). The full kit is the one the
-      # budget is written for; other kits carry other apps.
-      - name: Image budget (rev ${{ matrix.rev }})
-        if: matrix.kit == 'full'
-        shell: bash
-        run: |
-          . $IDF_PATH/export.sh
-          python3 tools/check_image_budget.py --rev ${{ matrix.rev }} | tee -a "$GITHUB_STEP_SUMMARY"
-          exit "${PIPESTATUS[0]}"
-
       # assets.bin travels here too: app OTA never touches that partition, so
       # a release needs it beside the app image (tools/fs_transfer.py assets);
       # assets_id.txt lets the release job prove the pair belongs together
@@ -369,7 +497,19 @@ jobs:
             build_${{ matrix.rev }}/assets.bin
             build_${{ matrix.rev }}/assets_id.txt
             build_${{ matrix.rev }}/components.txt
+            build_${{ matrix.rev }}/app_versions.json
             build_${{ matrix.rev }}/flash_args
+
+      # The image is copied into PSRAM at boot in 64 kB pages, so a page it
+      # grows is 64 kB the UI loses, and nothing else says so. Read from the
+      # ELF this cell built: CI's headroom is not a local build's. Every cell
+      # gets its page count and headroom in the summary; only a kit with a
+      # baseline in config/image_budget.json (v2 full) can fail, a community
+      # kit never does. Last, so a cell one page over still leaves its image
+      # to flash and measure (tools/bench.py flash --pr).
+      - name: PSRAM pages of the image (rev ${{ matrix.rev }}, kit ${{ matrix.kit }})
+        shell: bash
+        run: python3 tools/check_image_budget.py --rev ${{ matrix.rev }} --kit ${{ matrix.kit }} --summary "$GITHUB_STEP_SUMMARY"
 
   # Required check (ruleset). Passes at once for any PR that is not the bot's
   # auto/app-bump; for that one it enforces the auto-merge rules (spec, "Exact
