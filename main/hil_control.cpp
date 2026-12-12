@@ -47,6 +47,7 @@ crosspad::PatternSequencer& getSequencer();
 
 #include <algorithm>
 #include <atomic>
+#include <ctype.h>
 #include <string.h>
 #include <strings.h>
 #include <stdio.h>
@@ -3425,8 +3426,12 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         handle_app_sha();
         return true;
     }
-    if (sscanf(cmd, "APP_START %31s", name) == 1) {
-        if (!find_app(name)) {
+    if (strncmp(cmd, "APP_START ", 10) == 0) {
+        /* The rest of the line: a name may have spaces ("Load App from SD"). */
+        strncpy(name, cmd + 10, sizeof(name) - 1);
+        name[sizeof(name) - 1] = '\0';
+        for (size_t n = strlen(name); n > 0 && isspace((unsigned char)name[n - 1]); --n) name[n - 1] = '\0';
+        if (!name[0] || !find_app(name)) {
             cdc_reply("ERR unknown app\r\n");
             return true;
         }

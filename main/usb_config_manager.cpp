@@ -19,7 +19,9 @@
 #include "esp_log.h"
 #include "tinyusb.h"
 #include "tusb_cdc_acm.h"
+#include "device/usbd_pvt.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 
 #include <atomic>
@@ -225,6 +227,47 @@ static esp_err_t install_tinyusb_audio(void)
 }
 #endif // BSP_BOARD_CROSSPAD_S3
 
+/* TinyUSB stops delivering before anything it delivers to is torn down.
+ *
+ * esp_tinyusb ends its task with vTaskDelete() wherever that task is: inside a
+ * class callback (a UAC request reading the device uac_device_deinit() frees,
+ * the CDC receive callback using the object tusb_cdc_acm_deinit() frees), or
+ * inside a log line of one -- UART0 has no driver, so a line is a 4-18 ms busy
+ * wait with the console lock held. A lock held by a deleted task stays taken:
+ * the next ESP_LOG of whoever is switching the profile then waits for ever,
+ * with no panic and a console that ends mid-switch.
+ *
+ * So the host is disconnected first (no new request, SOF or transfer), and a
+ * function queued behind whatever the task still has to do parks it outside
+ * every callback and says so. From then on nothing of TinyUSB runs in a task;
+ * what its interrupt may still be finishing takes the UAC device's own lock
+ * (usb_device_uac.c). The wait is bounded because a caller may hold a lock a
+ * callback is waiting for (the Settings screens switch from the LVGL thread);
+ * past it the teardown goes on as it did before, and says so. */
+static SemaphoreHandle_t s_tusb_parked;
+
+static void tusb_task_park(void *)
+{
+    xSemaphoreGive(s_tusb_parked);
+    for (;;) {
+        vTaskSuspend(nullptr);
+    }
+}
+
+static void tinyusb_stop_delivery(void)
+{
+    if (!tud_inited()) return;
+    static StaticSemaphore_t storage;
+    if (!s_tusb_parked) s_tusb_parked = xSemaphoreCreateBinaryStatic(&storage);
+    xSemaphoreTake(s_tusb_parked, 0);
+
+    tud_disconnect();
+    usbd_defer_func(tusb_task_park, nullptr, false);
+    if (xSemaphoreTake(s_tusb_parked, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        ESP_LOGW(TAG, "TinyUSB task did not park within 1 s; tearing down under it");
+    }
+}
+
 esp_err_t usb_config_manager_init(usb_mode_t mode)
 {
     if (s_initialized) {
@@ -302,6 +345,11 @@ esp_err_t usb_config_manager_set_mode(usb_mode_t mode)
     vTaskDelay(pdMS_TO_TICKS(10));
 
 #ifdef BSP_BOARD_CROSSPAD_S3
+    // TinyUSB first: its task parked, the host gone (tinyusb_stop_delivery).
+    // Only then what its callbacks use -- the UAC device and the bridge behind
+    // it, the CDC object -- and the driver itself last.
+    tinyusb_stop_delivery();
+
     // The mixer keeps running through the switch: host playback enters it as
     // the "USB" channel and the capture tap feeds the host from the render
     // thread, so there is one I2S writer and one I2S reader on the board, in
@@ -323,7 +371,7 @@ esp_err_t usb_config_manager_set_mode(usb_mode_t mode)
         tusb_cdc_acm_deinit(TINYUSB_CDC_ACM_0);
     }
 
-    // Tear down current USB stack
+    // Tear down current USB stack: the task, parked above, is deleted here
     esp_err_t ret = tinyusb_driver_uninstall();
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to uninstall TinyUSB driver: %s", esp_err_to_name(ret));
@@ -356,6 +404,7 @@ esp_err_t usb_config_manager_set_mode(usb_mode_t mode)
         if (mode != USB_MODE_DEFAULT) {
             ESP_LOGW(TAG, "Attempting recovery to default mode...");
             // TinyUSB may still be running from the failed mode — tear it down first
+            tinyusb_stop_delivery();
             tinyusb_driver_uninstall();
             vTaskDelay(pdMS_TO_TICKS(200));
             ret = install_tinyusb_default();

@@ -12,8 +12,9 @@ def catalog(kits):
     return {"v": 1, "kits": [{"kit": k, "versions": [{"tag": t} for t in tags]} for k, tags in kits.items()]}
 
 
-MATRIX = json.dumps({"include": [{"rev": "v1", "kit": "full"}, {"rev": "v2", "kit": "full"},
-                                 {"rev": "v2", "kit": "lite"}]})
+MATRIX = json.dumps({"include": [{"rev": "v1", "kit": "full", "profile": "full"},
+                                 {"rev": "v2", "kit": "full", "profile": "full"},
+                                 {"rev": "v2", "kit": "lite", "profile": "lite"}]})
 
 
 def test_cells_from_the_build_matrix():
@@ -38,6 +39,35 @@ def test_no_stable_published_checks_only_the_tag():
     assert cc.missing(cats, "v1.1.0-rc3", cc.cells(MATRIX), None) == []
 
 
+def test_shelves_come_from_the_profiles_the_matrix_built(tmp_path):
+    (tmp_path / "community").mkdir()
+    (tmp_path / "doom.json").write_text(json.dumps({"name": "doom", "category": "games"}))
+    (tmp_path / "community" / "old.json").write_text(json.dumps({"name": "old"}))
+    matrix = json.dumps({"include": [{"rev": "v2", "kit": "doom", "profile": "doom"},
+                                     {"rev": "v2", "kit": "old", "profile": "community/old"}]})
+    assert cc.shelves(matrix, tmp_path) == {"doom": "games", "old": "music"}
+
+
+def test_every_checked_in_profile_names_its_shelf():
+    matrix = json.dumps({"include": [{"rev": "v2", "kit": p.stem, "profile": p.stem}
+                                     for p in cc.PROFILE_DIR.glob("*.json")]})
+    assert cc.shelves(matrix)["doom"] == "games"
+
+
+def shelved(kits):
+    return {"v": 1, "kits": [{"kit": k, **({"category": c} if c else {}), "versions": []} for k, c in kits.items()]}
+
+
+def test_a_catalog_without_categories_leaves_a_game_on_music():
+    cell_list = [("v2", "doom"), ("v2", "full"), ("v2", "sdr")]
+    want = {"doom": "games", "full": "music", "sdr": "tools"}
+    assert cc.wrong_shelf({"v2": shelved({"doom": "games", "full": None, "sdr": "tools"})}, cell_list, want) == []
+    problems = cc.wrong_shelf({"v2": shelved({"doom": None, "full": None, "sdr": None})}, cell_list, want)
+    assert problems[:2] == ["v2/doom: on the music shelf, its profile says games",
+                            "v2/sdr: on the music shelf, its profile says tools"]
+    assert "crosspad-device Worker" in problems[-1] and len(problems) == 3
+
+
 def test_newest_published_stable():
     rels = [{"tag_name": "v1.0.0", "draft": False}, {"tag_name": "v1.0.1", "draft": True},
             {"tag_name": "v1.1.0-rc2", "draft": False}]
@@ -59,7 +89,7 @@ class FakeGH:
 @pytest.fixture
 def env(monkeypatch):
     # responses: rev -> catalogs (or exceptions), consumed one per fetch, the last one repeats
-    e = SimpleNamespace(alerts=[], fetched=[], sleeps=[], responses={})
+    e = SimpleNamespace(alerts=[], fetched=[], sleeps=[], responses={}, shelves={})
     monkeypatch.setattr(cc.gh_api, "from_env", lambda: FakeGH([{"tag_name": "v1.0.1", "draft": False}]))
     monkeypatch.setattr(cc.ci_alert, "send", lambda title, body, **kw: e.alerts.append((title, body)))
     monkeypatch.setattr(cc.time, "sleep", lambda s: e.sleeps.append(s))
@@ -72,6 +102,7 @@ def env(monkeypatch):
             raise item
         return item
     monkeypatch.setattr(cc, "fetch", fake_fetch)
+    monkeypatch.setattr(cc, "shelves", lambda matrix: dict(e.shelves))
     return e
 
 
@@ -85,7 +116,16 @@ def test_main_passes_when_listed(env, capsys):
     assert cc.main(ARGS) == 0
     assert env.alerts == [] and env.sleeps == []
     assert env.fetched == ["v1", "v2"]      # one fetch per rev, not per kit
-    assert "catalog lists v1.1.0-rc3 for 3 cell(s); newest stable: v1.0.1" in capsys.readouterr().out
+    assert "catalog lists v1.1.0-rc3 for 3 cell(s), each on its shelf; newest stable: v1.0.1" in capsys.readouterr().out
+
+
+def test_main_fails_at_once_when_a_listed_kit_is_on_the_wrong_shelf(env, capsys):
+    env.responses = {rev: [cat] for rev, cat in GOOD.items()}
+    env.shelves = {"full": "music", "lite": "games"}
+    assert cc.main(ARGS) == 1
+    assert env.sleeps == []                 # the tag is listed: waiting moves no kit
+    assert env.alerts[0][1].startswith("v2/lite: on the music shelf, its profile says games")
+    assert "::error::v2/lite: on the music shelf" in capsys.readouterr().out
 
 
 def test_main_waits_until_the_catalog_catches_up(env):

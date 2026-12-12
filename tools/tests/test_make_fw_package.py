@@ -180,9 +180,33 @@ def test_profile_adds_display_fields_and_a_signed_icon(tmp_path):
     m = json.loads((out / "manifest.json").read_text())
     assert (m["display_name"], m["description"], m["author"], m["apps"]) == ("Full", "The full kit.", "",
                                                                            ["mixer", "sampler"])
+    assert m["category"] == "music"
+    assert "app_versions" not in m                 # the build dir has no app_versions.json
     icon = (out / "icon.bin").read_bytes()
     assert len(icon) == fw_icon.ICON_BYTES
     assert m["files"]["icon.bin"] == {"size": len(icon), "sha256": hashlib.sha256(icon).hexdigest()}
+
+
+def test_profile_adds_the_kit_apps_versions_from_the_build(tmp_path):
+    prof = profile(tmp_path / "profiles" / "pong.json", category="games",
+                   apps={"pong": {"track": "pinned"}, "sampler": {"track": "pinned"}, "mixer": {"track": "pinned"}})
+    build = _build_dir(tmp_path)
+    (build / "app_versions.json").write_text(json.dumps({"apps": {
+        "pong": "791aef0", "sampler": "v0.24.3-5-g3a9c689", "arrange": "0.42.2",   # arrange: not in the kit
+        "mixer": "x" * 24}}))                                                       # too long for a board
+    out = make_fw_package.build(build, tmp_path / "o", "pong-1.0.0", tag="v1.0.0", profile=prof)
+    m = json.loads((out / "manifest.json").read_text())
+    assert m["category"] == "games"
+    assert m["app_versions"] == {"pong": "791aef0", "sampler": "0.24.3-5-g3a9c689"}
+
+
+def test_an_unreadable_app_versions_file_never_fails_the_package(tmp_path):
+    prof = profile(tmp_path / "profiles" / "full.json")
+    build = _build_dir(tmp_path)
+    for text in ("{", "[]", '{"apps": 3}'):
+        (build / "app_versions.json").write_text(text)
+        out = make_fw_package.build(build, tmp_path / "o", "full-1.3.0", tag="v1.3.0", profile=prof)
+        assert "app_versions" not in json.loads((out / "manifest.json").read_text())
 
 
 def test_without_a_profile_no_icon_and_no_display_fields(tmp_path):

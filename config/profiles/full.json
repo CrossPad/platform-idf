@@ -3,6 +3,7 @@
   "display_name": "CrossPad",
   "icon": "icons/full.png",
   "description": "The complete CrossPad: every official app in one firmware.",
+  "category": "music",
   "platform": "esp-idf",
   "features": {},
   "apps": {

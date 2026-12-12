@@ -61,3 +61,6 @@
 [submodule "components/crosspad-drift"]
 	path = components/crosspad-drift
 	url = https://github.com/CrossPad/crosspad-drift.git
+[submodule "components/crosspad-reps"]
+	path = components/crosspad-reps
+	url = https://github.com/CrossPad/crosspad-reps.git

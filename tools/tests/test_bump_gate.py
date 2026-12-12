@@ -305,7 +305,8 @@ def test_main_yml_tag_alert_runs_after_a_failed_tag_build():
     job, release = doc["jobs"]["tag-alert"], doc["jobs"]["release"]
     assert job["needs"] == ["matrix", "build"]
     assert job["if"] == "failure() && startsWith(github.ref, 'refs/tags/v')"
-    assert job["permissions"] == {"contents": "read"}
+    # packages: read pulls the crosspad-ci container image from ghcr.io.
+    assert job["permissions"] == {"packages": "read", "contents": "read"}
     assert "environment" not in job
     assert job["runs-on"] == release["runs-on"] and job["container"] == release["container"]
     assert any(s.get("uses", "").startswith("actions/checkout@") for s in job["steps"])

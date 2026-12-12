@@ -1,6 +1,6 @@
 # Firmware Library and A/B Switch
 
-> Source of truth for this subsystem. `CLAUDE.md` carries only the summary; when behaviour changes, update this file and the summary together.
+> Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
 
 CrossPad keeps several firmwares on the SD card (the `full` and `lite` kits,
 single-app kits such as the games, …), installs one into a resident OTA slot in a few
@@ -17,6 +17,24 @@ from that design). Code: `main/fw_image_desc.{h,c}`, `main/fw_library.{h,cpp}`,
 (assets id), `tools/make_fw_package.py`, `tools/fw_image_desc.py`,
 `components/crosspad-core/include/crosspad/settings/SettingsScope.hpp` (shared
 settings), `components/stm32_hal/stm32_fw_update.c` (never-downgrade gate).
+
+## In short
+
+Two resident OTA slots (A/B = `ota_0`/`ota_1`, 3.5 MB each) plus a library of
+firmware packages on the SD card (`/sdcard/crosspad/firmware/<name>/`). Every
+image carries its own `CPFI` descriptor (board rev, kit, `stm_proto_min`,
+assets id) — the authority over any `manifest.json`. Installing writes only
+the non-running slot; switching moves the boot partition and restarts, each
+firmware keeping its own settings bar a shared list; the bootloader rolls a
+firmware that never confirms itself back on its own. The shared `assets`
+partition follows whichever slot is running. The Update app is now
+**Firmware** (`main/app/update/`). Code: `main/fw_{slots,library,image_desc,
+assets_sync}.*`; CDC verbs `FW_SLOTS|FW_LIST|FW_INSTALL|FW_SWITCH|FW_CONFIRM`;
+host `tools/make_fw_package.py`.
+
+Code:
+
+- Firmware library / A/B switch (image descriptor, package scan, slots + rollback, assets resync, Firmware app): `main/fw_image_desc.{h,c}`, `main/fw_library.{h,cpp}`, `main/fw_slots.{h,cpp}`, `main/fw_assets_sync.{h,cpp}`, `main/app/update/update_app.cpp`, `main/gui/fw_flow_overlay.cpp`, `tools/make_fw_package.py`
 
 ## What an image says about itself
 

@@ -1,6 +1,70 @@
 # Audio Routing (USB Audio capture path)
 
-> Source of truth for this subsystem. `CLAUDE.md` carries only the summary; when behaviour changes, update this file and the summary together.
+> Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
+
+## In short
+
+**MIDI+UAC2 is the default USB profile** (`usbAudioEnabled`, fallback `true` in
+`CrosspadSettings::load()` — the constructor's value never reaches a boot). It
+carries no CDC endpoint, so a board that has never been switched has no console,
+no OTA and no `fs_transfer`: control goes over SysEx on USB MIDI
+(`crosspad-hil usb-mode set default`, or `bench.py ready`). Every way of
+switching now persists the choice — the Settings dropdown, the CDC command and
+the SysEx one all write `usbAudioEnabled` — so a development board stays on CDC across
+reboots and `factory_provision.py` flips to CDC for its checks and back to audio
+before it logs a serial.
+
+`main/audio_route_control.{h,cpp}` is the one implementation behind the GUI
+(Settings → USB), SysEx `F0 7D 1D …` and CDC `AUDIO_*`. Presets name real signal
+paths: `MICS` = codec0 LINE2, `LINE_IN` = codec1 LINE2, `SPEAKER_BUS` /
+`HEADPHONE_BUS` = LINE1 on codec 0/1 (DAC→ADC loop), `MIX` = both codecs'
+LINE2 summed in the USB bridge (`mic_src 2`; a 4-channel UAC2 stream does not
+fit the S3's USB FIFO beside MIDI — TinyUSB refuses it). **Every boot records
+the Mixer's USB bus** (`SAMPLER`): ROUTE decides what a host gets; the ADC
+presets are for testing and last until the next boot.
+**The RT task is the only I2S writer and reader, also in the USB-audio
+profile**: host playback enters the mixer as the "USB" channel and capture is a
+tap in the render (`UsbAudioPort`), the UAC tasks only move bytes between
+TinyUSB's FIFOs and two rings. The feedback endpoint is CPU cycles between host
+SOFs, and the render takes the host's frames through a resampler steered by
+the ring's level (`UAC_STATS asrc_ppm`).
+**Both are shaped per host computer, found by itself**
+(`main/usb_host_profile.cpp`: Auto reads the first string request after a bus
+reset through a `--wrap` of TinyUSB's `dcd_event_handler`; Linux asks for 255
+bytes, macOS for 2. Settings -> USB host, `USB_HOST AUTO|MAC|LINUX`,
+`USB_ENUM`, NVS `cfg_usb/mode`; Linux until placed):
+Linux a feedback over 128 SOFs and ±1000 ppm, macOS a feedback per interval
+(a steady one made macOS fill its own stream with silence after minutes,
+`UAC_FLOW zh`) and ±5000 ppm. **The USB
+interrupt runs on core 1** (`CONFIG_TINYUSB_INIT_IN_DEFAULT_TASK=y`): on core
+0 a PSRAM heap walk (`heap_caps_get_largest_free_block`, the status bar's
+`BLK`, 1.3-1.6 ms with interrupts off) made the DWC2 arm the wrong frame
+parity and drop ~2 speaker packets a second (`UAC_PKT skip`, `UAC_LATE`). A DAW
+monitoring its input while the preset is a DAC→ADC bus closes an analog loop
+that rails on codec 1 — that is a host-side loop, not a firmware fault.
+Adding a preset = enum entry + `k_presets` row + `kRoutePresetOptions` entry, in
+step. **An input the mixer sends anywhere (the Mixer's MONITOR: `Out 1/2` =
+phones and speakers, `Out 3/4` = line out) holds its codec's ADC on its input over the preset**
+(`audio_route_claim_adc`, the Recorder claims the same way), and an IN channel
+on the DAC loop is silent, so no send can feed back. **Three inputs, two ADCs:**
+Mic = codec 0 LINE2, Line 1/2 = codec 1 LINE2, Line 3/4 = LINE1 of both codecs,
+the jack codec 1's LOUT1/ROUT1 also drive (the DAC loop); the Mixer's IN pair
+(`IInputPairs`, `InputPairPort.cpp`, `IN_PAIR`) picks two, and a pair with Line
+3/4 powers that loop pair down **and puts it in hi-Z** (VROI) -- a driver left
+on is a ~3 kHz low-pass for the source and a feedback path -- and refuses the
+bus presets. **Each physical output has its own
+hardware level** (`IOutputLevels`, `OutputLevelsPort.cpp`): codec 0 LOUT1/ROUT1
+= the speakers, LOUT2/ROUT2 = the Out 1/2 jack, codec 1 LOUT2/ROUT2 = Out 3/4; a bus with
+such outputs plays at unity in the mixer and OUT shows a row per output. The
+DAC's digital floor at 0 % waits until both pairs of a codec are at 0 -- the
+loop pair (codec 1 LOUT1/ROUT1) does not count, so Out 3/4 at 0 % or muted is
+off.
+
+Code:
+
+- Audio routing / USB capture: `main/audio_route_control.{h,cpp}`
+
+## In detail
 
 `main/audio_route_control.{h,cpp}` owns which codec input the USB host records
 and where each codec sends its output. Three callers, one implementation — a
@@ -75,6 +139,25 @@ starts and stops only the port's rings, and pads, sequencer and line-in keep
 playing while USB re-enumerates.
 `IdfI2sInput` is suppressed exactly while the port is active, so the tap is
 the sole RX reader.
+
+**Leaving a profile stops TinyUSB first.** `usb_config_manager_set_mode()`
+tears down in this order: MIDI writes blocked; `tinyusb_stop_delivery()`
+(`tud_disconnect()`, then a function queued to the TinyUSB task parks it
+outside every callback and says so; the wait is bounded at 1 s and logs a
+warning past it); then what the callbacks use -- `uac_device_deinit()` and
+`usb_audio_bridge_deinit()` in the audio profile, `tusb_cdc_acm_deinit()` in
+the CDC one; `tinyusb_driver_uninstall()` last. esp_tinyusb deletes its task
+wherever it is, and a deleted task keeps every lock it held: deleted inside a
+log line (UART0 has no driver, a line is a 4-18 ms busy wait with the console
+lock held) it leaves the console lock taken, and the next log line of the task
+doing the switch never returns -- the board stays on USB, answers nothing, and
+the console ends mid-switch with no panic. Parked, the task holds nothing.
+The UAC callbacks that run in the TinyUSB task (`tud_audio_set_itf_cb`,
+`tud_audio_set_itf_close_EP_cb`, the entity requests,
+`tud_audio_feedback_params_cb`) and the ones in its interrupt use the device
+inside `s_mux` only, and `uac_device_init()` shows them the device once both
+UAC tasks exist: a request that arrives while the device is being built or
+taken down is stalled, never answered from a half-built or freed one.
 
 **The speaker task takes only what the ring can hold.**
 `uac_device_config_t::output_space_cb` (in the local `usb_device_uac`
