@@ -1,5 +1,5 @@
 dependencies:
-  idf: '>=5.0.0'
+  idf: '>=5.5.4,<6.0'
 
 name: stm32_hal
 description: STM32 co-processor UART HAL — minimal UART + raw brightness command
