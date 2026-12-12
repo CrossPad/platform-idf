@@ -143,6 +143,7 @@ idf_component_register(
         "motion_stream.cpp"
         "lv_async_safe.cpp"
         "lvgl_mem_psram.c"
+        "wrap_stats.c"
         "gui/ota_overlay.cpp"
         "gui/stm_fw_overlay.cpp"
         "gui/fw_flow_overlay.cpp"
@@ -222,9 +223,9 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,-u,s_fw_image_desc")
 
 
 # Route every LVGL allocation to PSRAM (lvgl_mem_psram.c). --wrap rather than
-# only LVGL's LV_STDLIB_CUSTOM hooks: the allocator is a Kconfig choice and
-# sdkconfig.defaults pins it to LV_USE_CLIB_MALLOC, which left those hooks
-# compiled out in every build directory. Wrapping works whichever way the
+# only LVGL's LV_STDLIB_CUSTOM hooks: the allocator is a Kconfig choice that
+# each sdkconfig.v* lands its own way (v2 CUSTOM, v1 CLIB), and on CLIB those
+# hooks are compiled out. Wrapping works whichever way the
 # choice lands, so a regenerated sdkconfig cannot switch the routing back off.
 # The -u entries are needed for the same reason as the block below: liblvgl.a
 # is scanned after libmain.a, so the __wrap_ references it raises would find
@@ -247,6 +248,10 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     # after libmain.a, hence the -u.
     "-Wl,--wrap=dcd_event_handler"
     "-Wl,-u,__wrap_dcd_event_handler")
+# Every wrap above counts its calls (include/wrap_stats.h, WRAP_STATS over
+# CDC): a library update that takes one out of the path links all the same,
+# and the count staying at zero is the only thing that says so. A wrap added
+# here goes into WRAP_STATS_LIST too; main/tests/ fails until it does.
 
 # LVGL's allocator hooks (lvgl_mem_psram.c) live in this component, but
 # liblvgl__lvgl.a is also scanned *after* libmain.a and the link line carries no
