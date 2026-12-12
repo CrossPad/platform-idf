@@ -5,6 +5,21 @@
 Each bullet is a decision with the measurement that forced it. The rule that follows from it is in `CLAUDE.md`, Build Gotchas.
 
 - **A checked-in `sdkconfig.v*` wins over `sdkconfig.defaults`, and LVGL's allocator does not depend on either.** Kconfig loads `sdkconfig.defaults` (then `sdkconfig.defaults.esp32s3`) first and the revision's `sdkconfig.v*` on top, so for every key the revision file holds, a `choice` included, the revision file decides; a `sdkconfig.defaults` line only takes effect for a key that file lacks (a new option, a sdkconfig generated from scratch). Measured 2026-12-10 (ESP-IDF 5.5.4, esp-idf-kconfig 2.5.3): `sdkconfig.defaults` said `CONFIG_LV_USE_CLIB_MALLOC=y` and `build_v2/config/sdkconfig.json` had `LV_USE_CUSTOM_MALLOC`; `LV_ATTRIBUTE_FAST_MEM_USE_IRAM=y` and another `DSP_MAX_FFT_SIZE_*` member appended to `sdkconfig.defaults` left it byte-identical. Earlier text here said the opposite; what it had measured was a build whose sdkconfig landed on `CLIB`, where `main/lvgl_mem_psram.c`'s `LV_STDLIB_CUSTOM` hooks compile to nothing and every LVGL widget costs ~48 B of internal RAM (internal RAM free: launcher 28 kB without the PSRAM allocator, 63 kB with it; Sampler+kit 4.7 kB against 63 kB). That can still happen: `sdkconfig.v1` builds `CLIB` today, `sdkconfig.v2` `CUSTOM`. So `lv_malloc_core`/`lv_realloc_core`/`lv_free_core` are routed through `-Wl,--wrap` in `main/CMakeLists.txt`, outside the Kconfig guard — that holds however a sdkconfig lands the choice, and the wrap must stay. Verify with `crosspad-hil` `mem --blocks`: the `<=64`/`<=128` used-block counts should match the launcher baseline, and the internal-RAM win should show up as `psram_blocks` growing instead. Two files saying different things about one key is how this went unnoticed: `python3 tools/sdkconfig_drift.py` (CI, `matrix` job; test `tools/tests/test_sdkconfig_drift.py`) lists every key set in `sdkconfig.defaults` whose value differs in a `sdkconfig.v*`, and the deliberate differences are in `config/sdkconfig_drift_allow.json`, each with its reason.
+- **A `-Wl,--wrap` that is no longer called fails nothing by itself.** Seven
+  functions of IDF, TinyUSB and LVGL are replaced at link time
+  (`main/CMakeLists.txt`: `dcd_event_handler`, `lv_malloc_core`,
+  `lv_realloc_core`, `lv_free_core`, `sdmmc_card_init`, `sdmmc_read_sectors`,
+  `sdmmc_write_sectors`). The linker redirects only the references it sees:
+  after a library update that renames or inlines one, or calls another entry
+  point, the image links, boots and passes a boot check with the replacement
+  unused. Measured on a v2 board with `dcd_event_handler` unlinked on purpose
+  (2026-12-10): every boot marker present, `USB_HOST` reads `detected=none`
+  for good. So each wrap counts its calls since boot (`WRAP_STATS`,
+  `main/include/wrap_stats.h`) and crosspad-hil's `smoke` fails on a zero;
+  a normal boot reads 92 / 18102 / 2659 / 17492 / 1 / 10462 / 0, the write
+  wrap moving only once something writes the card. `main/tests/` compares
+  the `--wrap=` list with `WRAP_STATS_LIST`, so an eighth wrap cannot be
+  added uncounted.
 - **PSRAM, not internal RAM, is what the UI runs out of.** The heap pool is
   6.2 MB. The engines take PSRAM as a kit needs it (64 kB heads, a stream pool that grows with the voices
   playing and shrinks after 4 s of quiet, `engine_arena.cpp` floor 512 kB) --

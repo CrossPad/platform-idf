@@ -1,4 +1,5 @@
 #include "include/usb_host_profile.h"
+#include "include/wrap_stats.h"
 #include "NvsSettingsStore.hpp"
 #include "usb_audio_port.h"
 #include "usb_device_uac.h"
@@ -68,6 +69,7 @@ extern "C" void __real_dcd_event_handler(dcd_event_t const *event, bool in_isr);
  * and setup packets the host sent, before TinyUSB's own handler queues them. */
 extern "C" void IRAM_ATTR __wrap_dcd_event_handler(dcd_event_t const *event, bool in_isr)
 {
+    WRAP_STATS_HIT(dcd_event_handler);
     if (event->event_id == DCD_EVENT_BUS_RESET) {
         s_traceCount = 0;
         s_placed = false;
