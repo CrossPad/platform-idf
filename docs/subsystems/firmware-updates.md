@@ -145,6 +145,20 @@ into the slot not running and asks *Run the new version now?*.
 - **A tag makes a draft release** (pre-release when the tag has a `-`). The
   catalog lists published releases only, so a release reaches boards when a
   person publishes it.
+- **crosspad.app's Worker ships before a release that needs it.** The Store's
+  shelves and a kit card's app versions come from `category` and `app_versions`
+  in `kits.json`, and reach a board only through the `crosspad-device` Worker
+  (its repo's `server/lib/firmware/device.ts`, deployed by hand). A release
+  whose `kits.json` carries a key the deployed Worker does not pass changes
+  nothing on a board: without `category` every kit sits on **Music** and
+  **Tools** and **Games** are empty. Order: merge and deploy the Worker, then
+  publish the release. After publishing, the `catalog` job
+  (`tools/catalog_check.py`) waits until the catalog lists the tag for every
+  kit built and the newest stable, then compares each kit's `category` with its
+  profile; a kit on another shelf fails the job at once and posts to the CI
+  alerts channel, naming the kit and the Worker. By hand, for a tag already out:
+  `python3 tools/catalog_check.py --repo CrossPad/platform-idf --tag <tag> --matrix "$(python3 tools/ci_matrix.py --all)" --timeout 0`
+  (`GH_TOKEN` set).
 - **Self-hosted runner.** With the repository variable `CI_RUNNER` set
   (`tools/ci_runner.py on`) `matrix` and `build` run on the self-hosted
   runner, in the `crosspad-ci` container (`tools/ci/`), because the build

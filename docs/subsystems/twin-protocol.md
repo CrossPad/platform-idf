@@ -28,6 +28,12 @@ the protocol (`twin_state.h kProtocol`) and the source id
 Changing `twin_state.h` means a reflash and a twin rebuild; a new `TWIN_STATE`
 field goes at the end, within the 470-byte line.
 
+**Nothing is held while no twin is attached.** The mirror's ring (256 events),
+the host bytes and the frame buffers are one 7.9 kB PSRAM block, allocated by
+the first `TWIN 1` and freed by the MIDI task's pump once the keepalive has
+lapsed (6 s without `TWIN 1`; the log says `twin detached, N B freed`). Until
+then each input and each pump turn costs one `esp_timer_get_time()`.
+
 ## Versions: `TWIN_HELLO`
 
 The twin is only right when it runs the sources the board was flashed from.

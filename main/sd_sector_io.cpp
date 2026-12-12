@@ -16,6 +16,7 @@
 #include <atomic>
 
 #include "sd_sector_io.h"
+#include "wrap_stats.h"
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_memory_utils.h"
@@ -173,6 +174,7 @@ extern "C" bool sd_cache_on(void) { return sector_cache::s_on.load(std::memory_o
 
 extern "C" esp_err_t __wrap_sdmmc_card_init(const sdmmc_host_t *host, sdmmc_card_t *card)
 {
+    WRAP_STATS_HIT(sdmmc_card_init);
     sector_cache::forget(nullptr, 0, 0);
     return __real_sdmmc_card_init(host, card);
 }
@@ -211,6 +213,7 @@ static bool needs_bounce(const void *p)
 
 extern "C" esp_err_t __wrap_sdmmc_read_sectors(sdmmc_card_t *card, void *dst, size_t start, size_t count)
 {
+    WRAP_STATS_HIT(sdmmc_read_sectors);
     const int64_t t = esp_timer_get_time();
     const bool one = count == 1;
     if (one && sector_cache::lookup(card, (uint32_t)start, dst)) return ESP_OK;
@@ -236,6 +239,7 @@ extern "C" esp_err_t __wrap_sdmmc_read_sectors(sdmmc_card_t *card, void *dst, si
 
 extern "C" esp_err_t __wrap_sdmmc_write_sectors(sdmmc_card_t *card, const void *src, size_t start, size_t count)
 {
+    WRAP_STATS_HIT(sdmmc_write_sectors);
     const int64_t t = esp_timer_get_time();
     sector_cache::forget(card, (uint32_t)start, (uint32_t)count);
     esp_err_t e;

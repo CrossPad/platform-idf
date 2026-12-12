@@ -143,6 +143,7 @@ idf_component_register(
         "motion_stream.cpp"
         "lv_async_safe.cpp"
         "lvgl_mem_psram.c"
+        "wrap_stats.c"
         "gui/ota_overlay.cpp"
         "gui/stm_fw_overlay.cpp"
         "gui/fw_flow_overlay.cpp"
@@ -247,6 +248,10 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     # after libmain.a, hence the -u.
     "-Wl,--wrap=dcd_event_handler"
     "-Wl,-u,__wrap_dcd_event_handler")
+# Every wrap above counts its calls (include/wrap_stats.h, WRAP_STATS over
+# CDC): a library update that takes one out of the path links all the same,
+# and the count staying at zero is the only thing that says so. A wrap added
+# here goes into WRAP_STATS_LIST too; main/tests/ fails until it does.
 
 # LVGL's allocator hooks (lvgl_mem_psram.c) live in this component, but
 # liblvgl__lvgl.a is also scanned *after* libmain.a and the link line carries no

@@ -99,6 +99,8 @@ endif()
 # image itself rather than its apps. "standalone" names the one app a
 # single-app firmware starts into -- no launcher, only that app in the
 # registry (main/app/CMakeLists.txt); "top_bar": false gives it the whole
+# panel -- an app drawn 320x240 (a bar of its own, or none) needs that: under
+# the firmware's 40 px bar its area is 200 px and its bottom row is off the
 # panel; "sample_engine": false leaves the sampler's 4.6 MB arena, the
 # start-up sound and the kit scan out of the boot (a game needs the PSRAM);
 # "radio": false hands the radio to the app -- no WiFi lease, no BLE, no

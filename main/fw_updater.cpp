@@ -31,6 +31,7 @@
 #include "crosspad-sampler/ui/kit_selector.hpp"
 #include "bsp_worker.h"
 #include "fw_catalog.h"
+#include "fw_dl_progress.h"
 #include "fw_download.h"
 #include "fw_flow_overlay.h"
 #include "fw_image_desc.h"
@@ -450,8 +451,7 @@ static void refresh_on_card() {
 }
 
 static FwDlResult download_version(const Job& job, const crosspad::FwCatalogVersion& v) {
-    s_dl.done.store(0);
-    s_dl.total.store(v.bin.size + v.assets.size + v.icon.size);
+    fw_dl_progress_begin(s_dl, v.bin.size + v.assets.size + v.icon.size);
     set_state(FWU_DOWNLOADING);
     char url[FWU_URL_LEN];
     fw_updater_get_url(url, sizeof url);
@@ -703,7 +703,10 @@ static bool start_job(const Job& job, fwu_state_t first, char* refusal = nullptr
     s_job = job;
     s_job.gen = s_forgetGen.load();
     s_job.lease = false;   // taken by the job task
-    if (job.kind == JobKind::Download) read_slot_packages();
+    if (job.kind == JobKind::Download) {
+        read_slot_packages();
+        fw_dl_progress_begin(s_dl);   // before the state below: the last download's count is not this one's
+    }
     s_cancel.store(false);
     s_jobBackground.store(job.background);
     /* What a refused start puts back. Static: only the holder of s_busy gets
@@ -900,10 +903,7 @@ bool fw_updater_check_start(char* refusal, size_t n) {
 
 uint8_t fw_updater_progress(void) {
     switch (fw_updater_state()) {
-        case FWU_DOWNLOADING: {
-            const uint32_t total = s_dl.total.load();
-            return total ? static_cast<uint8_t>(static_cast<uint64_t>(s_dl.done.load()) * kPercent / total) : 0;
-        }
+        case FWU_DOWNLOADING:      return fw_dl_progress_percent(s_dl);
         case FWU_INSTALLING:       return s_installPct.load();
         case FWU_READY_TO_RESTART: return kPercent;
         default:                   return 0;
