@@ -202,6 +202,15 @@ jobs:
         shell: bash
         run: python3 tools/app_bump.py check
 
+      # Kconfig values a measured budget depends on, and the project rules a
+      # compiler does not check (config/sdkconfig_invariants.json,
+      # tools/check_conventions.py). Before anything compiles.
+      - name: Repository checks
+        shell: bash
+        run: |
+          python3 tools/check_sdkconfig.py
+          python3 tools/check_conventions.py
+
       # The build reads the revision's checked-in sdkconfig.v*, and that file
       # wins over sdkconfig.defaults for every key it holds: a line in the
       # defaults that says something else describes a build nobody makes.
