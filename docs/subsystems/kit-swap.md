@@ -62,9 +62,9 @@ every SD read fails, and the load in flight never finishes. **Any task created
 
 **A kit that is not current does not keep its parsed pads.**
 `PortableKitLoader` caches every kit it has ever parsed. The pad payload is
-hundreds of small `std::string`s, and under `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`
-(128) an allocation that small comes from *internal* RAM — ~1.4 kB per distinct
-kit, permanently. With 17 kits on the card that is more internal RAM than the
+hundreds of small `std::string`s, and while `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`
+was 128 (later 64) an allocation that small came from *internal* RAM — ~1.4 kB per distinct
+kit, permanently (it is 16 now, so they go to PSRAM; the release below still saves the PSRAM). With 17 kits on the card that is more internal RAM than the
 board has once BLE is up. `releaseParsedPads()` drops the payload when the kit
 stops being current, keeping metadata (the launcher lists it) and skipping any
 kit with unsaved pad edits. Re-parsing costs one JSON read on the load task.

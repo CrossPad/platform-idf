@@ -753,7 +753,7 @@ that spans one drop its result instead of popping a slot that is no longer its o
 **`no_mem` in the Sampler.** The lease is subject to the same four memory
 gates as any other; with a kit loaded it is refused (`no_wifi`/`no_mem`) and
 retried every minute. **Memory of the client:** only esp-mqtt's 6 kB task stack
-is internal; with `SPIRAM_USE_MALLOC` (`ALWAYSINTERNAL` 64 B) its 1 kB input and
+is internal; with `SPIRAM_USE_MALLOC` (`ALWAYSINTERNAL` 16 B) its 1 kB input and
 4.2 kB output buffers and the outbox items are PSRAM. `cp_remote` itself
 allocates one 15 kB PSRAM block (queue 2.6 kB, reply 8 kB, frame 4.1 kB) when
 the client is built and frees it after the client is destroyed, so nothing is
