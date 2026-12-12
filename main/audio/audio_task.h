@@ -18,8 +18,8 @@ extern "C" {
 enum {
     AUDIO_RT_BUSY_SPK_LINE,      /* usb_audio_bridge.c, 'SPK #' */
     AUDIO_RT_BUSY_ENGINE_LINE,   /* sample_player_port.cpp, the engine's error line */
-    AUDIO_RT_BUSY_SMPL_PEAK,     /* hil_control.cpp, SMPL_PEAK */
-    AUDIO_RT_BUSY_PITCHED,       /* hil_control.cpp, PITCHED_STATUS */
+    AUDIO_RT_BUSY_SMPL_PEAK,     /* sampler_verbs.cpp, SMPL_PEAK */
+    AUDIO_RT_BUSY_PITCHED,       /* sampler_verbs.cpp, PITCHED_STATUS */
     AUDIO_RT_BUSY_GUI,           /* IdfGuiPlatform.hpp, the status bar's DSP readout */
     AUDIO_RT_BUSY_BAR,           /* IdfGuiPlatform.hpp, the transport bar's CPU readout */
     AUDIO_RT_BUSY_READERS

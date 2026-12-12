@@ -159,3 +159,10 @@ private:
 };
 
 } // namespace crosspad
+
+extern "C" {
+/// Capture blocks the render skipped because RX was not ready (SMPL_PEAK).
+uint32_t audio_rx_skips(void);
+/// Render passes whose block no output took. Zero on a healthy board.
+uint32_t audio_rt_unpaced_passes(void);
+}

@@ -20,6 +20,7 @@ namespace crosspad {
 class CrosspadSettings;
 class CrosspadStatus;
 class MarcelSampleNode;
+class PatternSequencer;
 
 /// Get the STM32 transport instance
 IStm32Transport& getStm32Transport();
@@ -88,3 +89,6 @@ void sequencer_poll_from_render(bool on);
 void sequencer_poll_now();
 
 } // namespace crosspad
+
+/// The loop recorder, on the metronome's clock (crosspad/sequencer/PatternSequencer.hpp).
+crosspad::PatternSequencer& getSequencer();
