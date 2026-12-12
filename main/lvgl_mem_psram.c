@@ -6,8 +6,8 @@
  * allocations internal — so the whole UI was built from the scarcest memory on
  * the chip. That capped the kit list around 18 kits, where lv_realloc() returns
  * NULL and LVGL writes into it anyway (StoreProhibited, not a clean failure).
- * Lowering the Kconfig globally would also move driver DMA buffers to PSRAM;
- * routing only LVGL's allocations does not.
+ * The threshold is 16 B now, but every LVGL allocation still goes to PSRAM
+ * through this file, whatever the threshold.
  *
  * The routing is applied with -Wl,--wrap (see main/CMakeLists.txt) rather than
  * only by implementing LVGL's LV_STDLIB_CUSTOM hooks, because which allocator
