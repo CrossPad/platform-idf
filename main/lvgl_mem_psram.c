@@ -6,8 +6,8 @@
  * allocations internal — so the whole UI was built from the scarcest memory on
  * the chip. That capped the kit list around 18 kits, where lv_realloc() returns
  * NULL and LVGL writes into it anyway (StoreProhibited, not a clean failure).
- * Lowering the Kconfig globally would also move driver DMA buffers to PSRAM;
- * routing only LVGL's allocations does not.
+ * The threshold is 16 B now, but every LVGL allocation still goes to PSRAM
+ * through this file, whatever the threshold.
  *
  * The routing is applied with -Wl,--wrap (see main/CMakeLists.txt) rather than
  * only by implementing LVGL's LV_STDLIB_CUSTOM hooks, because which allocator
@@ -51,6 +51,7 @@
 #include "freertos/FreeRTOS.h"
 #include "multi_heap.h"
 #include "lvgl.h"
+#include "wrap_stats.h"
 
 #define LVGL_MEM_CAPS (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
 
@@ -175,16 +176,19 @@ static void *lvgl_psram_realloc(void *p, size_t new_size)
 
 void *__wrap_lv_malloc_core(size_t size)
 {
+    WRAP_STATS_HIT(lv_malloc_core);
     return lvgl_psram_malloc(size);
 }
 
 void *__wrap_lv_realloc_core(void *p, size_t new_size)
 {
+    WRAP_STATS_HIT(lv_realloc_core);
     return lvgl_psram_realloc(p, new_size);
 }
 
 void __wrap_lv_free_core(void *p)
 {
+    WRAP_STATS_HIT(lv_free_core);
     lvgl_psram_free(p);
 }
 
