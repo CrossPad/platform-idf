@@ -319,6 +319,15 @@ lv_display_t *bsp_display_start_with_config(const bsp_display_cfg_t *cfg);
 lv_indev_t *bsp_display_get_input_dev(void);
 
 /**
+ * @brief Wake the display's flush wait: the panel has taken a band
+ *
+ * Call right after lv_display_flush_ready(); safe from an interrupt. The
+ * firmware does it from its link-time wrap of lv_display_flush_ready(). With
+ * no caller the wait still ends, a tick after the band is done.
+ */
+void bsp_display_flush_done(void);
+
+/**
  * @brief Take LVGL mutex
  *
  * @param timeout_ms Timeout in [ms]. 0 will block indefinitely.

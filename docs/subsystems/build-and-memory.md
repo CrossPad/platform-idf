@@ -18,8 +18,9 @@ Each bullet is a decision with the measurement that forced it. The rule that fol
   `main/include/wrap_stats.h`) and crosspad-hil's `smoke` fails on a zero;
   a normal boot reads 92 / 18102 / 2659 / 17492 / 1 / 10462 / 0, the write
   wrap moving only once something writes the card. `main/tests/` compares
-  the `--wrap=` list with `WRAP_STATS_LIST`, so an eighth wrap cannot be
-  added uncounted.
+  the `--wrap=` list with `WRAP_STATS_LIST`, so a new wrap cannot be
+  added uncounted. `lv_display_flush_ready` (the flush wait, 2026-12-13)
+  came after that boot reading; it counts once a band, every redraw.
 - **A `malloc()` over 16 B goes to PSRAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16`, ESP-IDF's default).** At 64 every short `std::string` landed in internal RAM: the 205 `KitInfo`s of the kit scan for good, the kit browser's ~470 name and path strings while it was open (~29 kB), Pitch Play's library and take lists after its first visit (~13 kB). Measured 2026-12-12 on dev_1ede (v2, BLACK TESLA loaded, 205 kits on the card), threshold 64 against 16, same tree: internal free at the launcher 53.6 kB against 72.0 kB, with the kit browser open 37.1 kB against 71.5 kB, after a Pitch Play visit 39.2 kB against 71.4 kB; PSRAM free 2.98 MB against 2.95 MB; the kit browser scroll benchmark's render time per refresh unchanged (68-75 ms either way). At 64 the boot's firmware-update check never got WiFi (`wifi_link: not started: internal 17100/27108 B`, `background check skipped: no_mem`); at 16 it connects, reads the catalog and lets go (that visit is the lower `int_min`, ~25 kB, the MEM of a board that booted with credentials). Nothing on the IRAM interrupt paths (`i2s_driver.c`, `bsp_imu.cpp`, `PinSetup.cpp`, `usb_host_profile.cpp`) touches a malloc'd block, and the drivers ask for their DMA memory by capability.
 - **PSRAM, not internal RAM, is what the UI runs out of.** The heap pool is
   6.2 MB. The engines take PSRAM as a kit needs it (64 kB heads, a stream pool that grows with the voices
