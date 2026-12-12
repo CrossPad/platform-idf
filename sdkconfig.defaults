@@ -15,7 +15,10 @@ CONFIG_SPIRAM_RODATA=y
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_USE_MALLOC=y
 CONFIG_SPIRAM_SPEED_80M=y
-CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=64
+# A malloc() of 16 B or less stays internal, anything bigger tries PSRAM first
+# (ESP-IDF's own default). At 64 every short std::string of the kit list, the
+# kit browser and Pitch Play's lists landed in internal RAM: docs/subsystems/build-and-memory.md.
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16
 
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 # The board has 16 MB of flash (partitions_16mb.csv); sdkconfig.v1/v2 and

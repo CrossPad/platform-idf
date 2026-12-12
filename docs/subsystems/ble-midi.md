@@ -71,7 +71,7 @@ are load-bearing:
   TinyUSB FIFOs and the I2S bridge — nothing about them needs internal RAM, and
   with BLE running two 4 kB internal stacks make entering audio mode fail
   (`Failed to create usb_spk task`).
-- **LittleFS allocates from PSRAM** and `SPIRAM_MALLOC_ALWAYSINTERNAL` is 128,
+- **LittleFS allocates from PSRAM** and `SPIRAM_MALLOC_ALWAYSINTERNAL` is 16,
   so only genuinely small allocations stay internal.
 
 Measure rather than guess: `MEM` reports free/largest/min internal and PSRAM,
