@@ -100,7 +100,8 @@ endif()
 # single-app firmware starts into -- no launcher, only that app in the
 # registry (main/app/CMakeLists.txt); "top_bar": false gives it the whole
 # panel; "sample_engine": false leaves the sampler's 4.6 MB arena, the
-# start-up sound and the kit scan out of the boot (a game needs the PSRAM);
+# start-up sound, the kit scan and the open song's kit and instrument
+# (song_sounds) out of the boot (a game needs the PSRAM);
 # "radio": false hands the radio to the app -- no WiFi lease, no BLE, no
 # remote session is ever started (the SDR receives through it); "audio":
 # false starts no audio tasks, codecs or USB audio, whose internal RAM such
