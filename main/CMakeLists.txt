@@ -222,9 +222,9 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,-u,s_fw_image_desc")
 
 
 # Route every LVGL allocation to PSRAM (lvgl_mem_psram.c). --wrap rather than
-# only LVGL's LV_STDLIB_CUSTOM hooks: the allocator is a Kconfig choice and
-# sdkconfig.defaults pins it to LV_USE_CLIB_MALLOC, which left those hooks
-# compiled out in every build directory. Wrapping works whichever way the
+# only LVGL's LV_STDLIB_CUSTOM hooks: the allocator is a Kconfig choice that
+# each sdkconfig.v* lands its own way (v2 CUSTOM, v1 CLIB), and on CLIB those
+# hooks are compiled out. Wrapping works whichever way the
 # choice lands, so a regenerated sdkconfig cannot switch the routing back off.
 # The -u entries are needed for the same reason as the block below: liblvgl.a
 # is scanned after libmain.a, so the __wrap_ references it raises would find

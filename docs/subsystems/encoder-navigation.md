@@ -1,7 +1,6 @@
 # Encoder Navigation
 
-> Source of truth for this subsystem. `CLAUDE.md` carries only the summary; when
-> behaviour changes, update this file and the summary together.
+> Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
 
 The knob has sixteen detents to a turn. The STM32 reports them;
 `Stm32MessageHandler::takeEncoderSteps()` gives one step per detent, and
@@ -9,6 +8,16 @@ The knob has sixteen detents to a turn. The STM32 reports them;
 them to LVGL once per read window (~33 ms) as `enc_diff`. LVGL turns each unit
 into one event: in edit mode one `LV_KEY_LEFT`/`LV_KEY_RIGHT`, in navigate mode
 one focus step. Nothing repeats on its own.
+
+## In short
+
+One detent is one LVGL unit (`encoderTop_read()`, `components/bsp/crosspad/include/indev/encoder.h`).
+**A fast turn steps x2/x4/x8** by its detent rate (crosspad-gui
+`encoder_accel_steps()`): Settings → Display → Encoder speed-up = Off / Editing
+(default) / Always (`CrosspadSettings::encoderAccel`). A reversal or
+a pause is one unit again. **A control with its own FINE/FAST sets
+`crosspad_gui::kOwnEncoderSteps`** and is never multiplied while edited.
+`ENC_ROTATE` stays exact.
 
 ## Speed-up
 

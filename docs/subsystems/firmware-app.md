@@ -1,7 +1,6 @@
 # Firmware App (homebrew launcher)
 
-> Source of truth for this subsystem. CLAUDE.md carries only the summary; when
-> behaviour changes, update this file and the summary together.
+> Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
 
 Design: [2026-10-02-firmware-app-homebrew-design.md](../design/2026-10-02-firmware-app-homebrew-design.md)
 (Revision 2 binding; its "As built" note lists where the code diverges). Builds on
@@ -16,6 +15,54 @@ community warning by the version's tier, the image back to 41 PSRAM pages, the
 tile grid's allocation checks, the delete and switch guards) is covered by host
 tests and builds and not yet measured on a board. v1 builds and is not
 measured.
+
+## In short
+
+The **Firmware** app (crosspad-gui `src/fw/fw_app.cpp`, registered with the
+Over USB block by `main/app/update/update_app.cpp`) is a launcher of kit
+tiles in two tabs: **Store** (the catalog B's check cached, on shelves Music /
+Tools / Games -- the catalog's per-kit `category`, core `FwCategory` -- with
+community kits behind a **Community** switch) and **Updates** (+ **Update all**,
+the running firmware's apps at their own versions, the Over USB block). **What
+is on the SD card runs from More** on the home map (crosspad-gui
+`fw_sd_kits.cpp`, was the Library tab): a row per kit at its newest version, a
+click switches to it or installs it into the other slot and restarts, a long
+press opens its card. **Official firmware runs without a question**; asked are
+only the community warning (once per kit), "replace?" when the slot to be
+written holds firmware with no copy on the card, and per-image warnings (no
+CPFI, old STM protocol, no rollback) -- `fw_actions.cpp`. A tile opens a
+full-screen **kit card** (description, apps with their versions -- `app_versions`
+from the profile build's `app_versions.json`, notes, older versions) whose
+buttons come from crosspad-gui's `fwCardPlan()`: a rolled-back
+slot is offered both *Try this slot again* and *Reinstall*, Delete is absent
+while pinned and refused for slot packages. Store/Updates hold a WiFi lease
+while shown and check once a minute at most (not during a trial boot); offline
+they show the cached catalog with its date; `no_mem` offers network mode, whose
+screen hosts the same views (one encoder group per tab, tabs switched on
+`LV_EVENT_CLICKED`: LVGL 9.3 sends no `VALUE_CHANGED` for a tab press). Views
+read only the card: `.catalog.json`, `.details/<kit>.json`,
+`.icons/<kit>-<version>.bin` and `<pkg>/icon.bin` (48x48 LVGL RGB565A8, 6 924 B,
+flags 0, never a PNG), written by the catalog check. One PSRAM-stack worker
+(`fw_view_data.cpp`) does all card work; icons bypass LVGL's image cache and
+exist only for tiles in view. Grids are crosspad-gui's `ui_tile_grid` (rows
+recycled). The views are crosspad-gui's (`crosspad-gui/fw/`) and reach the board
+only through `IFwViewService` (`main/fw_view_service.cpp`, a forward to the
+`fw_*` C APIs); the PC simulator registers the same app over a fake service. Budget: <= 128 kB (131072 B) of PSRAM over the launcher with 30
+packages, the WiFi radio included, the kit card not (it costs ~47 kB open and
+gives it back); measured 97-122 kB on the Store tab. At most 32 packages; v2 is
+41 PSRAM pages with 1220 B of text headroom (`ext_ram.dummy` 2686944, `.flash.text`
+2030364, the page ends at 2031584 from 0x42000020; measured 2026-10-05 with
+LVGL's themes, observer and text entry at `-Os`) -- check it after adding code. `SCREENSHOT` cannot
+capture the overlay layer (cards, dialogs). `FW_UI` over CDC;
+`crosspad-hil run firmware_app`.
+
+Code:
+
+- Firmware app views (tiles, card, actions, Store/Updates/Library, icons, the app shell; portable, host tests): `components/crosspad-gui/{include/crosspad-gui,src}/fw/` (`IFwViewService.h`, `fw_*_view.cpp`, `fw_kit_card.cpp`, `fw_actions.cpp`, `fw_views_common.cpp`, `fw_icons.cpp`, `fw_app.cpp`), `components/crosspad-gui/tests/test_fw_views.cpp`
+- Firmware app on the board (service, worker, FW_UI): `main/fw_view_service.cpp`, `main/fw_view_data.cpp`, `main/fw_ui_state.cpp`, `main/fw_store_files.cpp`
+- Kit card action table (portable, unit-tested): `components/crosspad-gui/include/crosspad-gui/fw/FwCardActions.hpp`, core `crosspad/fw/FwStore.hpp`
+- Virtual tile grid (portable, host tests): `components/crosspad-gui/src/components/ui_tile_grid.cpp`, `components/crosspad-gui/tests/`
+- Kit icons (PNG -> LVGL RGB565A8): `tools/fw_icon.py`, `config/profiles/icons/`
 
 ## In one paragraph
 
@@ -488,24 +535,15 @@ release whose kit packages carry icons). Its teardown removes the test catalog's
   radio cycle the largest free block is ~225-229 kB and it answers `no memory`; it works
   reliably only on a fresh boot.
 
-## Known limitations
+## Limits
 
 - **32 packages.** The scan, the cleanup and More's firmware tiles hold at most 32 package
   directories (`kFwGcMaxPackages`, 34 items with the two slot-only ones); `FW_LIST`
-  prints 16. The 33rd package is on the card but not listed: its card keeps offering
-  Download/Install although the catalog says `on_card`. Delete one package to see it.
-- **Touch swipes between tabs are disabled** in both hosts (a swipe would show a page
-  that is not built, or move to a page without moving the encoder there). The tab bar
-  and the encoder are the only ways.
-- **v2 is 712 B of text from its next 64 kB PSRAM page** (41 pages, see Threads and
-  memory): crossing it costs the launcher 64 kB.
-- **crosspad.app does not serve the catalog and kit routes yet** ([firmware-updates.md](firmware-updates.md), 2026-10-04: a
-  page answers 404), so against the default URL a check ends `err=catalog:http`; the
-  bench serves them with `crosspad_hil.fw_server`.
+  prints 16. A 33rd package stays on the card and is not listed.
+- **Tabs change by the tab bar and the encoder only.** Touch swipes between tabs
+  are off in both hosts: a swipe would show a page that is not built, or move to
+  a page without moving the encoder there.
 - The *Update* rows hide while a slot holds a newer build of the kit; a rolled-back slot
   holds it too.
-- With WiFi off and an update waiting, the Updates tab shows the installed-in-the-other-slot
-  state and *Run* without the WiFi reason; the row names the newest package on the card as
-  the old side.
-- The scenario's `--switch` step restarts the board: it must wait for the card's *Run* to
+- The scenario's `--switch` step restarts the board: it waits for the card's *Run* to
   verify the image and reset (~0.6 s after the press) before reopening the link.
