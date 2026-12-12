@@ -30,6 +30,9 @@ target_include_directories(hil_text_tests PRIVATE
     ${CORE_DIR}/include
 )
 target_link_libraries(hil_text_tests PRIVATE Catch2::Catch2WithMain)
+# The firmware's link options, read by the test that compares the --wrap
+# list with the counters of WRAP_STATS (main/include/wrap_stats.h).
+target_compile_definitions(hil_text_tests PRIVATE MAIN_CMAKELISTS="${MAIN_DIR}/CMakeLists.txt")
 
 # The formatters write into fixed buffers on the board: every test runs
 # under AddressSanitizer, so an append past a buffer fails here, not there.
@@ -104,6 +107,16 @@ if(NOT MSVC)
     target_link_options(nvs_write_queue_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
+# What a firmware download shows before its own first byte
+# (main/include/fw_dl_progress.h), header-only for exactly this test.
+add_executable(fw_dl_progress_tests test_fw_dl_progress.cpp)
+target_include_directories(fw_dl_progress_tests PRIVATE ${MAIN_DIR}/include)
+target_link_libraries(fw_dl_progress_tests PRIVATE Catch2::Catch2WithMain)
+if(NOT MSVC)
+    target_compile_options(fw_dl_progress_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(fw_dl_progress_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
 include(CTest)
 include(Catch)
 catch_discover_tests(hil_text_tests)
@@ -113,3 +126,4 @@ catch_discover_tests(kit_pc_tests)
 catch_discover_tests(host_midi_tests)
 catch_discover_tests(surface_map_tests)
 catch_discover_tests(nvs_write_queue_tests)
+catch_discover_tests(fw_dl_progress_tests)
