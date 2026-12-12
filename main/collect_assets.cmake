@@ -150,10 +150,28 @@ foreach(f ${_staged_assets})
     string(APPEND _assets_digest "${_n}:${_h}\n")
 endforeach()
 string(SHA256 ASSETS_ID "${_assets_digest}")
+
+# Images id: the same digest over the images alone (STAGED_FILES: the PNGs and
+# LVGL .bin images, not docs/ or stm32_fw.bin). The on-device help changes in
+# releases whose icons do not, and fw_assets_sync() warns about missing icons
+# only when this one differs.
+set(_images ${STAGED_FILES})
+list(REMOVE_DUPLICATES _images)
+list(SORT _images)
+set(_images_digest "")
+foreach(_n ${_images})
+    file(SHA256 "${ASSET_STAGING_DIR}/${_n}" _h)
+    string(APPEND _images_digest "${_n}:${_h}\n")
+endforeach()
+string(SHA256 IMAGES_ID "${_images_digest}")
+
+# Both markers are written after the glob above, so neither is hashed.
 file(WRITE "${ASSET_STAGING_DIR}/.assets_id" "${ASSETS_ID}")
+file(WRITE "${ASSET_STAGING_DIR}/.images_id" "${IMAGES_ID}")
 file(WRITE "${CMAKE_BINARY_DIR}/assets_id.txt" "${ASSETS_ID}")
 
 string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _assets_id_bytes "${ASSETS_ID}")
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/generated")
 file(WRITE "${CMAKE_BINARY_DIR}/generated/assets_id.h"
-     "#pragma once\n#define FW_ASSETS_ID_BYTES { ${_assets_id_bytes} }\n")
+     "#pragma once\n#define FW_ASSETS_ID_BYTES { ${_assets_id_bytes} }\n"
+     "#define FW_IMAGES_ID_HEX \"${IMAGES_ID}\"\n")

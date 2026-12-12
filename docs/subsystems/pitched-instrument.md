@@ -1,8 +1,41 @@
 # Pitched instrument: one sample, sixteen notes
 
-> Source of truth for this subsystem. `CLAUDE.md` carries only the summary; when behaviour changes, update this file and the summary together.
+> Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
 
 The kit loader lists a pitched kit like any other.
+
+## In short
+
+A kit with `"engine": "pitched"` holds 1–24 recorded zones whole in PSRAM (`kInstrumentMaxZones`); every
+pad plays the nearest zone transposed to its `instrument.pad_notes` note —
+varispeed Hermite, 32.32 phase, `max_voices` clamped to 28 (`kMaxSounding`)
+and to the board's cap of 4 (`PitchedSampleNode::kVoiceCap`). **Core owns the engine**
+(`crosspad/instrument/*`, `crosspad/dsp/*`): voices, render gate, `installBank()`,
+`createFft()`, `pitchedBuildBank()`. FFT runs at load time only (root detection,
+rate conversion) — one 1024-point FFT is 0.56 ms of a 1.45 ms block where 16
+voices are 0.72 ms. Platform is glue: `PitchedKitPort.cpp` fills `PitchedLoadEnv`,
+`PitchedSampleNode.hpp` adds rt-max/peak, dispatch in `components/crosspad-platform-idf/SamplerPlatformPort.cpp`. **The
+engines take turns owning one arena** (`engine_arena.hpp`; no reserved
+block: the general PSRAM heap with every block on one list, never
+below a 512 kB floor kept for the UI), handed
+over by `kit_engines_stop()` (`engine_handoff.h`: the native sampler's heads,
+the prebuilt streamer when built, the song rings) — a bank can take most of it, not 256 kB.
+**One owner at a time:** a native take/pad rebuild, a pitched build/unload and
+the handoff all hold `EngineArenaOwner` (`engine_arena_owner_lock`, taken
+*before* the native `LoaderLock`; `engine_arena_reset()` takes it too), and
+`kit_engines_stop()` unloads the installed pitched bank *before* it resets.
+Every reset bumps `engine_arena_generation()`; the bank is stamped with it
+(core `SampleBank` `MemoryGenerationFn`) and a stale one forgets its blocks
+instead of freeing them (freeing them after a reset corrupts the heap).
+Size the arena's requests in whole 128 kB TLSF classes:
+the heap rounds a 4–8 MiB request up to one and keeps the rest. Off-device
+`PITCHED_STATUS`, `PITCHED_BENCH`, `ARENA`, `tools/make_pitched_kit.py`,
+`crosspad-hil run pitched_kit`.
+
+Code:
+
+- Pitched instrument (engine core, platform port, fixture): `components/crosspad-core/include/crosspad/instrument/`, `components/crosspad-platform-idf/PitchedKitPort.cpp`, `tools/make_pitched_kit.py`
+- Shared engine PSRAM arena / prebuilt streamer start-stop: `components/crosspad-platform-idf/engine_arena.cpp`, `main/audio/engine_handoff.cpp`, `main/include/engine_handoff.h`
 
 ## What it is
 

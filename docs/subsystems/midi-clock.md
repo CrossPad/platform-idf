@@ -3,6 +3,17 @@
 CrossPad keeps one MIDI clock for everything plugged into it. Design:
 [../design/2026-09-23-midi-clock-hub-design.md](../design/2026-09-23-midi-clock-hub-design.md).
 
+## In short
+
+`main/midi_clock.cpp` over core's `MidiClock`: follows a USB host's 24-PPQN clock
+(tempo from a 4-beat fit, click transport from FA/FB/FC), hands back to the
+metronome's tempo after 1 s without host traffic and then generates the clock
+itself (`esp_timer`, drift-free). Every tick and transport byte goes to BLE MIDI
+(with a peer) and the STM, never back to the host. The Sequencer app's BPM field turns
+blue and refuses edits while the host drives. `CLOCK_STATUS` over CDC;
+`crosspad-hil run midi_clock`. The clock reaches TRS MIDI OUT (STM 1.14), not yet
+the STM's USB port.
+
 ## What it does
 
 - **Follows the USB host.** 0xF8 at 24 PPQN from the DAW sets the tempo: the
@@ -54,22 +65,9 @@ CrossPad keeps one MIDI clock for everything plugged into it. Design:
   ticks_out last_gap_us max_jitter_us max_late_us`.
 - HIL: `crosspad-hil run midi_clock [--bpms 90,120,174 --beats 16]`.
 
-## Open
+## Limits
 
-- The host tempo is written to the metronome, not through the sequencer's
-  rescale: a loop take recorded while a DAW drives can land off-grid and the
-  host tempo can reach `sequences.json` on the next save (sequencer parked).
-- The click follows the host tempo within 0.02 BPM but is not phase-locked to
-  the host's beats: ~0.08 beat of drift per 4 minutes at 90 BPM.
-
-## Open (STM firmware)
-
-- STM `midi_router`: the ESP's stream reaches TRS MIDI OUT since STM 1.14
-  (`ESP2Midi`, [trs-midi.md](trs-midi.md)), the clock with it; not yet the
-  STM's USB MIDI port (`ESP2USB`), and realtime bytes do not yet skip the TX
-  queue.
-- Forwarded-clock jitter as the host sees it (STM USB port) — measurable once the
-  STM route exists.
-- With the clock on the STM's USB port the host receives its own clock on a
-  second port: a DAW syncing to that port closes a loop. To be settled before
-  that route ships.
+- The click follows the host tempo within 0.02 BPM; it is not phase-locked to
+  the host's beats (~0.08 beat of drift per 4 minutes at 90 BPM).
+- The clock reaches TRS MIDI OUT (STM 1.14, `ESP2Midi`,
+  [trs-midi.md](trs-midi.md)), not the STM's USB MIDI port.

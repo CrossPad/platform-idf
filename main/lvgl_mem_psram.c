@@ -6,14 +6,14 @@
  * allocations internal — so the whole UI was built from the scarcest memory on
  * the chip. That capped the kit list around 18 kits, where lv_realloc() returns
  * NULL and LVGL writes into it anyway (StoreProhibited, not a clean failure).
- * Lowering the Kconfig globally would also move driver DMA buffers to PSRAM;
- * routing only LVGL's allocations does not.
+ * The threshold is 16 B now, but every LVGL allocation still goes to PSRAM
+ * through this file, whatever the threshold.
  *
  * The routing is applied with -Wl,--wrap (see main/CMakeLists.txt) rather than
  * only by implementing LVGL's LV_STDLIB_CUSTOM hooks, because which allocator
- * LVGL compiles is a Kconfig *choice* and sdkconfig.defaults pins it to
- * LV_USE_CLIB_MALLOC. With just the hooks, this file compiled to nothing in
- * every build directory and the UI kept allocating internal RAM: measured on
+ * LVGL compiles is a Kconfig *choice* each sdkconfig.v* lands its own way (v2
+ * LV_USE_CUSTOM_MALLOC, v1 LV_USE_CLIB_MALLOC). With just the hooks, this file
+ * compiled to nothing on CLIB and the UI kept allocating internal RAM: measured on
  * hardware, one open app cost ~48 B of internal RAM per widget — 22 kB for the
  * Sampler, on a board with 28 kB free. Wrapping lv_malloc_core & friends works
  * whichever allocator the choice lands on, so a regenerated sdkconfig cannot
