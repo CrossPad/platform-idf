@@ -29,6 +29,7 @@ static const char* TAG = "Drv2605";
 #define DRV2605_REG_AUDIOOUT_MAX 0x15
 #define DRV2605_REG_RATEDV      0x16
 #define DRV2605_REG_CLAMPV      0x17
+#define DRV2605_REG_FEEDBACK    0x1A
 #define DRV2605_REG_CONTROL1    0x1B
 #define DRV2605_REG_CONTROL2    0x1C
 #define DRV2605_REG_CONTROL3    0x1D
@@ -90,20 +91,28 @@ bool Drv2605Driver::initHardware() {
     // Control registers
     writeRegister(DRV2605_REG_CONTROL1, 0x20 | 0x93);  // AC coupling on
     writeRegister(DRV2605_REG_CONTROL2, 0xF5);
-    writeRegister(DRV2605_REG_CONTROL3, 0xA3);          // LRA closed-loop + analog input
+    writeRegister(DRV2605_REG_CONTROL3, 0xA2);          // LRA closed-loop (bit 0 clear) + analog input
     writeRegister(DRV2605_REG_CONTROL4, 0x30);           // Auto-calibration time
 
     // Run auto-calibration
     setMode(DRV2605_MODE_AUTOCAL);
     go();
 
-    int timeout = 100;  // ~5 s at 50 ms intervals
-    while (isGoBitSet() && timeout > 0) {
+    // A run takes 1.2 s at most (AUTO_CAL_TIME 3). On over-current the chip
+    // shuts its output down and keeps retrying with GO left set, so a shorted
+    // or too-low-impedance actuator never ends the run: past 1.5 s a fault bit
+    // ends the wait.
+    uint8_t status = 0;
+    int polls = 0;
+    while (isGoBitSet() && polls < 100) {  // ~5 s at 50 ms intervals
         vTaskDelay(pdMS_TO_TICKS(50));
-        timeout--;
+        if (++polls == 30) {
+            status = readRegister(DRV2605_REG_STATUS);
+            if (status & 0x03) break;
+        }
     }
 
-    if (timeout <= 0) {
+    if (polls >= 100) {
         ESP_LOGW(TAG, "Auto-calibration timeout");
         enterStandby();
         return false;
@@ -113,7 +122,7 @@ bool Drv2605Driver::initHardware() {
     // and OC/OT say the actuator drew too much doing it; an "init success" on
     // a failed run left the periodic status check to find the same bits a
     // second later and report a fault mid-boot.
-    const uint8_t status = readRegister(DRV2605_REG_STATUS);
+    if (!(status & 0x03)) status = readRegister(DRV2605_REG_STATUS);
     const bool diagFailed = (status >> 3) & 1;
     const bool fault = (status & 0x03) != 0;
     enterStandby();
@@ -221,8 +230,10 @@ bool Drv2605Driver::isGoBitSet() {
 }
 
 void Drv2605Driver::useLRA() {
-    uint8_t val = readRegister(DRV2605_REG_CONTROL3);
-    writeRegister(DRV2605_REG_CONTROL3, val | 0x80);
+    // N_ERM_LRA is bit 7 of Feedback Control. Bit 7 of CONTROL3 is NG_THRESH:
+    // set there, the chip stayed in ERM mode and calibrated the LRA as a DC motor.
+    uint8_t val = readRegister(DRV2605_REG_FEEDBACK);
+    writeRegister(DRV2605_REG_FEEDBACK, val | 0x80);
 }
 
 void Drv2605Driver::selectLibrary(uint8_t lib) {
@@ -357,26 +368,26 @@ void Drv2605Driver::handleVibrationEvent(VibrationPreset preset, const Vibration
     switch (preset) {
     case VibrationPreset::TouchPressed:
         stopMotor();
-        setWaveform(1, 6);   // Sharp tick 100%
-        setWaveform(2, 0);   // End
+        setWaveform(0, 6);   // Sharp tick 100%
+        setWaveform(1, 0);   // End
         go();
         vTaskDelay(pdMS_TO_TICKS(10));
         break;
 
     case VibrationPreset::TouchReleased:
         stopMotor();
-        setWaveform(1, 7);   // Soft bump 100%
-        setWaveform(2, 0);   // End
+        setWaveform(0, 7);   // Soft bump 100%
+        setWaveform(1, 0);   // End
         go();
         vTaskDelay(pdMS_TO_TICKS(10));
         break;
 
     default:
         stopMotor();
-        setWaveform(1, 47);  // Buzz 2 60%
-        setWaveform(2, 50);
-        setWaveform(3, 42);
-        setWaveform(4, 0);   // End
+        setWaveform(0, 47);  // Buzz 2 60%
+        setWaveform(1, 50);
+        setWaveform(2, 42);
+        setWaveform(3, 0);   // End
         go();
         vTaskDelay(pdMS_TO_TICKS(10));
         break;
