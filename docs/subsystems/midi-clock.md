@@ -64,8 +64,10 @@ CrossPad plugged in there:
   (`CROSSPAD_PEER_PLAY` / `_STOP`). The requests leave from the USB MIDI loop,
   the only USB MIDI writer.
 - **The leader** applies a request on the LVGL thread
-  (`transportSetTempo` + `transportCommitTempo`, `transportPlay` only when
-  stopped, `transportStop` only when not) and ignores requests while it
+  (`transportSetTempo` per request and one `transportCommitTempo` 600 ms after
+  the last, as a local edit commits when it ends: a commit re-measures an open
+  song and stops one that is playing, as editing the tempo on the leader does;
+  `transportPlay` only when stopped, `transportStop` only when not) and ignores requests while it
   follows a clock of its own. Its FA/FC then reach the follower, which starts
   or stops its own transport on them; with a DAW as the host, FA/FC move only
   the click, as before.
