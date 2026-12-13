@@ -168,6 +168,12 @@ bool tusb_deinit(uint8_t rhport);
 
 #endif
 
+// CrossPad: esp_tinyusb's tinyusb_driver_uninstall() calls tusb_teardown() and, where it is
+// not defined, takes it as (true): the stack then stayed initialised across a USB profile
+// switch, the reinstall did nothing and the board never came back on the bus. Espressif's
+// TinyUSB 0.19 defined it like this.
+#define tusb_teardown() tusb_deinit(0)
+
 #ifdef __cplusplus
  }
 #endif

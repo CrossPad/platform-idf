@@ -36,10 +36,15 @@ Master's driver was rewritten, holds both directions, and ships `audio_host`
   reporting 0 made a full-speed interrupt interval of 0 and a division by zero
   in `periodic_xfer_countdown`, which a plugged-in device could use to panic
   the board.
+- **`tusb_teardown()`** (`src/tusb.h`): defined as `tusb_deinit(0)`, as
+  Espressif's 0.19 did. `esp_tinyusb`'s `tinyusb_driver_uninstall()` calls it and
+  takes it as a no-op where it is missing, so a USB profile switch left the
+  stack initialised, the reinstall did nothing and the board stayed off the
+  bus. `main/CMakeLists.txt` refuses to configure without it.
 
 ## Moving the pin
 
-1. Copy upstream `src/` over `src/`, prune it as above, re-apply both patches.
+1. Copy upstream `src/` over `src/`, prune it as above, re-apply the three patches.
 2. Update the commit here and the source list in `CMakeLists.txt`.
 3. Prove the device profiles again on Linux, macOS and Windows (smoke,
    `usb_mode_cycle`, `audio_loopback`, `latency`, a long UAC stream).

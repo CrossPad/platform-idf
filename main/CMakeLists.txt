@@ -470,6 +470,15 @@ if(IDF_TARGET STREQUAL "esp32s3")
                     "(babble on EP 0x82). The CrossPad patch is missing from components/tinyusb (see its README.md).")
         endif()
     endif()
+    # esp_tinyusb takes a missing tusb_teardown() as a no-op, so a USB profile
+    # switch left the stack standing and the board dropped off the bus for good.
+    idf_component_get_property(tusb_dir tinyusb COMPONENT_DIR)
+    file(STRINGS "${tusb_dir}/src/tusb.h" tusb_td REGEX "define tusb_teardown\\(\\)")
+    if(NOT tusb_td)
+        message(FATAL_ERROR "TinyUSB at ${tusb_dir} has no tusb_teardown(): a USB profile switch "
+                "would leave the stack initialised and the board off the bus. "
+                "The CrossPad patch is missing from components/tinyusb (see its README.md).")
+    endif()
 endif()
 
 
