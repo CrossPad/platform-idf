@@ -47,17 +47,40 @@ already serves them there).
 
 ## Approaches considered for the host stack
 
-1. **TinyUSB host for everything, own audio class driver (chosen).** TinyUSB
-   0.19 has the DWC2 host (`hcd_dwc2.c`, ISO included), `midi_host`, `cdc_host`.
-   Audio host is missing: written here as an application class driver
-   (`usbh_app_driver_get_cb`) covering UAC1 and UAC2. One stack, device and host
-   in the same library, role chosen at run time.
-2. ESP-IDF `usb_host` + espressif `usb_host_uac` / `usb_host_cdc_acm`.
-   `usb_host_uac` supports UAC 1.0 only, so the other CrossPad (UAC2) would still
-   need our own driver, and there is no MIDI host: two stacks on one
-   controller for less coverage.
-3. A different board role (the STM hosts audio): the STM is full-speed with 2 kB
-   of PMA and talks to the ESP over a UART; audio does not fit through it.
+1. **TinyUSB from upstream master, pinned and vendored (chosen after the
+   spike).** Master has the DWC2 host fixes 0.19 lacks and an audio host class
+   (`audio_host.c`, UAC1 + UAC2: capture and playback FIFOs, async feedback,
+   volume and mute), beside `midi_host` and `cdc_host`. Device and host from one
+   library, role chosen at run time. Vendored as `components/tinyusb` (a local
+   `tinyusb` component replaces the managed one; esp_tinyusb follows it).
+2. TinyUSB 0.19 (today's pin) with our own audio class driver. Ruled out by
+   the spike: the 0.19 DWC2 host stops an ISO IN stream after 11 to 113
+   packets in slave mode, and asserts on the request queue in DMA mode; the
+   fixes are a rewrite (hcd_dwc2.c 1155 -> 3921 lines), not a patch.
+3. ESP-IDF `usb_host` + espressif `usb_host_uac` / `usb_host_cdc_acm`.
+   `usb_host_uac` supports UAC 1.0 only (the other CrossPad is UAC2) and
+   there is no MIDI host: two stacks on one controller for less coverage.
+4. The STM hosts audio: full-speed, 2 kB of PMA, a UART to the ESP; audio does
+   not fit through it.
+
+### Spike results (2026-12-13, CP0051 r2.1 hosting CP0048 r2.0)
+
+- Role switch device -> host on TinyUSB 0.19 inside the firmware: works;
+  enumeration, CDC both ways (`APP_VERSIONS` answered), MIDI host mounted, the
+  other CrossPad switched to its audio profile over CDC (`USB_AUDIO`).
+- Passthrough STM port -> ESP port (eFuse gate forced over SWD): 4.78 V on the
+  ESP port.
+- ISO on 0.19: stalls (above). ISO on master (standalone host app, DMA, the
+  upstream audio_host example): capture 1000 transfers/s, playback 1000/s,
+  both at once 1000/1000, no failure, over three 5 s phases repeated.
+
+### Cost of the upgrade
+
+The device side moves to master as well. 0.21 removed
+`CFG_TUD_AUDIO_ENABLE_FEEDBACK_FORMAT_CORRECTION`, which macOS needs for the
+full-speed UAC2 feedback (main/CMakeLists.txt stops the build without it). The
+first task of the work is therefore the device side on master, proven against
+Linux, macOS and Windows hosts before anything else changes.
 
 ## Design
 
@@ -94,12 +117,12 @@ already serves them there).
   its audio profile, the host first asks it over SysEx for the CDC profile, waits
   for it to come back, runs the verb, and switches it back to audio after 10 s
   without a `PEER` verb (builder's call on the exact time).
-- **Audio** (own class driver, UAC1 + UAC2): parse the AudioStreaming
-  alternates, pick 16-bit PCM, stereo out and mono or stereo in, at the engine
-  rate if offered, else 48 kHz; set the rate (UAC1: endpoint SET_CUR; UAC2:
-  clock source SET_CUR); open the ISO endpoints; honour an async OUT's feedback
-  endpoint (the other CrossPad has one; most headsets are adaptive or
-  synchronous and have none). Volume/mute through the feature unit when present.
+- **Audio** (TinyUSB `audio_host`, UAC1 + UAC2): pick 16-bit PCM, stereo out
+  and mono or stereo in, at the engine rate if offered, else 48 kHz
+  (`tuh_audio_config_get` / `tuh_audio_configure`); `tuh_audio_start/stop`;
+  the driver handles an async OUT's feedback (the other CrossPad has one; most
+  headsets are adaptive or synchronous). Volume/mute through
+  `tuh_audio_volume_set` / `tuh_audio_mute_set` when present.
 
 ### Audio into the mixer
 
@@ -113,14 +136,13 @@ already serves them there).
 
 ## Order of work, each step proven on the bench
 
-1. **Spike (throwaway):** TinyUSB host on the S3 enumerates the other CrossPad
-   and a headset on the ESP port, with the board powered by hand (STM verb), and
-   one ISO IN stream arrives. This is the risk gate for the TinyUSB choice.
+1. Done: spike (results above). Next: TinyUSB master vendored, device side
+   proven on Linux/macOS/Windows (UAC2 feedback on macOS first).
 2. STM 1.29: ESP-port probe and passthrough, the register and the notice.
 3. ESP role switch device ↔ host, `USB_HOST`.
 4. MIDI host + the peer clock.
 5. CDC host + `PEER` + profile switching.
-6. Audio host: headset first (simpler: no feedback), then the other CrossPad.
+6. Audio host: the other CrossPad first (proven in the spike), then a headset.
 
 ## Left to the builder
 
