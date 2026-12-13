@@ -25,6 +25,8 @@
 #include "usb_host_profile.h"
 #include "cp_remote.h"
 #include "settings_updates.h"
+#include "settings_usb_power.h"
+#include "crosspad/config/crosspad_config.h"
 #include "esp_app_desc.h"
 #include "crosspad/status/CrosspadStatus.hpp"
 #include "esp_mac.h"
@@ -425,6 +427,9 @@ lv_obj_t * lv_CreateSettings(lv_obj_t * parent, App * a) {
     register_wifi_category();
     register_usb_host_category();
     settings_updates_register();
+#if FEAT_USB_POWER_MONITOR
+    settings_usb_power_register();
+#endif
     crosspad_gui::settings_ui_create(content, s_settings_group);
 
     // Lifecycle callbacks

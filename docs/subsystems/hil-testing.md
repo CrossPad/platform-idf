@@ -401,6 +401,8 @@ own CDC — no log has to be attached when it happens (`main/reset_log.cpp`):
   STM's `REG_PWR_USB_FLT` byte, `flt_n` the eFuse fault count). `USB_OTG <0|1|2>`
   asks for OTG out of no port, the STM port or the ESP port (`REG_CTL_USB_OTG`);
   `OK` means the write went through, `USB_POWER`'s `otg_*` says what took.
+  The verb and Settings -> USB power read through one function (`main/usb_power.cpp`,
+  one 53-byte transfer of the power block).
 
 Two host-side facts: Linux cdc-acm programs 9600 8N1 into the STM VCP at
 enumeration, which the STM ignores (an unsupportable baud would detune the
