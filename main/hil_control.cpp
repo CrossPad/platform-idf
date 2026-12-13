@@ -2338,6 +2338,40 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         cdc_reply(out);
         return true;
     }
+    if (strcmp(cmd, "USB_POWER") == 0) {
+        // PCB r21 USB power telemetry from the STM's power block; 0xFFFF is "not measured" (r20).
+        uint8_t vbus[4], tel[REG_POWER_LEN - 0x2B];
+        if (stm32_i2c_read(REG_PWR_VBUS_STM_HI, vbus, sizeof(vbus)) != ESP_OK ||
+            stm32_i2c_read(REG_PWR_ILM_STM_HI, tel, sizeof(tel)) != ESP_OK) {
+            cdc_reply("ERR i2c\r\n");
+            return true;
+        }
+        auto be16 = [](const uint8_t* p) { return (unsigned)((p[0] << 8) | p[1]); };
+        auto val = [](unsigned v, char* b, size_t n) { if (v == 0xFFFF) snprintf(b, n, "na"); else snprintf(b, n, "%u", v); return b; };
+        char vs[8], ve[8], is[8], ie[8], ky[8];
+        uint8_t otg = tel[REG_PWR_OTG - REG_PWR_ILM_STM_HI];
+        uint8_t flt = tel[REG_PWR_USB_FLT - REG_PWR_ILM_STM_HI];
+        char out[192];
+        snprintf(out, sizeof(out),
+                 "USB_POWER: vbus_stm=%s vbus_esp=%s ilm_stm=%s ilm_esp=%s keys=%s flt=%u flt_n=%u "
+                 "otg_port=%u otg_state=%u otg_reason=%u\r\n",
+                 val(be16(vbus), vs, sizeof(vs)), val(be16(vbus + 2), ve, sizeof(ve)),
+                 val(be16(tel), is, sizeof(is)), val(be16(tel + 2), ie, sizeof(ie)),
+                 val(be16(tel + 4), ky, sizeof(ky)), flt, be16(tel + (REG_PWR_USB_FLT_N_HI - REG_PWR_ILM_STM_HI)),
+                 otg & 3, (otg >> 2) & 3, otg >> 4);
+        cdc_reply(out);
+        return true;
+    }
+    if (strncmp(cmd, "USB_OTG ", 8) == 0) {
+        // OTG out of a USB port (r21): 0 off, 1 STM port, 2 ESP port. USB_POWER's otg_* says what took.
+        unsigned port = 0;
+        if (sscanf(cmd + 8, "%u", &port) != 1 || port > 2) {
+            cdc_reply("ERR USB_OTG <0|1|2>\r\n");
+            return true;
+        }
+        cdc_reply(stm32_i2c_write_u8(REG_CTL_USB_OTG, (uint8_t)port) == ESP_OK ? "OK\r\n" : "ERR i2c\r\n");
+        return true;
+    }
     if (strncmp(cmd, "RESET_LOG STM", 13) == 0) {
         char out[96];
         reset_log_stm_format(out, sizeof(out));

@@ -395,6 +395,12 @@ own CDC — no log has to be attached when it happens (`main/reset_log.cpp`):
   live LPUART2/DMA/banner-parser debug block for when no SWD probe is attached.
 - `STM_REGW <hexaddr> <hexval>` — raw register-map write beside it, for
   experiments; not saved, the next settings push restores the stored value.
+- `USB_POWER` — PCB r21 USB power telemetry in one line: `USB_POWER: vbus_stm=4896
+  vbus_esp=4452 ilm_stm=0 ilm_esp=0 keys=2498 flt=0 flt_n=0 otg_port=0 otg_state=0
+  otg_reason=0` (mV / mA; `na` = not measured, as on a rev 2.0 board; `flt` is the
+  STM's `REG_PWR_USB_FLT` byte, `flt_n` the eFuse fault count). `USB_OTG <0|1|2>`
+  asks for OTG out of no port, the STM port or the ESP port (`REG_CTL_USB_OTG`);
+  `OK` means the write went through, `USB_POWER`'s `otg_*` says what took.
 
 Two host-side facts: Linux cdc-acm programs 9600 8N1 into the STM VCP at
 enumeration, which the STM ignores (an unsupportable baud would detune the
