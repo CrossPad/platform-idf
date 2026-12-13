@@ -61,6 +61,13 @@ bool touch_trace_inject(int x1, int y1, int x2, int y2, unsigned move_ms, unsign
                         unsigned hold_ms = 0);
 bool touch_trace_injecting(void);
 
+/* A pointer held like a finger (the left button of a USB mouse, usb_mouse.cpp):
+ * while @p down, the panel reports a contact at (x, y); the first call with
+ * @p down false reports its release there. Read through the panel's indev at
+ * once, so every edge and move reaches the gesture recogniser and LVGL as a
+ * finger's would. Screen pixels. LVGL task only. */
+void touch_trace_pointer(bool down, int x, int y);
+
 #ifdef __cplusplus
 }
 #endif
