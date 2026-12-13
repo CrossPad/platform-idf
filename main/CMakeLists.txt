@@ -65,12 +65,14 @@ if(IDF_TARGET STREQUAL "esp32s3")
         "midi_loop_test.cpp"
         "usb_audio_bridge.c"
         "usb_descriptors_audio.c"
+        "usb_host_audio.cpp"
     )
     set(MAIN_S3_REQUIRES
         stm32_hal
         perfmon
         usb_device_uac
         esp_wifi
+        usb
     )
 else()
     set(MAIN_S3_SRCS "")
@@ -446,6 +448,20 @@ if(IDF_TARGET STREQUAL "esp32s3")
         CFG_TUD_AUDIO_FUNC_1_N_AS_INT=1
         CFG_TUD_AUDIO_FUNC_1_CTRL_BUF_SZ=64
         CFG_TUD_AUDIO_FUNC_1_DESC_LEN=245
+    )
+    # The ESP port can also host an audio interface (usb_host_audio.cpp): the
+    # role is picked at run time on the one controller. DMA, because the S3's
+    # DWC2 host in slave mode stops issuing ISO IN tokens.
+    target_compile_definitions(${tusb_lib} PUBLIC
+        CFG_TUH_ENABLED=1
+        CFG_TUH_MAX_SPEED=OPT_MODE_FULL_SPEED
+        CFG_TUH_DEVICE_MAX=1
+        CFG_TUH_HUB=0
+        CFG_TUH_ENUMERATION_BUFSIZE=512
+        CFG_TUH_DWC2_DMA_ENABLE=1
+        CFG_TUH_AUDIO=1
+        "CFG_TUH_AUDIO_PROTOCOLS=(TUH_AUDIO_PROTOCOL_UAC1|TUH_AUDIO_PROTOCOL_UAC2)"
+        CFG_TUH_AUDIO_STREAM_BUFSIZE=2048
     )
 
     # Full-speed feedback must go out as 10.14, not 16.16. The conversion lives in

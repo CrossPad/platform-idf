@@ -36,6 +36,13 @@ esp_err_t usb_config_manager_init(usb_mode_t mode);
 esp_err_t usb_config_manager_set_mode(usb_mode_t mode);
 
 /**
+ * @brief Tear the device stack down and leave the USB controller free, for
+ *        the host role (usb_host_audio.h). Only a restart brings the device
+ *        role back.
+ */
+esp_err_t usb_config_manager_release_port(void);
+
+/**
  * @brief Get current USB mode
  */
 usb_mode_t usb_config_manager_get_mode(void);

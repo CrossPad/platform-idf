@@ -440,6 +440,26 @@ esp_err_t usb_config_manager_set_mode(usb_mode_t mode)
     return ESP_OK;
 }
 
+esp_err_t usb_config_manager_release_port(void)
+{
+    // The same teardown as a profile switch, without the reinstall: the
+    // controller and its PHY are left free for the host role.
+    midi::EspTinyUsbMidiTransport::setTxBlocked(true);
+    vTaskDelay(pdMS_TO_TICKS(10));
+#ifdef BSP_BOARD_CROSSPAD_S3
+    tinyusb_stop_delivery();
+    if (s_current_mode == USB_MODE_AUDIO) {
+        uac_device_deinit();
+        usb_audio_bridge_deinit();
+        crosspad::IdfI2sInput::setSuppressed(false);
+    }
+#endif
+    if (s_current_mode == USB_MODE_DEFAULT) {
+        tusb_cdc_acm_deinit(TINYUSB_CDC_ACM_0);
+    }
+    return tinyusb_driver_uninstall();
+}
+
 usb_mode_t usb_config_manager_get_mode(void)
 {
     return s_current_mode;

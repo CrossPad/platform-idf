@@ -2,6 +2,7 @@
 #include "imu.h"
 #include "CrosspadPlatform.hpp"
 #include "usb_config_manager.h"
+#include "usb_host_audio.h"
 #include "audio_route_control.h"
 #include "companion_sysex.h"
 #include "touch_trace.h"
@@ -234,6 +235,7 @@ static void handleSysEx(byte *array, unsigned size)
 
 // Deferred USB mode switch — can't tear down USB from inside a USB MIDI callback
 static volatile int s_pending_usb_mode = -1;  // -1 = no pending switch
+static volatile bool s_pending_usb_host = false;
 
 /* Foreign-manufacturer SysEx arriving on USB is sent straight back to the
  * host when this is on. A DAW under Wine only accepts MIDI whose ALSA source
@@ -298,6 +300,10 @@ void midiCallbacks_init()
         /* The CDC profile is the console, OTA and file plane: with the guard
          * on, a host asking for it is answered by the user on the device
          * (usb_serial_prompt), not here. Going to audio is always honoured. */
+        if (mode == 0x03) {   // the ESP port as a USB audio host (usb_host_audio.h)
+            s_pending_usb_host = true;
+            return;
+        }
         auto *cfg = crosspad::CrosspadSettings::getInstance();
         if (mode != 0x02 && cfg && cfg->usbSerialGuard &&
             usb_config_manager_get_mode() != USB_MODE_DEFAULT) {
@@ -729,6 +735,15 @@ void uartLoop(void *pvParameters)
         while (STM32MIDI_transport.available()) { STM32MIDI.read(); }
 
         // Deferred USB mode switch, outside the USB callback context.
+        if (s_pending_usb_host) {
+            s_pending_usb_host = false;
+            usb_host_audio_start();
+        }
+        if (s_pending_usb_mode >= 0 && usb_host_audio_active()) {
+            // The device stack is gone; a restart is what brings it back.
+            ESP_LOGW("MIDI", "USB device profile requested in the host role: restarting");
+            esp_restart();
+        }
         if (s_pending_usb_mode >= 0) {
             usb_mode_t mode = (usb_mode_t)s_pending_usb_mode;
             s_pending_usb_mode = -1;
