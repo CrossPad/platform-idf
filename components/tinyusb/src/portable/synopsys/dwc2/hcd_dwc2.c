@@ -1727,9 +1727,12 @@ bool hcd_edpt_open(uint8_t rhport, uint8_t dev_addr, const tusb_desc_endpoint_t*
 
   edpt->speed = bus_info.speed;
   edpt->next_pid = HCTSIZ_PID_DATA0;
+  // CrossPad: a device's bInterval is untrusted. 0 left a full-speed interrupt interval of 0 (a division by zero in
+  // periodic_xfer_countdown) and an exponent outside 1..16 shifted by -1 or past the 19-bit field.
+  const uint8_t binterval_exp = tu_min8(tu_max8(desc_ep->bInterval, 1), 16);
   switch (desc_ep->bmAttributes.xfer) {
     case TUSB_XFER_ISOCHRONOUS:
-      edpt->uframe_interval = 1u << (desc_ep->bInterval - 1);
+      edpt->uframe_interval = 1u << (binterval_exp - 1);
       if (bus_info.speed == TUSB_SPEED_FULL) {
         edpt->uframe_interval <<= 3;
       }
@@ -1737,12 +1740,12 @@ bool hcd_edpt_open(uint8_t rhport, uint8_t dev_addr, const tusb_desc_endpoint_t*
 
     case TUSB_XFER_INTERRUPT:
       if (bus_info.speed == TUSB_SPEED_HIGH) {
-        edpt->uframe_interval = 1u << (desc_ep->bInterval - 1);
+        edpt->uframe_interval = 1u << (binterval_exp - 1);
       } else {
         // USB 2.0 §5.7.4 / §9.6.6: a low-speed interrupt bInterval is 10..255 frames. Mice and
         // keyboards ship 1, which re-arms from its own NAK halt and holds the preamble bus. The
         // host may poll slower than the endpoint asks, so raise a short interval to the minimum.
-        uint8_t binterval = desc_ep->bInterval;
+        uint8_t binterval = tu_max8(desc_ep->bInterval, 1);
         if (bus_info.speed == TUSB_SPEED_LOW && binterval < 10) {
           binterval = 10;
         }

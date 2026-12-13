@@ -23,17 +23,23 @@ Master's driver was rewritten, holds both directions, and ships `audio_host`
 - **Pruned:** `src/portable/` keeps only `synopsys/dwc2/` and
   `analog/max3421/hcd_max3421.h` (included by `host/usbh.h`). `src/CMakeLists.txt`
   and `src/tinyusb.mk` are upstream's own build files and are not used here.
-- **The CrossPad patch** (`src/class/audio/audio_device.c`, `audiod_fb_send`,
+- **The feedback patch** (`src/class/audio/audio_device.c`, `audiod_fb_send`,
   and its default in `audio_device.h`): with
   `CFG_TUD_AUDIO_ENABLE_FEEDBACK_FORMAT_CORRECTION=1` a full-speed UAC2
   feedback goes out as 10.14 in 3 bytes, like UAC1. Upstream removed that
   switch (7867fa6c7) and always sends 4-byte 16.16; macOS answers that with a
   babble error on every feedback packet and CoreAudio loses the stream.
   `main/CMakeLists.txt` refuses to configure when the patch is missing.
+- **A host-side guard** (`src/portable/synopsys/dwc2/hcd_dwc2.c`, `hcd_edpt_open`):
+  a periodic endpoint's `bInterval` is clamped (1..16 as an exponent, at least
+  1 as a full-speed frame count). Upstream took it as given, so a device
+  reporting 0 made a full-speed interrupt interval of 0 and a division by zero
+  in `periodic_xfer_countdown`, which a plugged-in device could use to panic
+  the board.
 
 ## Moving the pin
 
-1. Copy upstream `src/` over `src/`, prune it as above, re-apply the patch.
+1. Copy upstream `src/` over `src/`, prune it as above, re-apply both patches.
 2. Update the commit here and the source list in `CMakeLists.txt`.
 3. Prove the device profiles again on Linux, macOS and Windows (smoke,
    `usb_mode_cycle`, `audio_loopback`, `latency`, a long UAC stream).
