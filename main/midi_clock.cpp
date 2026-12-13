@@ -7,6 +7,7 @@
 #include "crosspad/protocol/SysExProtocol.h"
 #include "crosspad/protocol/Stm32MessageHandler.hpp"
 #include "lv_async_safe.h"
+#include "lvgl.h"
 #include "CrosspadPlatform.hpp"
 #include "crosspad/settings/CrosspadSettings.hpp"
 #include "EspBleMidi.hpp"
@@ -120,12 +121,26 @@ void peer_poll(bool internal, int64_t now)
     }
 }
 
+/* The leader commits a follower's tempo once its edit has rested this long,
+ * as the transport bar commits a local edit when it ends: every commit
+ * re-measures and saves an open song, and stops one that is playing. */
+constexpr uint32_t kTempoCommitMs = 600;
+lv_timer_t *s_tempoCommit = nullptr;   // LVGL thread only
+
+void commit_tempo(lv_timer_t *t)
+{
+    lv_timer_delete(t);
+    s_tempoCommit = nullptr;
+    crosspad::transportCommitTempo();
+}
+
 /* The leader, on the LVGL thread: what the follower asked for. value is
  * BPM x 10 for a tempo, else the CROSSPAD_PEER_* code. */
 void apply_tempo(void *v)
 {
     crosspad::transportSetTempo((float)(uintptr_t)v / 10.0f);
-    crosspad::transportCommitTempo();
+    if (s_tempoCommit) lv_timer_reset(s_tempoCommit);
+    else s_tempoCommit = lv_timer_create(commit_tempo, kTempoCommitMs, nullptr);
 }
 void apply_play(void *)
 {
