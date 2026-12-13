@@ -122,6 +122,7 @@ idf_component_register(
         "audio/engine_handoff.cpp"
         "gui/gui.cpp"
         "hil_control.cpp"
+        "usb_power.cpp"
         "sd_bench.cpp"
         "sd_sector_io.cpp"
         "hil_text.cpp"

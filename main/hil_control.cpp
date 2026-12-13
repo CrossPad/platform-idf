@@ -36,6 +36,7 @@
 #include "stm32_i2c.h"
 #include "stm32_uart.h"
 #include "stm32_reg_map.h"
+#include "include/usb_power.h"
 #include "midi_loop_test.h"
 
 #include <algorithm>
@@ -2340,25 +2341,21 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
     }
     if (strcmp(cmd, "USB_POWER") == 0) {
         // PCB r21 USB power telemetry from the STM's power block; 0xFFFF is "not measured" (r20).
-        uint8_t vbus[4], tel[REG_POWER_LEN - 0x2B];
-        if (stm32_i2c_read(REG_PWR_VBUS_STM_HI, vbus, sizeof(vbus)) != ESP_OK ||
-            stm32_i2c_read(REG_PWR_ILM_STM_HI, tel, sizeof(tel)) != ESP_OK) {
+        usb_power_t p;
+        if (usb_power_read(&p) != ESP_OK) {
             cdc_reply("ERR i2c\r\n");
             return true;
         }
-        auto be16 = [](const uint8_t* p) { return (unsigned)((p[0] << 8) | p[1]); };
-        auto val = [](unsigned v, char* b, size_t n) { if (v == 0xFFFF) snprintf(b, n, "na"); else snprintf(b, n, "%u", v); return b; };
+        auto val = [](unsigned v, char* b, size_t n) { if (v == USB_POWER_NA) snprintf(b, n, "na"); else snprintf(b, n, "%u", v); return b; };
         char vs[8], ve[8], is[8], ie[8], ky[8];
-        uint8_t otg = tel[REG_PWR_OTG - REG_PWR_ILM_STM_HI];
-        uint8_t flt = tel[REG_PWR_USB_FLT - REG_PWR_ILM_STM_HI];
         char out[192];
         snprintf(out, sizeof(out),
                  "USB_POWER: vbus_stm=%s vbus_esp=%s ilm_stm=%s ilm_esp=%s keys=%s flt=%u flt_n=%u "
                  "otg_port=%u otg_state=%u otg_reason=%u\r\n",
-                 val(be16(vbus), vs, sizeof(vs)), val(be16(vbus + 2), ve, sizeof(ve)),
-                 val(be16(tel), is, sizeof(is)), val(be16(tel + 2), ie, sizeof(ie)),
-                 val(be16(tel + 4), ky, sizeof(ky)), flt, be16(tel + (REG_PWR_USB_FLT_N_HI - REG_PWR_ILM_STM_HI)),
-                 otg & 3, (otg >> 2) & 3, otg >> 4);
+                 val(p.vbus_stm_mv, vs, sizeof(vs)), val(p.vbus_esp_mv, ve, sizeof(ve)),
+                 val(p.ilm_stm_ma, is, sizeof(is)), val(p.ilm_esp_ma, ie, sizeof(ie)),
+                 val(p.keys_mv, ky, sizeof(ky)), p.usb_flt, p.usb_flt_n,
+                 p.otg & 3, (p.otg >> 2) & 3, p.otg >> 4);
         cdc_reply(out);
         return true;
     }
@@ -2369,7 +2366,7 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
             cdc_reply("ERR USB_OTG <0|1|2>\r\n");
             return true;
         }
-        cdc_reply(stm32_i2c_write_u8(REG_CTL_USB_OTG, (uint8_t)port) == ESP_OK ? "OK\r\n" : "ERR i2c\r\n");
+        cdc_reply(usb_power_set_otg((uint8_t)port) == ESP_OK ? "OK\r\n" : "ERR i2c\r\n");
         return true;
     }
     if (strncmp(cmd, "RESET_LOG STM", 13) == 0) {
