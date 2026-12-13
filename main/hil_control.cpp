@@ -2265,14 +2265,15 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         return true;
     }
     if (strcmp(cmd, "ENC_TOUCH") == 0) {
-        /* Encoder knob touch (PCB 2.1): raw levels for setting the threshold. */
+        /* Encoder knob touch (PCB 2.1): raw levels for setting the press and release levels. */
         bsp_enc_touch_status_t t;
         bsp_enc_touch_get_status(&t);
         char out[140];
         snprintf(out, sizeof(out),
-                 "ENC_TOUCH: started=%d active=%d touches=%lu benchmark=%lu smooth=%lu thresh=%lu\r\n",
+                 "ENC_TOUCH: started=%d active=%d touches=%lu benchmark=%lu smooth=%lu press=%lu release=%lu\r\n",
                  t.started ? 1 : 0, t.active ? 1 : 0, (unsigned long)t.touches,
-                 (unsigned long)t.benchmark, (unsigned long)t.smooth, (unsigned long)t.thresh);
+                 (unsigned long)t.benchmark, (unsigned long)t.smooth,
+                 (unsigned long)t.press, (unsigned long)t.release);
         cdc_reply(out);
         return true;
     }

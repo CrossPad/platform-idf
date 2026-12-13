@@ -9,9 +9,10 @@
  * bsp_enc_touch_start() takes the pin only on PCB 2.1 or later, and on a 2.0
  * board GPIO 8 stays untouched.
  *
- * The ESP32-S3 touch controller scans the channel on its own every 10 ms; the
- * threshold is set from the untouched reading taken at start, so the knob must
- * not be held while it starts.
+ * The ESP32-S3 touch controller scans the channel on its own every 10 ms and a
+ * bsp_worker job reads it as often. A touch starts and ends at two levels
+ * (hysteresis), both set from the untouched reading taken at start, so the knob
+ * must not be held while it starts.
  */
 #pragma once
 
@@ -30,7 +31,8 @@ typedef struct {
     uint32_t touches;    /**< touches since start */
     uint32_t benchmark;  /**< untouched level the controller tracks */
     uint32_t smooth;     /**< filtered reading now */
-    uint32_t thresh;     /**< active when smooth - benchmark exceeds this */
+    uint32_t press;      /**< a touch starts when smooth - benchmark reaches this */
+    uint32_t release;    /**< and ends when it falls under this */
 } bsp_enc_touch_status_t;
 
 /**
