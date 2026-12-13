@@ -17,8 +17,14 @@ extern "C" {
  *
  * The device role is torn down for good: only a restart brings it back. The
  * board does not power the port itself; the STM has to pass 5 V through to it.
+ *
+ * @p loopback_test sends a numbered pattern instead of the mixer's bus and
+ * checks what the device sends back, frame by frame (the other board's
+ * capture source set to loopback, AUDIO_MIC_SRC 4): matched, corrupt and
+ * zero frames, frames lost or repeated, and the round trip, on the console.
+ * Nothing of it reaches the mixer.
  */
-esp_err_t usb_host_audio_start(void);
+esp_err_t usb_host_audio_start(bool loopback_test);
 bool usb_host_audio_active(void);
 
 #ifdef __cplusplus

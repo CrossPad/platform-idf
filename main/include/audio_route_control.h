@@ -64,6 +64,8 @@ typedef enum {
 /* The pads-only mixer bus: what the sampler plays, without the host's playback.
  * Digital, so nothing of a DAW's monitoring returns into the recording. */
 #define AUDIO_ROUTE_CAPTURE_SAMPLER 3
+/* The host's stream sent back verbatim: a USB transport test. */
+#define AUDIO_ROUTE_CAPTURE_LOOPBACK 4
 
 typedef struct {
     uint8_t captureCodec;   /* codec feeding the UAC2 mic endpoint (0|1) */

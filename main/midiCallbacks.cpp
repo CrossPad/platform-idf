@@ -235,7 +235,7 @@ static void handleSysEx(byte *array, unsigned size)
 
 // Deferred USB mode switch — can't tear down USB from inside a USB MIDI callback
 static volatile int s_pending_usb_mode = -1;  // -1 = no pending switch
-static volatile bool s_pending_usb_host = false;
+static volatile uint8_t s_pending_usb_host = 0;   // 0 = none, else the 0x1B mode byte
 
 /* Foreign-manufacturer SysEx arriving on USB is sent straight back to the
  * host when this is on. A DAW under Wine only accepts MIDI whose ALSA source
@@ -300,8 +300,8 @@ void midiCallbacks_init()
         /* The CDC profile is the console, OTA and file plane: with the guard
          * on, a host asking for it is answered by the user on the device
          * (usb_serial_prompt), not here. Going to audio is always honoured. */
-        if (mode == 0x03) {   // the ESP port as a USB audio host (usb_host_audio.h)
-            s_pending_usb_host = true;
+        if (mode == 0x03 || mode == 0x04) {   // the ESP port as a USB audio host (usb_host_audio.h);
+            s_pending_usb_host = mode;        // 0x04 runs its loopback test
             return;
         }
         auto *cfg = crosspad::CrosspadSettings::getInstance();
@@ -736,8 +736,9 @@ void uartLoop(void *pvParameters)
 
         // Deferred USB mode switch, outside the USB callback context.
         if (s_pending_usb_host) {
-            s_pending_usb_host = false;
-            usb_host_audio_start();
+            const bool test = s_pending_usb_host == 0x04;
+            s_pending_usb_host = 0;
+            usb_host_audio_start(test);
         }
         if (s_pending_usb_mode >= 0 && usb_host_audio_active()) {
             // The device stack is gone; a restart is what brings it back.
