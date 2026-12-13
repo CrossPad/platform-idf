@@ -86,6 +86,7 @@
 // Capabilities derived from pinout (1 if pin is wired, 0 if GPIO_NUM_NC)
 #define BSP_HAS_JACK_ADC          (ADC_PIN != GPIO_NUM_NC)
 #define BSP_HAS_BACK_COVER_DETECT (BSP_BACK_COVER_PIN != GPIO_NUM_NC)
+#define BSP_HAS_ENC_TOUCH         (BSP_ENC_TOUCH_PIN != GPIO_NUM_NC)
 #define BSP_HAS_IMU_INT2          (BSP_IMU_INT2_PIN != GPIO_NUM_NC)
 
 // ADC oversampling (revision-independent)

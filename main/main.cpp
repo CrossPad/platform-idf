@@ -34,6 +34,7 @@
 #include "esp_attr.h"
 #include "bsp_worker.h"
 #include "bsp_ulp.h"
+#include "bsp_enc_touch.h"
 #include "tinyusb.h"
 #include "tusb_cdc_acm.h"
 #include "tusb_console.h"
@@ -1145,6 +1146,15 @@ extern "C" void app_main(void)
     ESP_ERROR_CHECK(bsp_worker_start());
     if (bsp_ulp_start() != ESP_OK) {
         ESP_LOGW(TAG, "ULP coprocessor not started");
+    }
+    {
+        // GPIO 8's function depends on the PCB, which only the STM knows: the
+        // encoder touch on 2.1, left alone on 2.0 (bsp_enc_touch.h).
+        uint8_t pcb = 0;
+        if (stm32_i2c_get_cached_ident(nullptr, nullptr, nullptr, &pcb) != ESP_OK) {
+            stm32_i2c_probe(nullptr, nullptr, nullptr, &pcb);
+        }
+        bsp_enc_touch_start(pcb);
     }
     bsp_worker_add("softoff", 40, softoff_job, nullptr);
     ESP_LOGI(TAG, "  - STM32 UART2 communication: Ready");
