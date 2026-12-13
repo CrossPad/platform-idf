@@ -36,6 +36,7 @@
 #include "stm32_i2c.h"
 #include "stm32_uart.h"
 #include "stm32_reg_map.h"
+#include "include/usb_power.h"
 #include "midi_loop_test.h"
 
 #include <algorithm>
@@ -2350,6 +2351,36 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         for (unsigned i = 0; i < len; i++) n += snprintf(out + n, sizeof(out) - n, " %02X", buf[i]);
         snprintf(out + n, sizeof(out) - n, "\r\n");
         cdc_reply(out);
+        return true;
+    }
+    if (strcmp(cmd, "USB_POWER") == 0) {
+        // PCB r21 USB power telemetry from the STM's power block; 0xFFFF is "not measured" (r20).
+        usb_power_t p;
+        if (usb_power_read(&p) != ESP_OK) {
+            cdc_reply("ERR i2c\r\n");
+            return true;
+        }
+        auto val = [](unsigned v, char* b, size_t n) { if (v == USB_POWER_NA) snprintf(b, n, "na"); else snprintf(b, n, "%u", v); return b; };
+        char vs[8], ve[8], is[8], ie[8], ky[8];
+        char out[192];
+        snprintf(out, sizeof(out),
+                 "USB_POWER: vbus_stm=%s vbus_esp=%s ilm_stm=%s ilm_esp=%s keys=%s flt=%u flt_n=%u "
+                 "otg_port=%u otg_state=%u otg_reason=%u\r\n",
+                 val(p.vbus_stm_mv, vs, sizeof(vs)), val(p.vbus_esp_mv, ve, sizeof(ve)),
+                 val(p.ilm_stm_ma, is, sizeof(is)), val(p.ilm_esp_ma, ie, sizeof(ie)),
+                 val(p.keys_mv, ky, sizeof(ky)), p.usb_flt, p.usb_flt_n,
+                 p.otg & 3, (p.otg >> 2) & 3, p.otg >> 4);
+        cdc_reply(out);
+        return true;
+    }
+    if (strncmp(cmd, "USB_OTG ", 8) == 0) {
+        // OTG out of a USB port (r21): 0 off, 1 STM port, 2 ESP port. USB_POWER's otg_* says what took.
+        unsigned port = 0;
+        if (sscanf(cmd + 8, "%u", &port) != 1 || port > 2) {
+            cdc_reply("ERR USB_OTG <0|1|2>\r\n");
+            return true;
+        }
+        cdc_reply(usb_power_set_otg((uint8_t)port) == ESP_OK ? "OK\r\n" : "ERR i2c\r\n");
         return true;
     }
     if (strncmp(cmd, "RESET_LOG STM", 13) == 0) {
