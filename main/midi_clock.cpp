@@ -4,6 +4,9 @@
 #include "crosspad/sequencer/MetronomeNode.hpp"
 #include "crosspad/event/IEventBus.hpp"
 #include "crosspad/transport/Transport.hpp"
+#include "crosspad/protocol/SysExProtocol.h"
+#include "crosspad/protocol/Stm32MessageHandler.hpp"
+#include "lv_async_safe.h"
 #include "CrosspadPlatform.hpp"
 #include "crosspad/settings/CrosspadSettings.hpp"
 #include "EspBleMidi.hpp"
@@ -12,6 +15,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <new>
@@ -26,6 +30,9 @@ constexpr uint8_t kClock    = 0xF8;
 constexpr uint8_t kStart    = 0xFA;
 constexpr uint8_t kContinue = 0xFB;
 constexpr uint8_t kStop     = 0xFC;
+
+constexpr uint16_t kTransportTempoMin10 = (uint16_t)(crosspad::kTransportTempoMin * 10);
+constexpr uint16_t kTransportTempoMax10 = (uint16_t)(crosspad::kTransportTempoMax * 10);
 
 /* While the host drives, the timer only watches for its silence. */
 constexpr int64_t kPollUs = 20000;
@@ -46,6 +53,20 @@ constexpr int64_t kHostReminderUs = 1000000;
  * ticks, and every 0.01 BPM is ~110 ppm of drift at 90 BPM. */
 constexpr float kMetronomeDeltaBpm = 0.02f;
 
+/* Two CrossPads, one on the other's STM port (CROSSPAD_CMD_PEER_TRANSPORT):
+ * the leader, on its own clock, says so once a second through its STM, which
+ * hands the frame to the device it hosts; the follower, whose host clock that
+ * is, sends its tempo edits and PLAY/STOP back to it while the announcements
+ * keep coming. */
+constexpr int64_t kLeaderEveryUs = 1000000;
+constexpr int64_t kLeaderLostUs  = 2500000;
+int64_t s_lastLeaderUs = 0;                     // esp_timer task only
+std::atomic<int64_t> s_leaderSeenUs{0};         // 0 = no leader
+/* Requests waiting for the uartLoop, the only USB MIDI writer: the last tempo
+ * asked for (BPM x 10, 0 = none) and the last PLAY/STOP. */
+std::atomic<uint16_t> s_reqTempo10{0};
+std::atomic<uint8_t>  s_reqTransport{0};        // CROSSPAD_PEER_PLAY / _STOP + 1, 0 = none
+
 /* Every clock byte leaves here: BLE when a peer is connected and the router
  * forwards MIDI to it, the STM always (its own routing decides USB / TRS).
  * Both calls queue and return. */
@@ -57,6 +78,86 @@ void fan_out(uint8_t b, int64_t atUs)
     auto &ble = crosspad::getEspBleMidi();
     if ((!cfg || cfg->esp32Routing.Midi2BLE) && ble.isConnected()) ble.sendRealTime(b, atUs);
     crosspad::getStm32Transport().send(&b, 1);
+}
+
+void peer_frame(uint8_t *f, uint8_t what, uint16_t value)
+{
+    f[0] = CROSSPAD_SYSEX_START;
+    f[1] = CROSSPAD_SYSEX_MANUFACTURER;
+    f[2] = CROSSPAD_CMD_PEER_TRANSPORT;
+    f[3] = what;
+    f[4] = (uint8_t)((value >> 7) & 0x7F);
+    f[5] = (uint8_t)(value & 0x7F);
+    f[6] = CROSSPAD_SYSEX_END;
+}
+
+/* transport's request sink (any task, mostly LVGL): queued for the uartLoop. */
+void peer_request(crosspad::TransportRequest req, float bpm)
+{
+    if (req == crosspad::TransportRequest::Tempo)
+        s_reqTempo10.store((uint16_t)std::lround(bpm * 10.0f), std::memory_order_relaxed);
+    else
+        s_reqTransport.store(req == crosspad::TransportRequest::Play ? CROSSPAD_PEER_PLAY + 1
+                                                                     : CROSSPAD_PEER_STOP + 1,
+                             std::memory_order_relaxed);
+}
+
+/* esp_timer task: the leader's announcement, and the follower forgetting a
+ * leader that went quiet (unplugged, or following a host of its own now). */
+void peer_poll(bool internal, int64_t now)
+{
+    if (internal && now - s_lastLeaderUs >= kLeaderEveryUs) {
+        s_lastLeaderUs = now;
+        uint8_t f[7];
+        peer_frame(f, CROSSPAD_PEER_LEADER, (uint16_t)std::lround(::getMetronome().bpm() * 10.0f));
+        crosspad::getStm32Transport().send(f, sizeof f);
+    }
+    const int64_t seen = s_leaderSeenUs.load(std::memory_order_relaxed);
+    if (seen && now - seen > kLeaderLostUs) {
+        s_leaderSeenUs.store(0, std::memory_order_relaxed);
+        crosspad::transportSetRequestSink(nullptr);
+        ESP_LOGI(TAG, "leader CrossPad gone: tempo edits refused again");
+    }
+}
+
+/* The leader, on the LVGL thread: what the follower asked for. value is
+ * BPM x 10 for a tempo, else the CROSSPAD_PEER_* code. */
+void apply_tempo(void *v)
+{
+    crosspad::transportSetTempo((float)(uintptr_t)v / 10.0f);
+    crosspad::transportCommitTempo();
+}
+void apply_play(void *)
+{
+    if (crosspad::transportState() == crosspad::TransportState::Stopped) crosspad::transportPlay();
+}
+void apply_stop(void *)
+{
+    if (crosspad::transportState() != crosspad::TransportState::Stopped) crosspad::transportStop();
+}
+
+/* uartLoop: a peer frame from the USB host (the leader's announcement) or
+ * from the STM (the follower's request, from the device it hosts). */
+void on_peer(uint8_t what, uint16_t value)
+{
+    if (what == CROSSPAD_PEER_LEADER) {
+        if (!s_leaderSeenUs.exchange(esp_timer_get_time(), std::memory_order_relaxed)) {
+            crosspad::transportSetRequestSink(peer_request);
+            ESP_LOGI(TAG, "following a CrossPad at %.1f BPM: tempo and PLAY/STOP go to it", value / 10.0);
+        }
+        return;
+    }
+    bool internal;
+    portENTER_CRITICAL(&s_lock);
+    internal = s_clock->source() == MidiClock::Source::Internal;
+    portEXIT_CRITICAL(&s_lock);
+    if (!internal) return;   /* following a clock itself: nothing to change here */
+    if (what == CROSSPAD_PEER_TEMPO) {
+        if (value >= kTransportTempoMin10 && value <= kTransportTempoMax10)
+            lv_async_call_locked(apply_tempo, (void *)(uintptr_t)value);
+    } else {
+        lv_async_call_locked(what == CROSSPAD_PEER_PLAY ? apply_play : apply_stop, nullptr);
+    }
 }
 
 void publish()
@@ -108,6 +209,7 @@ void on_timer(void *)
     portEXIT_CRITICAL(&s_lock);
 
     if (sendTick) fan_out(kClock, now);
+    peer_poll(internal, now);
     publish();
     arm(next, esp_timer_get_time());
 }
@@ -159,6 +261,7 @@ extern "C" void midi_clock_init(void)
         return;
     }
     ::getMetronome().setTransportHook(on_click_transport, nullptr);
+    crosspad::getStm32MessageHandler().setPeerTransportCallback(on_peer);
     arm(now + 1000, now);
     ESP_LOGI(TAG, "MIDI clock up at %.1f BPM", ::getMetronome().bpm());
 }
@@ -198,6 +301,25 @@ static void host_transport(uint8_t status, void (MidiClock::*op)(int64_t))
     else if (status == kContinue) met.resume();
     else                          met.stop();
     publish();
+    /* A leading CrossPad's PLAY/STOP starts and stops what plays here too;
+     * a DAW's moves only the click, as before. */
+    if (s_leaderSeenUs.load(std::memory_order_relaxed))
+        lv_async_call_locked(status == kStop ? apply_stop : apply_play, nullptr);
+}
+
+extern "C" void midi_clock_peer_pump(void (*send)(const uint8_t *frame, size_t len))
+{
+    uint8_t f[7];
+    const uint8_t t = s_reqTransport.exchange(0, std::memory_order_relaxed);
+    const uint16_t tempo10 = s_reqTempo10.exchange(0, std::memory_order_relaxed);
+    if (tempo10) {
+        peer_frame(f, CROSSPAD_PEER_TEMPO, tempo10);
+        send(f, sizeof f);
+    }
+    if (t) {
+        peer_frame(f, (uint8_t)(t - 1), 0);
+        send(f, sizeof f);
+    }
 }
 
 extern "C" void midi_clock_host_start(void)    { host_transport(kStart, &MidiClock::hostStart); }
@@ -207,6 +329,7 @@ extern "C" void midi_clock_host_stop(void)     { host_transport(kStop, &MidiCloc
 extern "C" int midi_clock_status(char *buf, size_t len, bool reset_stats)
 {
     if (!s_clock) return snprintf(buf, len, "CLOCK: src=- bpm=0 running=0\r\n");
+    const bool leader = s_leaderSeenUs.load(std::memory_order_relaxed) != 0;
     /* Scalars only: this runs on the 5 kB main task, and the clock object
      * carries a 97-slot tick window. */
     portENTER_CRITICAL(&s_lock);
@@ -223,8 +346,8 @@ extern "C" int midi_clock_status(char *buf, size_t len, bool reset_stats)
     portEXIT_CRITICAL(&s_lock);
     return snprintf(buf, len,
                     "CLOCK: src=%s bpm=%.2f running=%d ticks_in=%u ticks_out=%u "
-                    "last_gap_us=%d max_jitter_us=%d max_late_us=%d restarts=%u\r\n",
+                    "last_gap_us=%d max_jitter_us=%d max_late_us=%d restarts=%u peer_leader=%d\r\n",
                     host ? "host" : "int", (double)bpm, running ? 1 : 0,
                     (unsigned)ticksIn, (unsigned)ticksOut, (int)gap, (int)jitter, (int)late,
-                    (unsigned)restarts);
+                    (unsigned)restarts, leader ? 1 : 0);
 }

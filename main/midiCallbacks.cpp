@@ -13,6 +13,8 @@
 #include "net_mode.h"
 #include "stm32_hal_init.h"
 #include "stm32_uart.h"
+#include "usb_keyboard.h"
+#include "usb_mouse.h"
 #include "midi_loop_test.h"
 #include "lat_trace.h"
 #include "midi_kit_pc.h"
@@ -274,6 +276,22 @@ void midiCallbacks_init()
         else stm_pad_release(pad);
     });
     crosspad::getStm32MessageHandler().setVersionReplyCallback(stm32_hal_set_uart_version);
+    usb_mouse_init();
+    usb_keyboard_init();
+    /* The keyboard's 4x4 block plays the pads like the digital ones, outside
+     * a text field; a key held when a text field takes the focus still lifts. */
+    crosspad::getStm32MessageHandler().setKeyPadCallback([](uint8_t pad, bool down) {
+        static uint16_t s_down;   /* STM link task only */
+        const uint16_t bit = (uint16_t)(1u << pad);
+        if (down) {
+            if ((s_down & bit) || usb_keyboard_in_text()) return;
+            s_down |= bit;
+            stm_pad_press(pad, kDigitalPadVelocity);
+        } else if (s_down & bit) {
+            s_down &= (uint16_t)~bit;
+            stm_pad_release(pad);
+        }
+    });
 
     // Deferred: USB cannot be torn down from inside a USB callback.
     crosspad::getStm32MessageHandler().setUsbModeCallback([](uint8_t mode) {
@@ -700,6 +718,7 @@ void uartLoop(void *pvParameters)
         // request over it.
         companion_sysex_pump();
 #endif
+        midi_clock_peer_pump([](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); });
         // Poll USB MIDI for new data.
         USB_MIDI_transport.poll();
         // read() parses one byte per call and returns false mid-SysEx, so

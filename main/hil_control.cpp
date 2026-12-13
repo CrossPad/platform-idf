@@ -122,11 +122,14 @@
 #include "crosspad/audio/IAudioModule.hpp"
 #include "crosspad/stm32/Stm32Manager.hpp"
 #include "CrosspadPlatform.hpp"
+#include "crosspad/protocol/SysExProtocol.h"
 #if __has_include("crosspad-dawcontrol/DawControlState.hpp")
 #include "crosspad-dawcontrol/DawControlState.hpp"
 #endif
 #include "bsp_ulp.h"
 #include "bsp_enc_touch.h"
+#include "usb_keyboard.h"
+#include "usb_mouse.h"
 /* The sdr kit's verbs (components/crosspad-sdr), absent from every other image. */
 extern "C" bool sdr_verbs_handle(const char *cmd, void (*reply)(const char *text)) __attribute__((weak));
 extern "C" void     audio_rt_prof_enable(bool on);
@@ -2276,6 +2279,57 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
                  (unsigned long)t.benchmark, (unsigned long)t.smooth,
                  (unsigned long)t.press, (unsigned long)t.release);
         cdc_reply(out);
+        return true;
+    }
+    if (strcmp(cmd, "MOUSE") == 0) {
+        /* A USB mouse on the STM port (PCB 2.1), as the ESP sees it. */
+        const UsbMouseState m = usb_mouse_state();
+        char out[112];
+        snprintf(out, sizeof(out), "MOUSE: attached=%d left=%d middle=%d x=%u y=%u frames=%lu\r\n",
+                 m.attached ? 1 : 0, m.left ? 1 : 0, m.middle ? 1 : 0, m.x, m.y, (unsigned long)m.frames);
+        cdc_reply(out);
+        return true;
+    }
+    if (strncmp(cmd, "MOUSE_FRAME ", 12) == 0) {
+        /* MOUSE_FRAME flags x y steps: a CROSSPAD_CMD_MOUSE frame as the STM
+         * sends it, through the same handler -- the cursor, the left button as
+         * a finger, the middle as the encoder's press and the wheel's encoder
+         * steps, without a mouse. */
+        int flags = 0, x = 0, y = 0, steps = 0;
+        if (sscanf(cmd + 12, "%d %d %d %d", &flags, &x, &y, &steps) != 4) {
+            cdc_reply("ERR MOUSE_FRAME flags x y steps\r\n");
+            return true;
+        }
+        const uint8_t f[] = {CROSSPAD_SYSEX_START, CROSSPAD_SYSEX_MANUFACTURER, CROSSPAD_CMD_MOUSE,
+                             (uint8_t)(flags & 0x07), (uint8_t)((x >> 7) & 0x7F), (uint8_t)(x & 0x7F),
+                             (uint8_t)((y >> 7) & 0x7F), (uint8_t)(y & 0x7F), (uint8_t)(steps & 0x7F),
+                             CROSSPAD_SYSEX_END};
+        crosspad::getStm32MessageHandler().handleMessage(f, sizeof f);
+        cdc_reply("OK\r\n");
+        return true;
+    }
+    if (strcmp(cmd, "KEY") == 0) {
+        /* A USB keyboard on the STM port (PCB 2.1): keys typed, the last code. */
+        char out[64];
+        snprintf(out, sizeof(out), "KEY: keys=%lu last=%u\r\n",
+                 (unsigned long)usb_keyboard_keys(), (unsigned)usb_keyboard_last());
+        cdc_reply(out);
+        return true;
+    }
+    if (strncmp(cmd, "KEY ", 4) == 0) {
+        /* KEY code: a CROSSPAD_CMD_KEY frame as the STM sends it (decimal or
+         * 0x hex: 'a' = 97, Enter = 10, Tab = 9, U+0105 = 0x105), through the
+         * same handler, without a keyboard. */
+        char *end = nullptr;
+        const unsigned long code = strtoul(cmd + 4, &end, 0);
+        if (end == cmd + 4 || code == 0 || code > 0x3FFF) {
+            cdc_reply("ERR KEY code (1..0x3FFF)\r\n");
+            return true;
+        }
+        const uint8_t f[] = {CROSSPAD_SYSEX_START, CROSSPAD_SYSEX_MANUFACTURER, CROSSPAD_CMD_KEY,
+                             (uint8_t)((code >> 7) & 0x7F), (uint8_t)(code & 0x7F), CROSSPAD_SYSEX_END};
+        crosspad::getStm32MessageHandler().handleMessage(f, sizeof f);
+        cdc_reply("OK\r\n");
         return true;
     }
     if (strcmp(cmd, "ULP") == 0) {

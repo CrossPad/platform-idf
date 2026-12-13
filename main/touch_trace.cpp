@@ -93,6 +93,12 @@ uint32_t s_injMove = 0, s_injRest = 0, s_injHold = 0, s_injT0 = 0;
 
 uint32_t now_ms() { return (uint32_t)(esp_timer_get_time() / 1000); }
 
+/* The pointer contact (touch_trace_pointer), LVGL task only: Up = none,
+ * Down = pressed at s_ptrX/Y, Lifting = one release still to report. */
+enum class Ptr : uint8_t { Up, Down, Lifting };
+Ptr     s_ptr  = Ptr::Up;
+int32_t s_ptrX = 0, s_ptrY = 0;
+
 /* The panel's indev runs in LVGL's event mode, read when the FT6x36's
  * interrupt says a finger moved: with no finger nothing reads it, and a
  * synthetic contact would sit Armed forever. While one plays, this reads the
@@ -161,6 +167,12 @@ void trace_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
 {
     if (s_inner) s_inner(indev, data);
     inject(data);
+    if (s_ptr != Ptr::Up) {
+        data->point.x = s_ptrX;
+        data->point.y = s_ptrY;
+        data->state = s_ptr == Ptr::Down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+        if (s_ptr == Ptr::Lifting) s_ptr = Ptr::Up;
+    }
 
     {
         const bool down = data->state == LV_INDEV_STATE_PRESSED;
@@ -237,6 +249,16 @@ bool touch_trace_inject(int x1, int y1, int x2, int y2, unsigned move_ms, unsign
 }
 
 bool touch_trace_injecting(void) { return s_inj.load(std::memory_order_acquire) != Inj::Idle; }
+
+void touch_trace_pointer(bool down, int x, int y)
+{
+    if (!s_indev) return;
+    if (!down && s_ptr != Ptr::Down) return;
+    s_ptrX = x;
+    s_ptrY = y;
+    s_ptr = down ? Ptr::Down : Ptr::Lifting;
+    lv_indev_read(s_indev);
+}
 unsigned touch_trace_count(void) { return s_count; }
 
 void touch_trace_clear(void)
