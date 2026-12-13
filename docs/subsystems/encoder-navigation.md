@@ -47,3 +47,27 @@ EDIT fields. A new control with its own stepping sets the flag too.
 
 `ENC_ROTATE n` (HIL) is added after the speed-up and stays exact. The browser
 twin receives the board's `enc_diff` as reported, already multiplied.
+
+## Knob touch (PCB 2.1)
+
+On PCB 2.1 the encoder's metal body (net `ENC_TS`) reaches ESP GPIO 8 through
+R126, a capacitive touch channel (TOUCH8). On PCB 2.0 the same pin went to the
+back-cover header through R117, which 2.1 does not fit. Both boards run the v2
+image, so the pin's function is decided at run time: `main.cpp` reads the PCB
+revision from the STM (`REG_IDENT_PCB_REV`) once the wake gate has passed and
+calls `bsp_enc_touch_start(pcb)`. The BSP takes the pin only on 21 or later;
+on 2.0 and on rev 1 GPIO 8 is left alone.
+
+The S3 touch controller scans the channel on its own every 10 ms. The
+threshold is 25 % of the untouched level read at start, so the knob is
+calibrated untouched during boot. Measured on PCB 2.1: about 68000 at rest
+with ±5 of noise, +88 % under a finger, +12 % with a hand close by. `bsp_enc_touch_active()` says whether a
+finger is on it; no event is posted yet.
+
+`ENC_TOUCH` over CDC answers
+`ENC_TOUCH: started= active= touches= benchmark= smooth= thresh=`; `smooth`
+minus `benchmark` against `thresh` is how to set the threshold.
+
+GPIO 8 in the RTC mux once broke SD reads on PCB 2.0 (a pull-up the ULP took,
+see [ulp-coprocessor](ulp-coprocessor.md)). After any change to this channel
+count `sdmmc_read` errors over a few restarts before trusting it.

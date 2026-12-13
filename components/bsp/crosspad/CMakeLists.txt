@@ -9,6 +9,7 @@ idf_component_register(
         performance_monitor.c
         bsp_worker.c
         bsp_ulp.c
+        bsp_enc_touch.c
 
     INCLUDE_DIRS
         include
@@ -31,6 +32,7 @@ idf_component_register(
     PRIV_REQUIRES
         esp_lcd
         esp_psram
+        esp_driver_touch_sens
 )
 
 # The board's name is a build fact, not a header's: every component that
