@@ -22,6 +22,10 @@
 /* Back cover detect (none on rev1) */
 #define BSP_BACK_COVER_PIN        (GPIO_NUM_NC)
 
+/* Encoder knob touch (none on rev1) */
+#define BSP_ENC_TOUCH_PIN         (GPIO_NUM_NC)
+#define BSP_ENC_TOUCH_MIN_PCB     0xFF
+
 /* IMU interrupt (not wired on rev1) */
 #define BSP_IMU_INT2_PIN          (GPIO_NUM_NC)
 

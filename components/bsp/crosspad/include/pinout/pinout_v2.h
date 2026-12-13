@@ -33,7 +33,12 @@
 #define BSP_BUTTON_2              (GPIO_NUM_0)
 #define BSP_STM_RST_PIN           (GPIO_NUM_46)
 #define BSP_IMU_INT2_PIN          (GPIO_NUM_48)
+/* GPIO 8 has one function per PCB, chosen at run time from the STM's PCB
+ * revision: back-cover detect on 2.0 (R117), encoder knob touch (TOUCH8, the
+ * encoder body through R126) on 2.1, where R117 is not fitted. */
 #define BSP_BACK_COVER_PIN        (GPIO_NUM_8)
+#define BSP_ENC_TOUCH_PIN         (GPIO_NUM_8)
+#define BSP_ENC_TOUCH_MIN_PCB     21
 
 /* No jack-detect ADC on rev2 (info comes from STM32) */
 #define ADC_PIN                   (GPIO_NUM_NC)
