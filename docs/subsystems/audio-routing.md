@@ -35,7 +35,12 @@ bytes, macOS for 2. Settings -> USB host, `USB_HOST AUTO|MAC|LINUX`,
 `USB_ENUM`, NVS `cfg_usb/mode`; Linux until placed):
 Linux a feedback over 128 SOFs and ±1000 ppm, macOS a feedback per interval
 (a steady one made macOS fill its own stream with silence after minutes,
-`UAC_FLOW zh`) and ±5000 ppm. **The USB
+`UAC_FLOW zh`) and ±5000 ppm. **TinyUSB is the vendored `components/tinyusb`**
+(upstream master, pinned in its README.md, which also lists the one CrossPad
+patch): on full speed it sends the UAC2 feedback as 10.14 in 3 bytes, because
+macOS answers upstream's 4-byte 16.16 with a babble error on every packet and
+loses the stream; `main/CMakeLists.txt` refuses to configure without the patch.
+**The USB
 interrupt runs on core 1** (`CONFIG_TINYUSB_INIT_IN_DEFAULT_TASK=y`): on core
 0 a PSRAM heap walk (`heap_caps_get_largest_free_block`, the status bar's
 `BLK`, 1.3-1.6 ms with interrupts off) made the DWC2 arm the wrong frame
