@@ -283,7 +283,7 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
 
 
 # Ensure tinyusb include directory is added
-idf_component_get_property(tusb_lib espressif__tinyusb COMPONENT_LIB)
+idf_component_get_property(tusb_lib tinyusb COMPONENT_LIB)
 target_include_directories(${tusb_lib} PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
 
 # CONFIG_TINYUSB_MSC_ENABLED is on for the USB transfer profile, and that also
@@ -331,7 +331,7 @@ file(GLOB _lvgl_cold "${_lvgl_dir}/src/themes/*/*.c" "${_lvgl_dir}/src/others/ob
      "${_lvgl_dir}/src/libs/lodepng/*.c")
 set_source_files_properties(${_lvgl_cold} DIRECTORY ${_lvgl_dir} PROPERTIES COMPILE_OPTIONS -Os)
 foreach(_hot crosspad-mixer crosspad-platform-idf usb_device_uac
-             espressif__tinyusb espressif__esp_tinyusb)
+             tinyusb espressif__esp_tinyusb)
     idf_component_get_property(_hot_lib ${_hot} COMPONENT_LIB)
     target_compile_options(${_hot_lib} PRIVATE ${_hot_flags})
 endforeach()
@@ -460,13 +460,14 @@ if(IDF_TARGET STREQUAL "esp32s3")
         target_compile_definitions(${tusb_lib} PUBLIC
             CFG_TUD_AUDIO_ENABLE_FEEDBACK_FORMAT_CORRECTION=1)
         # A TinyUSB without the switch ignores the definition without a word --
-        # 0.21 removed it and macOS lost the stream again. Fail here instead.
-        idf_component_get_property(tusb_dir espressif__tinyusb COMPONENT_DIR)
+        # upstream removed it and macOS lost the stream. The vendored copy carries
+        # it back as a patch; a re-copy that loses the patch fails here.
+        idf_component_get_property(tusb_dir tinyusb COMPONENT_DIR)
         file(STRINGS "${tusb_dir}/src/class/audio/audio_device.c" tusb_fc REGEX "FEEDBACK_FORMAT_CORRECTION")
         if(NOT tusb_fc)
             message(FATAL_ERROR "TinyUSB at ${tusb_dir} has no CFG_TUD_AUDIO_ENABLE_FEEDBACK_FORMAT_CORRECTION: "
                     "full-speed UAC2 feedback would go out as 4-byte 16.16 and macOS drops the stream "
-                    "(babble on EP 0x82). Keep espressif/tinyusb at ~0.19 in main/idf_component.yml.")
+                    "(babble on EP 0x82). The CrossPad patch is missing from components/tinyusb (see its README.md).")
         endif()
     endif()
 endif()
