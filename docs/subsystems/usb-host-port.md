@@ -44,8 +44,15 @@ As on the STM:
 - a boot mouse whose descriptor gives no layout is put in the boot protocol;
 - keyboards are put in the boot protocol.
 
-No hub (`CFG_TUH_HUB=0`), so it is one device at a time. A combined receiver
-with keyboard and mouse interfaces counts as one device.
+One hub works (`CFG_TUH_HUB=1`, at most 4 devices with it), so a keyboard and
+a mouse can share the port. A low-speed keyboard behind the hub goes through
+the vendored DWC2 driver's preamble spacing (`DWC2_LS_ONE_XACT_PER_FRAME`).
+`CFG_TUH_HID=8` HID interfaces in all: a gaming keyboard alone can bring four
+(1532:025d does), and the mouse gets none if the keyboard took them all.
+
+While the host role holds the controller, a USB profile asked for meanwhile
+(the boot's saved profile, a SysEx request) is only noted; it is installed
+when the port is given back (`usb_config_manager_reclaim_port()`).
 
 ## The keyboard's pad block
 

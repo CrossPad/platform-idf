@@ -58,11 +58,24 @@ uint32_t now_ms() { return (uint32_t)(esp_timer_get_time() / 1000); }
 
 } // namespace
 
+extern "C" void tuh_mount_cb(uint8_t dev)
+{
+    uint16_t vid = 0, pid = 0;
+    tuh_vid_pid_get(dev, &vid, &pid);
+    ESP_LOGI(TAG, "device %u mounted: %04x:%04x", dev, vid, pid);
+}
+
+extern "C" void tuh_umount_cb(uint8_t dev)
+{
+    ESP_LOGI(TAG, "device %u unmounted", dev);
+}
+
 extern "C" void tuh_hid_mount_cb(uint8_t dev, uint8_t idx, const uint8_t *desc, uint16_t len)
 {
     if (idx >= CFG_TUH_HID) return;
     const uint8_t proto = tuh_hid_interface_protocol(dev, idx);
     s_kind[idx] = Kind::None;
+    ESP_LOGI(TAG, "device %u: HID interface idx %u, protocol %u", dev, idx, proto);
     if (proto == HID_ITF_PROTOCOL_KEYBOARD) {
         s_kind[idx] = Kind::Keyboard;
         post(Ev::KeyAttach);
