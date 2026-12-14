@@ -10,6 +10,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "tusb.h"
+#include "host/hcd.h"
 #include <atomic>
 
 static const char *TAG = "usb_host_audio";
@@ -19,6 +20,13 @@ namespace {
 constexpr uint32_t kFifoFrames = CFG_TUH_AUDIO_STREAM_BUFSIZE / (2 * sizeof(int16_t));
 constexpr uint32_t kMountSettleMs = 100;
 constexpr uint32_t kLogMs = 2000;
+/* Above audio_rt (19) on the same core. An isochronous transfer is re-armed
+ * from the host task after the last one completed; re-armed in a later frame
+ * than the one it completed in, it misses a frame and that packet's audio is
+ * gone. At 15, under the render, 4 more frames in 2000 carried no packet. */
+constexpr UBaseType_t kTaskPriority = 20;
+
+using Counter = std::atomic<uint32_t>;
 
 struct Stream {
     uint8_t idx = TUSB_INDEX_INVALID_8;
@@ -28,6 +36,7 @@ struct Stream {
 
 usb_phy_handle_t s_phy;
 std::atomic<bool> s_active{false};
+std::atomic<bool> s_streaming{false};
 bool s_test;
 
 // Everything below is the host task's alone: TinyUSB calls back from tuh_task().
@@ -36,19 +45,35 @@ uint8_t s_pendingMount = TUSB_INDEX_INVALID_8;
 TickType_t s_mountAt;
 Stream s_in;    // device -> board (the device's capture stream)
 Stream s_out;   // board -> device (its playback stream)
+uint32_t s_packetFrames;   // the most frames one playback packet takes
 int16_t s_buf[kFifoFrames * 2];
-uint32_t s_inFrames, s_outFrames, s_inPeak, s_outPeak, s_failEvents;
+
+/* Written by the host task, read by the log task. Totals, so that the reader
+ * takes differences and resets nothing the writer owns; the peaks alone are
+ * per log period, taken with exchange(0). */
+struct Stats {
+    Counter inFrames, outFrames, inPackets, outPackets, inEmpty, outEmpty, outSilent, fails;
+    Counter inPeak, outPeak;
+    Counter ok, corrupt, zero, jumps, lost, repeated;
+    std::atomic<int32_t> rttFrames;
+} s_st;
+
+void add(Counter &c, uint32_t n)
+{
+    c.fetch_add(n, std::memory_order_relaxed);
+}
+
+void raise(Counter &c, uint32_t v)
+{
+    if (v > c.load(std::memory_order_relaxed)) c.store(v, std::memory_order_relaxed);
+}
 
 /* Loopback test pattern: frame n carries n in the left sample and a hash of
  * it in the right, so every frame checks itself and its place in the stream.
  * The hash of 0 is not 0: silence never passes for a frame. */
 uint16_t s_txSeq;
-struct Check {
-    bool sync;
-    uint16_t expect;
-    uint32_t ok, corrupt, zero, jumps, lost, repeated;
-    int32_t rttFrames;
-} s_chk;
+bool s_rxSync;
+uint16_t s_rxExpect;
 
 int16_t pattern_r(uint16_t l)
 {
@@ -60,19 +85,19 @@ void check_frames(const int16_t *s, uint32_t n)
     for (uint32_t i = 0; i < n; i++) {
         const uint16_t l = (uint16_t)s[2 * i];
         const int16_t r = s[2 * i + 1];
-        if (l == 0 && r == 0) { s_chk.zero++; continue; }
-        if (r != pattern_r(l)) { s_chk.corrupt++; continue; }
-        if (s_chk.sync && l != s_chk.expect) {
-            const int16_t d = (int16_t)(uint16_t)(l - s_chk.expect);
-            s_chk.jumps++;
-            if (d > 0) s_chk.lost += (uint32_t)d; else s_chk.repeated += (uint32_t)-d;
-        } else if (s_chk.sync) {
-            s_chk.ok++;
+        if (l == 0 && r == 0) { add(s_st.zero, 1); continue; }
+        if (r != pattern_r(l)) { add(s_st.corrupt, 1); continue; }
+        if (s_rxSync && l != s_rxExpect) {
+            const int16_t d = (int16_t)(uint16_t)(l - s_rxExpect);
+            add(s_st.jumps, 1);
+            if (d > 0) add(s_st.lost, (uint32_t)d); else add(s_st.repeated, (uint32_t)-d);
+        } else if (s_rxSync) {
+            add(s_st.ok, 1);
         }
-        s_chk.sync = true;
-        s_chk.expect = (uint16_t)(l + 1);
+        s_rxSync = true;
+        s_rxExpect = (uint16_t)(l + 1);
     }
-    if (n) s_chk.rttFrames = (int16_t)(uint16_t)(s_txSeq - s_chk.expect);
+    if (n) s_st.rttFrames.store((int16_t)(uint16_t)(s_txSeq - s_rxExpect), std::memory_order_relaxed);
 }
 
 uint32_t peak(const int16_t *s, uint32_t n)
@@ -112,6 +137,7 @@ void configure(uint8_t dev)
 {
     const uint32_t rate = bsp_i2s_get_sample_rate();
     s_dev = dev;
+    s_packetFrames = rate / 1000 + 1;
     if (pick(dev, TUH_AUDIO_STREAM_CAPTURE, rate, &s_in)) {
         s_in.on = tuh_audio_start(dev, s_in.idx);
         ESP_LOGI(TAG, "capture: stream %u, %u ch at %lu Hz, %s", s_in.idx, s_in.channels,
@@ -124,7 +150,7 @@ void configure(uint8_t dev)
             ESP_LOGE(TAG, "loopback test needs stereo both ways");
             return;
         }
-        s_chk = Check{};
+        s_rxSync = false;
         usb_audio_input_open_cb(true, nullptr);
         s_out.on = tuh_audio_start(dev, s_out.idx);
         ESP_LOGI(TAG, "playback: stream %u, %u ch at %lu Hz, %s", s_out.idx, s_out.channels,
@@ -132,6 +158,7 @@ void configure(uint8_t dev)
     } else {
         ESP_LOGW(TAG, "playback: no 16-bit stream at %lu Hz", (unsigned long)rate);
     }
+    s_streaming = s_in.on || s_out.on;
 }
 
 /* Device -> mixer: as much as brings the playback ring to half full, the same
@@ -144,18 +171,16 @@ void pump_in()
     if (n > kFifoFrames) n = kFifoFrames;
     if (n == 0) return;
     n = tuh_audio_read(s_dev, s_in.idx, s_buf, n);
+    add(s_st.inFrames, n);
     if (s_test) {
         check_frames(s_buf, n);
-        s_inFrames += n;
         return;
     }
     if (s_in.channels == 1) {
         for (uint32_t i = n; i-- > 0;) s_buf[2 * i] = s_buf[2 * i + 1] = s_buf[i];
     }
-    const uint32_t p = peak(s_buf, n * 2);
-    if (p > s_inPeak) s_inPeak = p;
+    raise(s_st.inPeak, peak(s_buf, n * 2));
     usb_audio_output_cb((uint8_t *)s_buf, n * 2 * sizeof(int16_t), nullptr);
-    s_inFrames += n;
 }
 
 /* Mixer -> device: keeps the playback FIFO half full from the capture ring,
@@ -171,7 +196,7 @@ void pump_out()
             s_buf[2 * i] = (int16_t)s_txSeq;
             s_buf[2 * i + 1] = pattern_r(s_txSeq);
         }
-        s_outFrames += tuh_audio_write(s_dev, s_out.idx, s_buf, n);
+        add(s_st.outFrames, tuh_audio_write(s_dev, s_out.idx, s_buf, n));
         return;
     }
     uint32_t pu = 0, pr = 0, cd = 0;
@@ -182,51 +207,96 @@ void pump_out()
     if (n == 0) return;
     n = usb_audio_port_capture_read(s_buf, n);
     if (n == 0) return;
-    const uint32_t p = peak(s_buf, n * 2);
-    if (p > s_outPeak) s_outPeak = p;
+    raise(s_st.outPeak, peak(s_buf, n * 2));
     if (s_out.channels == 1) {
         for (uint32_t i = 0; i < n; i++) s_buf[i] = (int16_t)(((int32_t)s_buf[2 * i] + s_buf[2 * i + 1]) / 2);
     }
-    s_outFrames += tuh_audio_write(s_dev, s_out.idx, s_buf, n);
+    add(s_st.outFrames, tuh_audio_write(s_dev, s_out.idx, s_buf, n));
 }
 
+/* The controller's interrupt is allocated on the core that initialises the
+ * stack, so the host comes up here, on core 1. From core 0, where esp_timer
+ * and the UART to the STM run, a playback packet went out a frame late twice
+ * a second. */
 void host_task(void *)
 {
-    TickType_t lastLog = xTaskGetTickCount();
+    usb_phy_config_t phy = {};
+    phy.controller = USB_PHY_CTRL_OTG;
+    phy.target = USB_PHY_TARGET_INT;
+    phy.otg_mode = USB_OTG_MODE_HOST;
+    phy.otg_speed = USB_PHY_SPEED_UNDEFINED;
+    const esp_err_t ret = usb_new_phy(&phy, &s_phy);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "host PHY: %s", esp_err_to_name(ret));
+        vTaskDelete(nullptr);
+    }
+    const tusb_rhport_init_t init = {TUSB_ROLE_HOST, TUSB_SPEED_FULL};
+    if (!tusb_rhport_init(0, &init)) {
+        ESP_LOGE(TAG, "TinyUSB host init failed");
+        vTaskDelete(nullptr);
+    }
+    ESP_LOGI(TAG, "host role up, waiting for an audio device");
     for (;;) {
         tuh_task_ext(1, false);
-        const TickType_t now = xTaskGetTickCount();
-        if (s_pendingMount != TUSB_INDEX_INVALID_8 && now - s_mountAt >= pdMS_TO_TICKS(kMountSettleMs)) {
+        if (s_pendingMount != TUSB_INDEX_INVALID_8 &&
+            xTaskGetTickCount() - s_mountAt >= pdMS_TO_TICKS(kMountSettleMs)) {
             const uint8_t dev = s_pendingMount;
             s_pendingMount = TUSB_INDEX_INVALID_8;
             configure(dev);
         }
         if (s_in.on) pump_in();
         if (s_out.on) pump_out();
-        if (now - lastLog >= pdMS_TO_TICKS(kLogMs) && (s_in.on || s_out.on)) {
-            const float secs = (float)(now - lastLog) / configTICK_RATE_HZ;
-            if (s_test) {
-                ESP_LOGI(TAG, "loopback: in %lu out %lu fr/s | ok %lu corrupt %lu zero %lu | jumps %lu lost %lu "
-                         "repeated %lu | rtt %ld fr | fail %lu",
-                         (unsigned long)(s_inFrames / secs), (unsigned long)(s_outFrames / secs),
-                         (unsigned long)s_chk.ok, (unsigned long)s_chk.corrupt, (unsigned long)s_chk.zero,
-                         (unsigned long)s_chk.jumps, (unsigned long)s_chk.lost, (unsigned long)s_chk.repeated,
-                         (long)s_chk.rttFrames, (unsigned long)s_failEvents);
-            } else {
-                uint32_t pu = 0, pr = 0, cd = 0;
-                size_t pl = 0, cl = 0;
-                usb_audio_port_stats(&pu, &pr, &cd, &pl, &cl);
-                ESP_LOGI(TAG, "in %lu fr/s peak %lu | out %lu fr/s peak %lu | play under %lu refused %lu level %u"
-                         " | cap dropped %lu under %lu level %u | fail %lu",
-                         (unsigned long)(s_inFrames / secs), (unsigned long)s_inPeak,
-                         (unsigned long)(s_outFrames / secs), (unsigned long)s_outPeak,
-                         (unsigned long)pu, (unsigned long)pr, (unsigned)pl,
-                         (unsigned long)cd, (unsigned long)usb_audio_port_capture_underruns(), (unsigned)cl,
-                         (unsigned long)s_failEvents);
-            }
-            lastLog = now;
-            s_inFrames = s_outFrames = s_inPeak = s_outPeak = 0;
+    }
+}
+
+/* The statistics, every kLogMs, from a task of their own: a log line takes
+ * tens of milliseconds on the UART, and in the host task every one of them
+ * was a frame without a packet. */
+void log_task(void *)
+{
+    uint32_t prevFrame = hcd_frame_number(0);
+    uint32_t pIn = 0, pOut = 0, pInPk = 0, pOutPk = 0, pInEmpty = 0, pOutEmpty = 0, pSilent = 0;
+    TickType_t wake = xTaskGetTickCount();
+    for (;;) {
+        vTaskDelayUntil(&wake, pdMS_TO_TICKS(kLogMs));
+        const uint32_t frame = hcd_frame_number(0);
+        const uint32_t frames = (frame - prevFrame) & 0x3FFFu;   // the controller counts 14 bits
+        prevFrame = frame;
+        const uint32_t in = s_st.inFrames.load(), out = s_st.outFrames.load();
+        const uint32_t inPk = s_st.inPackets.load(), outPk = s_st.outPackets.load();
+        const uint32_t inEmpty = s_st.inEmpty.load(), outEmpty = s_st.outEmpty.load();
+        const uint32_t silent = s_st.outSilent.load();
+        if (!s_streaming) {
+            pIn = in, pOut = out, pInPk = inPk, pOutPk = outPk, pInEmpty = inEmpty, pOutEmpty = outEmpty;
+            pSilent = silent;
+            continue;
         }
+        const float secs = frames / 1000.0f;
+        if (s_test) {
+            ESP_LOGI(TAG, "loopback: in %lu out %lu fr/s | ok %lu corrupt %lu zero %lu | jumps %lu lost %lu "
+                     "repeated %lu | rtt %ld fr",
+                     (unsigned long)((in - pIn) / secs), (unsigned long)((out - pOut) / secs),
+                     (unsigned long)s_st.ok.load(), (unsigned long)s_st.corrupt.load(),
+                     (unsigned long)s_st.zero.load(), (unsigned long)s_st.jumps.load(),
+                     (unsigned long)s_st.lost.load(), (unsigned long)s_st.repeated.load(),
+                     (long)s_st.rttFrames.load());
+        } else {
+            uint32_t pu = 0, pr = 0, cd = 0;
+            size_t pl = 0, cl = 0;
+            usb_audio_port_stats(&pu, &pr, &cd, &pl, &cl);
+            ESP_LOGI(TAG, "in %lu fr/s peak %lu | out %lu fr/s peak %lu | play under %lu refused %lu level %u"
+                     " | cap dropped %lu under %lu level %u",
+                     (unsigned long)((in - pIn) / secs), (unsigned long)s_st.inPeak.exchange(0),
+                     (unsigned long)((out - pOut) / secs), (unsigned long)s_st.outPeak.exchange(0),
+                     (unsigned long)pu, (unsigned long)pr, (unsigned)pl,
+                     (unsigned long)cd, (unsigned long)usb_audio_port_capture_underruns(), (unsigned)cl);
+        }
+        ESP_LOGI(TAG, "usb: %lu frames | packets in %lu out %lu | empty in %lu out %lu | silent out %lu | fail %lu",
+                 (unsigned long)frames, (unsigned long)(inPk - pInPk), (unsigned long)(outPk - pOutPk),
+                 (unsigned long)(inEmpty - pInEmpty), (unsigned long)(outEmpty - pOutEmpty),
+                 (unsigned long)(silent - pSilent), (unsigned long)s_st.fails.load());
+        pIn = in, pOut = out, pInPk = inPk, pOutPk = outPk, pInEmpty = inEmpty, pOutEmpty = outEmpty;
+        pSilent = silent;
     }
 }
 
@@ -239,11 +309,27 @@ extern "C" void tuh_audio_mount_cb(uint8_t idx)
     s_mountAt = xTaskGetTickCount();
 }
 
+extern "C" void tuh_audio_capture_cb(uint8_t, uint8_t, uint16_t xferred_bytes)
+{
+    add(s_st.inPackets, 1);
+    if (xferred_bytes == 0) add(s_st.inEmpty, 1);
+}
+
+/* Called before the next packet is taken from the FIFO: with less than a
+ * packet in it, that packet goes out as silence. */
+extern "C" void tuh_audio_playback_cb(uint8_t idx, uint8_t stream_idx, uint16_t xferred_bytes)
+{
+    add(s_st.outPackets, 1);
+    if (xferred_bytes == 0) add(s_st.outEmpty, 1);
+    if (kFifoFrames - tuh_audio_write_available(idx, stream_idx) < s_packetFrames) add(s_st.outSilent, 1);
+}
+
 extern "C" void tuh_audio_umount_cb(uint8_t idx)
 {
     ESP_LOGI(TAG, "audio device unmounted: idx %u", idx);
     if (idx != s_dev) return;
     if (s_out.on) usb_audio_input_open_cb(false, nullptr);
+    s_streaming = false;
     s_dev = TUSB_INDEX_INVALID_8;
     s_pendingMount = TUSB_INDEX_INVALID_8;
     s_in = Stream{};
@@ -255,11 +341,11 @@ extern "C" void tuh_audio_event_cb(uint8_t idx, uint8_t stream_idx, tuh_audio_ev
 {
     if (event != TUH_AUDIO_EVENT_START_COMPLETE && event != TUH_AUDIO_EVENT_STOP_COMPLETE) {
         // A failed transfer stops the stream; it is configured still, so starting it resumes it.
-        s_failEvents++;
+        add(s_st.fails, 1);
         ESP_LOGW(TAG, "stream %u transfer failed: %u, restarting", stream_idx, result);
         tuh_audio_start(idx, stream_idx);
     } else if (result != XFER_RESULT_SUCCESS) {
-        s_failEvents++;
+        add(s_st.fails, 1);
         ESP_LOGW(TAG, "stream %u %s failed: %u", stream_idx,
                  event == TUH_AUDIO_EVENT_START_COMPLETE ? "start" : "stop", result);
     }
@@ -290,22 +376,7 @@ extern "C" esp_err_t usb_host_audio_start(bool loopback_test)
         return ret;
     }
 
-    usb_phy_config_t phy = {};
-    phy.controller = USB_PHY_CTRL_OTG;
-    phy.target = USB_PHY_TARGET_INT;
-    phy.otg_mode = USB_OTG_MODE_HOST;
-    phy.otg_speed = USB_PHY_SPEED_UNDEFINED;
-    ret = usb_new_phy(&phy, &s_phy);
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "host PHY: %s", esp_err_to_name(ret));
-        return ret;
-    }
-    const tusb_rhport_init_t init = {TUSB_ROLE_HOST, TUSB_SPEED_FULL};
-    if (!tusb_rhport_init(0, &init)) {
-        ESP_LOGE(TAG, "TinyUSB host init failed");
-        return ESP_FAIL;
-    }
-    xTaskCreatePinnedToCore(host_task, "usbh_audio", 4096, nullptr, CONFIG_UAC_SPK_TASK_PRIORITY, nullptr, 1);
-    ESP_LOGI(TAG, "host role up, waiting for an audio device");
+    xTaskCreatePinnedToCore(host_task, "usbh_audio", 4096, nullptr, kTaskPriority, nullptr, 1);
+    xTaskCreate(log_task, "usbh_log", 3072, nullptr, 1, nullptr);
     return ESP_OK;
 }

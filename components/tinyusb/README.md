@@ -42,9 +42,18 @@ Master's driver was rewritten, holds both directions, and ships `audio_host`
   stack initialised, the reinstall did nothing and the board stayed off the
   bus. `main/CMakeLists.txt` refuses to configure without it.
 
+- **The host's feedback range** (`src/class/audio/audio_host.c`,
+  `tuh_audio_configure` and `audioh_feedback_received`): a playback feedback
+  value is taken anywhere within the nominal rate +-1 frame, as USB 2.0
+  5.12.4.2 allows. Upstream took whole frames only (44..45 at 44.1 kHz) and
+  dropped the rest; a device whose per-interval feedback scatters around
+  44.1 lost its low values, the host kept the last high one and sent 44160
+  frames a second to a device measuring 44100, whose ring overflowed.
+
 ## Moving the pin
 
-1. Copy upstream `src/` over `src/`, prune it as above, re-apply the three patches.
+1. Copy upstream `src/` over `src/`, prune it as above, re-apply the four patches.
 2. Update the commit here and the source list in `CMakeLists.txt`.
 3. Prove the device profiles again on Linux, macOS and Windows (smoke,
-   `usb_mode_cycle`, `audio_loopback`, `latency`, a long UAC stream).
+   `usb_mode_cycle`, `audio_loopback`, `latency`, a long UAC stream), and the
+   host role against another CrossPad (SysEx `1B 04`, its loopback test).

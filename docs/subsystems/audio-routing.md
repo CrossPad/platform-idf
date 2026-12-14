@@ -288,6 +288,54 @@ To check all of the above on a bench: `crosspad-hil audio route` probes every
 10 s while `pw-play` loops a tone into "CrossPad Output" and a MIDI storm
 plays the pads.
 
+## The ESP port as a USB audio host
+
+SysEx `F0 7D 1B 03 F7` (the mode byte the profiles use) turns the ESP port into
+a USB host for one audio interface (`main/usb_host_audio.cpp`, TinyUSB's
+`audio_host`, UAC1 and UAC2); `1B 04` does the same with the loopback test
+below. The board does not know what it hosts: it takes, per direction, the
+first 16-bit configuration at the engine rate, stereo before mono, as a
+computer would. What the device captures enters the mixer as the "USB"
+channel through the same playback ring and resampler as a computer's
+playback; the mixer's USB bus goes to the device at the rate its feedback
+asks. The device stack is released first (`usb_config_manager_release_port()`),
+so the board has no USB MIDI or CDC of its own meanwhile; a profile request in
+the host role restarts the board, which comes back as a device. The port has
+to give 5 V: the r2.1 STM firmware does not switch it on yet.
+
+Timing, each measured against another CrossPad as the device (2026-12-14):
+
+- **The stack is initialised in the host task, on core 1,** so the
+  controller's interrupt is allocated there. From core 0 a packet went out a
+  frame late twice a second, in step with the STM heartbeat's esp_timer.
+- **The host task runs at 20, above `audio_rt`.** Each isochronous transfer is
+  re-armed from the task after the last completed; a re-arm in a later frame
+  loses that frame's packet. At 15, 4 more frames in 2000 carried none.
+- **Statistics are logged from a task of their own** (`usbh_log`, every 2 s):
+  in the host task each log line took 28-48 frames without a packet.
+- **The feedback is taken within the nominal rate +-1 frame** (the vendored
+  TinyUSB's fourth patch, see its README). The board as a device answers this
+  host with its per-interval feedback, which scatters 43.1-45.1 frames around
+  a correct mean; upstream dropped what fell below 44 and sent 44160 frames a
+  second to a device playing 44100.
+
+With all four, ten minutes of pads played both ways: 2000 packets in 2000
+frames each way, no underrun or overflow in either ring.
+
+### The loopback test (`1B 04`, `mic_src 4`)
+
+`mic_src 4` (`USB_AUDIO_CAPTURE_LOOPBACK`, SysEx `F0 7D 1D 02 04 F7`) makes a
+board in the device role send back what its host plays, frame for frame
+(`usb_audio_port_loopback_write()`), so the link can be checked bit for bit.
+A host started with `1B 04` plays a pattern -- the left sample counts frames,
+the right one is a hash of it, so silence never passes -- and checks what comes
+back: `loopback: in/out fr/s | ok corrupt zero | jumps lost repeated | rtt`,
+then `usb: frames | packets in/out | empty | silent out | fail`. Every frame
+that came back was intact (`corrupt 0`); a gap in the count is a packet that
+was not carried, not bad data. The device's own capture clock still sends its
+nominal rate, so a test over minutes also measures the two boards' clocks
+against each other.
+
 ## What is actually on each ADC input (measured 2026-10-04)
 
 The preset names above are older than this measurement and two of them are

@@ -190,8 +190,8 @@ typedef struct {
   // which integrates fractional frames across feedback updates.
   uint32_t nominal_frames_q16;
   uint32_t target_frames_q16;
-  uint16_t feedback_min_frames;
-  uint16_t feedback_max_frames;
+  uint32_t feedback_min_q16;
+  uint32_t feedback_max_q16;
   uint16_t rem_acc;
   bool     feedback_opened;
 } audioh_playback_t;
@@ -839,9 +839,7 @@ static void audioh_feedback_received(tuh_audio_stream_t *s, uint32_t xferred_byt
     return;
   }
 
-  const uint32_t feedback_min_q16 = (uint32_t)playback->feedback_min_frames << 16;
-  const uint32_t feedback_max_q16 = (uint32_t)playback->feedback_max_frames << 16;
-  if (feedback_q16 < feedback_min_q16 || feedback_q16 > feedback_max_q16) {
+  if (feedback_q16 < playback->feedback_min_q16 || feedback_q16 > playback->feedback_max_q16) {
     TU_LOG_DRV("  AUDIO feedback out of range: 0x%08lx\r\n", (unsigned long)feedback_q16);
     return;
   }
@@ -2078,8 +2076,13 @@ bool tuh_audio_configure(uint8_t dev_idx, uint8_t stream_idx, uint8_t config_idx
     audioh_playback_t *playback   = &p_audio->playback;
     playback->nominal_frames_q16  = audioh_nominal_frames_q16(cfg.sample_rate, as->ep_interval, s->daddr);
     playback->target_frames_q16   = playback->nominal_frames_q16;
-    playback->feedback_min_frames = (uint16_t)((cfg.sample_rate - 1u) / frame_div);
-    playback->feedback_max_frames = (uint16_t)(cfg.sample_rate / frame_div + 1u);
+    // CrossPad: a feedback value may be the nominal rate +-1 frame (USB 2.0 5.12.4.2, FMT-2.0 2.3.1.1).
+    // Upstream accepted whole frames only, 44..45 at 44.1 kHz: a device whose per-interval
+    // value scatters around 44.1 had its low ones dropped and the last high one kept, and was sent
+    // 44160 frames a second while it measured 44100.
+    const uint32_t nominal_fb_q16 = (uint32_t)(((uint64_t)cfg.sample_rate << 16) / frame_div);
+    playback->feedback_min_q16    = nominal_fb_q16 - (1u << 16);
+    playback->feedback_max_q16    = nominal_fb_q16 + (1u << 16);
     playback->rem_acc             = 0;
   }
   if (s->dir == TUSB_DIR_IN) {
