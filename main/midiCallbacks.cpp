@@ -3,6 +3,7 @@
 #include "CrosspadPlatform.hpp"
 #include "usb_config_manager.h"
 #include "usb_host_audio.h"
+#include "usb_host_hid.h"
 #include "audio_route_control.h"
 #include "companion_sysex.h"
 #include "touch_trace.h"
@@ -756,6 +757,8 @@ void uartLoop(void *pvParameters)
         }
         // The STM found a device on the ESP port, or it has gone (usb_mouse.cpp's notice).
         usb_host_audio_poll();
+        // A mouse or keyboard the ESP port hosts: its frames go where the STM's go.
+        usb_host_hid_poll();
         if (s_pending_usb_mode >= 0 && usb_host_audio_active()) {
             // A device profile asked for in the host role: the device stack back first.
             ESP_LOGW("MIDI", "USB device profile requested in the host role: leaving it");

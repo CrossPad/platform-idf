@@ -26,6 +26,27 @@ source is on the ESP port, and since STM 1.29 it first gives the partner
 there stays the host. The ESP port works the same way round, and there the
 ESP is the host: [audio-routing.md](audio-routing.md#the-esp-port-as-a-usb-audio-host).
 
+## A mouse or keyboard on the ESP port
+
+In the ESP's host role, a mouse or a keyboard on the ESP port works as one on
+the STM port does (`main/usb_host_hid.cpp`, TinyUSB's `hid_host`). The STM's
+translation was ported to crosspad-core (`crosspad/input/HidHostInput.hpp`,
+from the STM's `hid_mouse.c`, `hid_keyboard.c`, `mouse.c` and `keyboard.c`).
+It turns the reports into the STM's own `MOUSE`, `KEY` and `KEY_PAD` frames,
+and the MIDI task hands those to `Stm32MessageHandler`: the cursor, the wheel,
+typing and the pad block go through `usb_mouse.cpp` and `usb_keyboard.cpp`
+unchanged. The right button and Escape are ORed into the power button's
+sample in `main.cpp` (`usb_host_hid_back_held()`).
+
+As on the STM:
+
+- mice are read in the report protocol, with their report descriptor parsed;
+- a boot mouse whose descriptor gives no layout is put in the boot protocol;
+- keyboards are put in the boot protocol.
+
+No hub (`CFG_TUH_HUB=0`), so it is one device at a time. A combined receiver
+with keyboard and mouse interfaces counts as one device.
+
 ## The keyboard's pad block
 
 The STM sends `KEY_PAD` besides `KEY` for each of the sixteen keys, so a key

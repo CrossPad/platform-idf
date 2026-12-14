@@ -293,7 +293,8 @@ plays the pads.
 SysEx `F0 7D 1B 03 F7` (the mode byte the profiles use) turns the ESP port into
 a USB host for one audio interface (`main/usb_host_audio.cpp`, TinyUSB's
 `audio_host`, UAC1 and UAC2); `1B 04` does the same with the loopback test
-below. The board does not know what it hosts: it takes, per direction, the
+below. A mouse or keyboard there works too:
+[usb-host-port.md](usb-host-port.md#a-mouse-or-keyboard-on-the-esp-port). The board does not know what it hosts: it takes, per direction, the
 first 16-bit configuration at the engine rate, stereo before mono, as a
 computer would. What the device captures enters the mixer as the "USB"
 channel through the same playback ring and resampler as a computer's

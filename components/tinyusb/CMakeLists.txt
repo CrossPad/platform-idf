@@ -24,6 +24,7 @@ idf_component_register(
         "src/class/cdc/cdc_host.c"
         "src/class/midi/midi_host.c"
         "src/class/audio/audio_host.c"
+        "src/class/hid/hid_host.c"
         "src/portable/synopsys/dwc2/dcd_dwc2.c"
         "src/portable/synopsys/dwc2/hcd_dwc2.c"
         "src/portable/synopsys/dwc2/dwc2_common.c"

@@ -1,5 +1,6 @@
 #include "usb_host_audio.h"
 #include "usb_host_midi.h"
+#include "usb_host_hid.h"
 #include "usb_config_manager.h"
 #include "usb_audio_bridge.h"
 #include "usb_audio_port.h"
@@ -246,7 +247,7 @@ void host_task(void *)
         ESP_LOGE(TAG, "TinyUSB host init failed");
         vTaskDelete(nullptr);
     }
-    ESP_LOGI(TAG, "host role up, waiting for an audio device");
+    ESP_LOGI(TAG, "host role up, waiting for a device");
     while (!s_stop.load()) {
         tuh_task_ext(1, false);
         if (s_pendingMount != TUSB_INDEX_INVALID_8 &&
@@ -407,6 +408,7 @@ extern "C" esp_err_t usb_host_audio_start(bool loopback_test)
     if (!s_taskDone) s_taskDone = xSemaphoreCreateCounting(2, 0);
     s_stop = false;
     usb_host_midi_init();
+    usb_host_hid_init();
     xTaskCreatePinnedToCore(host_task, "usbh_audio", 4096, nullptr, kTaskPriority, nullptr, 1);
     xTaskCreate(log_task, "usbh_log", 3072, nullptr, 1, &s_logTask);
     return ESP_OK;
@@ -420,6 +422,7 @@ extern "C" esp_err_t usb_host_audio_stop(void)
     xTaskNotifyGive(s_logTask);
     for (int i = 0; i < 2; i++) xSemaphoreTake(s_taskDone, portMAX_DELAY);
     usb_host_midi_deinit();
+    usb_host_hid_deinit();
     usb_audio_bridge_deinit();
     crosspad::IdfI2sInput::setSuppressed(false);
     const esp_err_t ret = usb_config_manager_reclaim_port();
