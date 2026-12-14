@@ -79,6 +79,8 @@ public:
         uint32_t (*streamWrite)(const uint8_t *data, uint32_t length);
     };
     static void setBackend(const Backend &backend);
+    /** Back to TinyUSB's device MIDI class, when the host role ends. */
+    static void useDeviceBackend();
 
 private:
     bool initialized;

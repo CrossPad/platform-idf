@@ -21,6 +21,10 @@ extern "C" {
 /** Before the host stack starts: the queues, and the transport switched over. */
 void usb_host_midi_init(void);
 
+/** After the host stack is down: the transport back on the device class, still
+ *  blocked until the device stack is up again (usb_config_manager_reclaim_port). */
+void usb_host_midi_deinit(void);
+
 /** From the host task, every pass: received packets in, queued messages out. */
 void usb_host_midi_pump(void);
 

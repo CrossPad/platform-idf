@@ -460,6 +460,17 @@ esp_err_t usb_config_manager_release_port(void)
     return tinyusb_driver_uninstall();
 }
 
+esp_err_t usb_config_manager_reclaim_port(void)
+{
+#ifdef BSP_BOARD_CROSSPAD_S3
+    const esp_err_t ret = s_current_mode == USB_MODE_AUDIO ? install_tinyusb_audio() : install_tinyusb_default();
+#else
+    const esp_err_t ret = install_tinyusb_default();
+#endif
+    midi::EspTinyUsbMidiTransport::setTxBlocked(false);
+    return ret;
+}
+
 usb_mode_t usb_config_manager_get_mode(void)
 {
     return s_current_mode;

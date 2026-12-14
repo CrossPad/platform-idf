@@ -299,16 +299,35 @@ computer would. What the device captures enters the mixer as the "USB"
 channel through the same playback ring and resampler as a computer's
 playback; the mixer's USB bus goes to the device at the rate its feedback
 asks. The device stack is released first (`usb_config_manager_release_port()`),
-so the board has no USB MIDI or CDC of its own meanwhile; a profile request in
-the host role restarts the board, which comes back as a device. The device's
+so the board has no USB MIDI or CDC of its own meanwhile; `usb_host_audio_stop()`
+deinitialises the host and reinstalls the device stack in the profile it had
+(`usb_config_manager_reclaim_port()`), and a profile request in the host role
+does the same before it switches. The device's
 USB MIDI port, if it has one, takes the place of the board's own
 (`main/usb_host_midi.cpp`, TinyUSB's `midi_host`): `USB_MIDI` reads and writes
 it through the transport's backend (`EspTinyUsbMidiTransport::setBackend()`),
 so the pads' notes go to the device and its notes play the pads, as with a
 computer. The host task moves the packets; two 128-entry queues sit between it
 and the MIDI task, and the `usb:` log line counts `midi in`, `out` and
-`dropped`. The port has
-to give 5 V: the r2.1 STM firmware does not switch it on yet.
+`dropped`.
+
+**On PCB r2.1 the role follows what is plugged in** (STM 1.29, `usb_port.c`
+there). The ESP port has no power of its own; with a 5 V source on the STM
+port (a computer, a 5 V charger) and nothing powering the ESP port, the STM
+presents Rp on the ESP port's CC lines for 8 ms every ~450 ms. A partner
+that shows Rd for 120 ms is then given 200 ms of Rd (Try.SNK): a phone or a
+computer, which can be a source, shows Rp or brings its own VBUS in that time
+and stays the host, with the board as its device, as before. A partner that
+stays a sink gets the STM port's 5 V passed through both eFuses (at most
+1.5 A, only while that source is 5 V class), and the STM sends
+`F0 7D 24 02 F7` (`CROSSPAD_USB_HOST_NOTICE_ESP_ON`): the MIDI task starts
+the host role. Unplugged, or the source gone: `24 03` (`_ESP_OFF`), and the
+board is a device again, in its old profile, with no restart. An ESP that
+boots while the STM already powers a sink there reads `REG_PWR_ESP_PORT`
+(state 4 = host) and takes the host role on its own. `REG_CTL_USB_HOST`
+bit 1 cleared turns the ESP port's source off. A board on battery alone
+cannot power the port (the BQ25895 boosts onto PMID, which reaches no port),
+and on r2.0 `1B 03` with an external 5 V is still the only way.
 
 Timing, each measured against another CrossPad as the device (2026-12-14):
 

@@ -6,10 +6,13 @@
 #include "IdfI2sInput.hpp"
 #include "i2s_driver.h"
 #include "audio/audio_task.h"
+#include "stm32_i2c.h"
+#include "stm32_reg_map.h"
 #include "esp_log.h"
 #include "esp_private/usb_phy.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "tusb.h"
 #include "host/hcd.h"
 #include <atomic>
@@ -35,9 +38,16 @@ struct Stream {
     bool on = false;
 };
 
+/* REG_PWR_ESP_PORT b7:5: the STM powers a sink on the ESP port and wants it hosted. */
+constexpr uint8_t kStmPortHost = 4;
+
 usb_phy_handle_t s_phy;
 std::atomic<bool> s_active{false};
 std::atomic<bool> s_streaming{false};
+std::atomic<bool> s_stop{false};       // the host and log tasks end their loops
+std::atomic<int> s_request{0};         // 1 start, -1 stop: carried out by usb_host_audio_poll()
+SemaphoreHandle_t s_taskDone;          // given by each of the two tasks as it ends
+TaskHandle_t s_logTask;
 bool s_test;
 
 // Everything below is the host task's alone: TinyUSB calls back from tuh_task().
@@ -237,7 +247,7 @@ void host_task(void *)
         vTaskDelete(nullptr);
     }
     ESP_LOGI(TAG, "host role up, waiting for an audio device");
-    for (;;) {
+    while (!s_stop.load()) {
         tuh_task_ext(1, false);
         if (s_pendingMount != TUSB_INDEX_INVALID_8 &&
             xTaskGetTickCount() - s_mountAt >= pdMS_TO_TICKS(kMountSettleMs)) {
@@ -249,6 +259,12 @@ void host_task(void *)
         if (s_out.on) pump_out();
         usb_host_midi_pump();
     }
+    // The device, if any, is unmounted on the way (its callbacks run here), then the controller and the PHY go.
+    tusb_deinit(0);
+    usb_del_phy(s_phy);
+    s_phy = nullptr;
+    xSemaphoreGive(s_taskDone);
+    vTaskDelete(nullptr);
 }
 
 /* The statistics, every kLogMs, from a task of their own: a log line takes
@@ -258,9 +274,10 @@ void log_task(void *)
 {
     uint32_t prevFrame = hcd_frame_number(0);
     uint32_t pIn = 0, pOut = 0, pInPk = 0, pOutPk = 0, pInEmpty = 0, pOutEmpty = 0, pSilent = 0;
-    TickType_t wake = xTaskGetTickCount();
     for (;;) {
-        vTaskDelayUntil(&wake, pdMS_TO_TICKS(kLogMs));
+        // Woken early by usb_host_audio_stop(): it ends before the controller does.
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(kLogMs));
+        if (s_stop.load()) break;
         const uint32_t frame = hcd_frame_number(0);
         const uint32_t frames = (frame - prevFrame) & 0x3FFFu;   // the controller counts 14 bits
         prevFrame = frame;
@@ -304,6 +321,8 @@ void log_task(void *)
         pIn = in, pOut = out, pInPk = inPk, pOutPk = outPk, pInEmpty = inEmpty, pOutEmpty = outEmpty;
         pSilent = silent;
     }
+    xSemaphoreGive(s_taskDone);
+    vTaskDelete(nullptr);
 }
 
 }  // namespace
@@ -366,7 +385,7 @@ extern "C" esp_err_t usb_host_audio_start(bool loopback_test)
 {
     if (s_active.exchange(true)) return ESP_OK;
     s_test = loopback_test;
-    ESP_LOGW(TAG, "leaving the device role for the host role (a restart brings it back)");
+    ESP_LOGW(TAG, "leaving the device role for the host role");
     esp_err_t ret = usb_config_manager_release_port();
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "releasing the device stack: %s", esp_err_to_name(ret));
@@ -378,12 +397,61 @@ extern "C" esp_err_t usb_host_audio_start(bool loopback_test)
     crosspad::IdfI2sInput::setSuppressed(true);
     ret = usb_audio_bridge_init();
     if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "audio bridge: %s", esp_err_to_name(ret));
+        ESP_LOGE(TAG, "audio bridge: %s; back to the device role", esp_err_to_name(ret));
+        crosspad::IdfI2sInput::setSuppressed(false);
+        usb_config_manager_reclaim_port();
+        s_active = false;
         return ret;
     }
 
+    if (!s_taskDone) s_taskDone = xSemaphoreCreateCounting(2, 0);
+    s_stop = false;
     usb_host_midi_init();
     xTaskCreatePinnedToCore(host_task, "usbh_audio", 4096, nullptr, kTaskPriority, nullptr, 1);
-    xTaskCreate(log_task, "usbh_log", 3072, nullptr, 1, nullptr);
+    xTaskCreate(log_task, "usbh_log", 3072, nullptr, 1, &s_logTask);
     return ESP_OK;
+}
+
+extern "C" esp_err_t usb_host_audio_stop(void)
+{
+    if (!s_active.load()) return ESP_OK;
+    ESP_LOGW(TAG, "leaving the host role for the device role");
+    s_stop = true;
+    xTaskNotifyGive(s_logTask);
+    for (int i = 0; i < 2; i++) xSemaphoreTake(s_taskDone, portMAX_DELAY);
+    usb_host_midi_deinit();
+    usb_audio_bridge_deinit();
+    crosspad::IdfI2sInput::setSuppressed(false);
+    const esp_err_t ret = usb_config_manager_reclaim_port();
+    if (ret != ESP_OK) ESP_LOGE(TAG, "device stack back: %s", esp_err_to_name(ret));
+    s_active = false;
+    return ret;
+}
+
+extern "C" void usb_host_audio_request(bool host)
+{
+    s_request.store(host ? 1 : -1);
+}
+
+extern "C" void usb_host_audio_poll(void)
+{
+    // A start waits for the audio engine: the bridge needs both I2S interfaces (at boot the
+    // STM's register is read before they are up). Asked again on the next pass.
+    if (s_request.load() > 0) {
+        for (int i = 0; i < BSP_I2S_INTERFACE_MAX; i++) {
+            if (!bsp_i2s_get_tx_handle((bsp_i2s_interface_t)i) || !bsp_i2s_get_rx_handle((bsp_i2s_interface_t)i)) return;
+        }
+    }
+    const int r = s_request.exchange(0);
+    if (r > 0) usb_host_audio_start(false);
+    else if (r < 0) usb_host_audio_stop();
+}
+
+extern "C" void usb_host_audio_sync(void)
+{
+    uint8_t v = 0;
+    if (stm32_i2c_read_u8(REG_PWR_ESP_PORT, &v) == ESP_OK && (v >> 5) == kStmPortHost) {
+        ESP_LOGI(TAG, "the STM powers a device on the ESP port: hosting it");
+        usb_host_audio_request(true);
+    }
 }

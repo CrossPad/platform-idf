@@ -62,12 +62,22 @@ const midi::EspTinyUsbMidiTransport::Backend kBackend = {
 
 extern "C" void usb_host_midi_init(void)
 {
-    s_rx = xQueueCreate(kQueueDepth, 4);
-    s_tx = xQueueCreate(kQueueDepth, sizeof(Message));
+    // Made once and kept: a sender that got past the TX gate may still be in a queue call.
+    if (!s_rx) s_rx = xQueueCreate(kQueueDepth, 4);
+    if (!s_tx) s_tx = xQueueCreate(kQueueDepth, sizeof(Message));
     configASSERT(s_rx && s_tx);
+    xQueueReset(s_rx);
+    xQueueReset(s_tx);
     midi::EspTinyUsbMidiTransport::setBackend(kBackend);
     // Closed while the device stack was released; the host backend takes it from here.
     midi::EspTinyUsbMidiTransport::setTxBlocked(false);
+}
+
+extern "C" void usb_host_midi_deinit(void)
+{
+    midi::EspTinyUsbMidiTransport::setTxBlocked(true);
+    s_mounted.store(false, std::memory_order_release);
+    midi::EspTinyUsbMidiTransport::useDeviceBackend();
 }
 
 extern "C" void usb_host_midi_pump(void)

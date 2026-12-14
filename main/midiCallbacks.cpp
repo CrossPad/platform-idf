@@ -609,6 +609,8 @@ void uartLoop(void *pvParameters)
     // Woken by every chunk the UART event task stores (see the wait at the
     // bottom of the loop).
     midi::EspStm32MidiTransport::wakeOnRx(xTaskGetCurrentTaskHandle());
+    // A device the STM powered on the ESP port before this boot is hosted again.
+    usb_host_audio_sync();
 #endif
 
     // Initialize USB MIDI — listen on all channels
@@ -752,10 +754,12 @@ void uartLoop(void *pvParameters)
             s_pending_usb_host = 0;
             usb_host_audio_start(test);
         }
+        // The STM found a device on the ESP port, or it has gone (usb_mouse.cpp's notice).
+        usb_host_audio_poll();
         if (s_pending_usb_mode >= 0 && usb_host_audio_active()) {
-            // The device stack is gone; a restart is what brings it back.
-            ESP_LOGW("MIDI", "USB device profile requested in the host role: restarting");
-            esp_restart();
+            // A device profile asked for in the host role: the device stack back first.
+            ESP_LOGW("MIDI", "USB device profile requested in the host role: leaving it");
+            usb_host_audio_stop();
         }
         if (s_pending_usb_mode >= 0) {
             usb_mode_t mode = (usb_mode_t)s_pending_usb_mode;

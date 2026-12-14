@@ -49,6 +49,11 @@ void EspTinyUsbMidiTransport::setBackend(const Backend &b)
     s_backend.store(&b, std::memory_order_release);
 }
 
+void EspTinyUsbMidiTransport::useDeviceBackend()
+{
+    s_backend.store(&s_device_backend, std::memory_order_release);
+}
+
 // Static member definitions
 QueueHandle_t EspTinyUsbMidiTransport::usb_midi_rx_queue = NULL;
 bool EspTinyUsbMidiTransport::queue_initialized = false;

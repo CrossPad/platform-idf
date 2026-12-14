@@ -20,6 +20,12 @@ device.
 A hub works: a mouse and a keyboard at once, MIDI and CDC from the first
 device that has them. HID pipes take the host channels MIDI and CDC leave.
 
+The STM probes its port for a device (Rp on CC) only while a 5 V class
+source is on the ESP port, and since STM 1.29 it first gives the partner
+200 ms to be the source itself (Try.SNK): a phone or a computer plugged in
+there stays the host. The ESP port works the same way round, and there the
+ESP is the host: [audio-routing.md](audio-routing.md#the-esp-port-as-a-usb-audio-host).
+
 ## The keyboard's pad block
 
 The STM sends `KEY_PAD` besides `KEY` for each of the sixteen keys, so a key
