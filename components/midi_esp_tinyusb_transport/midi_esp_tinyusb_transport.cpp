@@ -19,6 +19,36 @@ static std::atomic<bool> s_host_deaf{false};
 
 BEGIN_MIDI_NAMESPACE
 
+static bool device_mounted()
+{
+    return tud_midi_mounted();
+}
+
+static bool device_packet_read(uint8_t packet[4])
+{
+    return tud_midi_available() && tud_midi_packet_read(packet);
+}
+
+static uint32_t device_stream_write(const uint8_t *data, uint32_t length)
+{
+    return tud_midi_stream_write(0, data, length);
+}
+
+static const EspTinyUsbMidiTransport::Backend s_device_backend = {
+    device_mounted, device_packet_read, device_stream_write,
+};
+static std::atomic<const EspTinyUsbMidiTransport::Backend *> s_backend{&s_device_backend};
+
+static const EspTinyUsbMidiTransport::Backend &backend()
+{
+    return *s_backend.load(std::memory_order_acquire);
+}
+
+void EspTinyUsbMidiTransport::setBackend(const Backend &b)
+{
+    s_backend.store(&b, std::memory_order_release);
+}
+
 // Static member definitions
 QueueHandle_t EspTinyUsbMidiTransport::usb_midi_rx_queue = NULL;
 bool EspTinyUsbMidiTransport::queue_initialized = false;
@@ -123,19 +153,20 @@ bool EspTinyUsbMidiTransport::sendMidiPacket(uint8_t* message, uint8_t length)
     // those stalled ticks were 2-3 ms per message in front of the next pad's
     // note in uartLoop. So once a send has given up, a channel message tries
     // once and is dropped until one fits again: it is one whole USB packet,
-    // which tud_midi_stream_write takes entirely or not at all. SysEx keeps
+    // which the stream write takes entirely or not at all. SysEx keeps
     // the wait -- it comes here a byte at a time, and one byte lost would
     // corrupt the frame.
-    uint32_t written = tud_midi_stream_write(0, message, length);
+    const Backend &b = backend();
+    uint32_t written = b.streamWrite(message, length);
     const bool channel_msg = message[0] >= 0x80 && message[0] < 0xF0;
     uint8_t stalled_ticks =
         (written == 0 && channel_msg && s_host_deaf.load(std::memory_order_relaxed)) ? 3 : 0;
     while (written < length && stalled_ticks < 3) {
-        if (!tud_midi_mounted()) {
+        if (!b.mounted()) {
             return false;
         }
         vTaskDelay(1);
-        uint32_t n = tud_midi_stream_write(0, message + written, length - written);
+        uint32_t n = b.streamWrite(message + written, length - written);
         if (n == 0) {
             stalled_ticks++;
         } else {
@@ -212,7 +243,7 @@ void EspTinyUsbMidiTransport::write(uint8_t data)
         return;
     }
 
-    if (!tud_midi_mounted()) {
+    if (!backend().mounted()) {
         midi_out_index = 0;
         midi_out_length = 0;
         return;
@@ -263,7 +294,7 @@ void EspTinyUsbMidiTransport::write(const uint8_t* data, size_t length)
         return;
     }
 
-    if (!tud_midi_mounted()) {
+    if (!backend().mounted()) {
         return;
     }
 
@@ -333,24 +364,25 @@ void EspTinyUsbMidiTransport::poll()
     }
 
     // Update connection status
-    usb_midi_connected = tud_midi_mounted();
+    const Backend &b = backend();
+    usb_midi_connected = b.mounted();
 
     if (!usb_midi_connected) {
         return;
     }
 
     // Poll for available MIDI data
-    while (tud_midi_available()) {
-        // Backpressure: a packet carries at most 3 data bytes. If the queue
-        // can't take a whole packet, leave it in the TinyUSB FIFO — once the
-        // FIFO fills the endpoint NAKs and the host retries, so a burst is
-        // throttled instead of dropped. The parser drains the queue right
-        // after poll() and the next iteration picks the FIFO back up.
-        if (uxQueueSpacesAvailable(usb_midi_rx_queue) < 3) {
+    // Backpressure: a packet carries at most 3 data bytes. If the queue
+    // can't take a whole packet, leave it in the TinyUSB FIFO — once the
+    // FIFO fills the endpoint NAKs and the host retries, so a burst is
+    // throttled instead of dropped. The parser drains the queue right
+    // after poll() and the next iteration picks the FIFO back up.
+    while (uxQueueSpacesAvailable(usb_midi_rx_queue) >= 3) {
+        uint8_t packet[4];
+        if (!b.packetRead(packet)) {
             break;
         }
-        uint8_t packet[4];
-        if (tud_midi_packet_read(packet)) {
+        {
             // CIN (Code Index Number) determines how many data bytes are valid.
             // Using packet[i]!=0 is WRONG — 0x00 is a valid MIDI data byte.
             static const uint8_t cin_to_len[] = {

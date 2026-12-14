@@ -63,6 +63,23 @@ public:
     static void setTxBlocked(bool blocked);
     static bool txBlocked();
 
+    /**
+     * @brief The USB stack the bytes go through.
+     *
+     * By default TinyUSB's device MIDI class, to the computer this board is
+     * plugged into. The ESP port's host role installs its own, which carries
+     * them to and from the device it hosts. Swap it only while sending is
+     * blocked (setTxBlocked).
+     */
+    struct Backend {
+        bool (*mounted)();
+        /** One USB-MIDI event packet into @p packet, false when none waits. */
+        bool (*packetRead)(uint8_t packet[4]);
+        /** Takes all of @p length bytes (one message, at most 3) or none. */
+        uint32_t (*streamWrite)(const uint8_t *data, uint32_t length);
+    };
+    static void setBackend(const Backend &backend);
+
 private:
     bool initialized;
 

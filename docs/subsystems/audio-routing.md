@@ -300,7 +300,14 @@ channel through the same playback ring and resampler as a computer's
 playback; the mixer's USB bus goes to the device at the rate its feedback
 asks. The device stack is released first (`usb_config_manager_release_port()`),
 so the board has no USB MIDI or CDC of its own meanwhile; a profile request in
-the host role restarts the board, which comes back as a device. The port has
+the host role restarts the board, which comes back as a device. The device's
+USB MIDI port, if it has one, takes the place of the board's own
+(`main/usb_host_midi.cpp`, TinyUSB's `midi_host`): `USB_MIDI` reads and writes
+it through the transport's backend (`EspTinyUsbMidiTransport::setBackend()`),
+so the pads' notes go to the device and its notes play the pads, as with a
+computer. The host task moves the packets; two 128-entry queues sit between it
+and the MIDI task, and the `usb:` log line counts `midi in`, `out` and
+`dropped`. The port has
 to give 5 V: the r2.1 STM firmware does not switch it on yet.
 
 Timing, each measured against another CrossPad as the device (2026-12-14):

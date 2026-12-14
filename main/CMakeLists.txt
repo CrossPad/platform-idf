@@ -66,6 +66,7 @@ if(IDF_TARGET STREQUAL "esp32s3")
         "usb_audio_bridge.c"
         "usb_descriptors_audio.c"
         "usb_host_audio.cpp"
+        "usb_host_midi.cpp"
     )
     set(MAIN_S3_REQUIRES
         stm32_hal
@@ -462,6 +463,7 @@ if(IDF_TARGET STREQUAL "esp32s3")
         CFG_TUH_AUDIO=1
         "CFG_TUH_AUDIO_PROTOCOLS=(TUH_AUDIO_PROTOCOL_UAC1|TUH_AUDIO_PROTOCOL_UAC2)"
         CFG_TUH_AUDIO_STREAM_BUFSIZE=2048
+        CFG_TUH_MIDI=1
     )
 
     # Full-speed feedback must go out as 10.14, not 16.16. The conversion lives in

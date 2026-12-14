@@ -1,4 +1,5 @@
 #include "usb_host_audio.h"
+#include "usb_host_midi.h"
 #include "usb_config_manager.h"
 #include "usb_audio_bridge.h"
 #include "usb_audio_port.h"
@@ -246,6 +247,7 @@ void host_task(void *)
         }
         if (s_in.on) pump_in();
         if (s_out.on) pump_out();
+        usb_host_midi_pump();
     }
 }
 
@@ -291,10 +293,14 @@ void log_task(void *)
                      (unsigned long)pu, (unsigned long)pr, (unsigned)pl,
                      (unsigned long)cd, (unsigned long)usb_audio_port_capture_underruns(), (unsigned)cl);
         }
-        ESP_LOGI(TAG, "usb: %lu frames | packets in %lu out %lu | empty in %lu out %lu | silent out %lu | fail %lu",
+        uint32_t midiIn = 0, midiOut = 0, midiDropped = 0;
+        usb_host_midi_counts(&midiIn, &midiOut, &midiDropped);
+        ESP_LOGI(TAG, "usb: %lu frames | packets in %lu out %lu | empty in %lu out %lu | silent out %lu | fail %lu"
+                 " | midi in %lu out %lu dropped %lu",
                  (unsigned long)frames, (unsigned long)(inPk - pInPk), (unsigned long)(outPk - pOutPk),
                  (unsigned long)(inEmpty - pInEmpty), (unsigned long)(outEmpty - pOutEmpty),
-                 (unsigned long)(silent - pSilent), (unsigned long)s_st.fails.load());
+                 (unsigned long)(silent - pSilent), (unsigned long)s_st.fails.load(),
+                 (unsigned long)midiIn, (unsigned long)midiOut, (unsigned long)midiDropped);
         pIn = in, pOut = out, pInPk = inPk, pOutPk = outPk, pInEmpty = inEmpty, pOutEmpty = outEmpty;
         pSilent = silent;
     }
@@ -376,6 +382,7 @@ extern "C" esp_err_t usb_host_audio_start(bool loopback_test)
         return ret;
     }
 
+    usb_host_midi_init();
     xTaskCreatePinnedToCore(host_task, "usbh_audio", 4096, nullptr, kTaskPriority, nullptr, 1);
     xTaskCreate(log_task, "usbh_log", 3072, nullptr, 1, nullptr);
     return ESP_OK;
