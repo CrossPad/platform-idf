@@ -11,7 +11,7 @@ device.
 | Device | STM | ESP |
 |---|---|---|
 | Mouse | `CROSSPAD_CMD_MOUSE` 0x23: cursor, left and middle button, attached; wheel as encoder steps, right button as the power button's bit | `main/usb_mouse.cpp`: cursor shown while attached, left = a finger at the cursor (tap, long press, drag), middle = the encoder's switch |
-| Keyboard | `CROSSPAD_CMD_KEY` 0x25: a typed key, translated (US layout, AltGr Polish letters), auto-repeats included; Escape = the power button's bit | `main/usb_keyboard.cpp`: in a text field types, elsewhere Up/Down/Tab/Enter drive the encoder |
+| Keyboard | `CROSSPAD_CMD_KEY` 0x25: a typed key, translated (US layout, AltGr Polish letters), auto-repeats included; Escape = the power button's bit | `main/usb_keyboard.cpp`: in a text field types (crosspad-gui's `text_keys.h` says where), elsewhere Up/Down/Tab/Enter drive the encoder |
 | Keyboard, pad block | `CROSSPAD_CMD_KEY_PAD` 0x26 (STM 1.28): 1-4 / Q-R / A-F / Z-V down and up, positional (Z = pad 0, 4 = pad 15) | `main/midiCallbacks.cpp`: plays the pad at velocity 127 like a digital pad, only outside a text field |
 | USB MIDI device | its MIDI IN is routed like a PC host's (`USB2ESP`); the ESP's clock, Start/Stop and peer frames go to it (STM 1.28) | as any USB MIDI host traffic |
 | Another CrossPad | as a USB MIDI device | leader and follower of one clock: [midi-clock.md](midi-clock.md#two-crosspads) |
@@ -28,6 +28,12 @@ the focus is in a text field is sampled by an LVGL timer every 30 ms
 (`usb_keyboard_in_text()`), so the STM link task never takes the LVGL lock. A
 key that went down outside a text field is released wherever the focus is when
 it comes up; the STM sends an up for every held key when the keyboard goes.
+
+A text field is the whole open prompt, not only its focused control: the
+encoder group that holds the on-screen keyboard (`text_key_target()`). With
+the WiFi prompt's password eye focused a letter still lands in the field and
+takes the focus back to the keys; Enter there presses the eye. A touch on the
+eye does not move the focus at all (crosspad-gui 2.21.0).
 
 ## Interfaces
 
