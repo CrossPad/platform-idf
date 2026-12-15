@@ -20,6 +20,40 @@ device.
 A hub works: a mouse and a keyboard at once, MIDI and CDC from the first
 device that has them. HID pipes take the host channels MIDI and CDC leave.
 
+The STM probes its port for a device (Rp on CC) only while a 5 V class
+source is on the ESP port, and since STM 1.29 it first gives the partner
+200 ms to be the source itself (Try.SNK): a phone or a computer plugged in
+there stays the host. The ESP port works the same way round, and there the
+ESP is the host: [audio-routing.md](audio-routing.md#the-esp-port-as-a-usb-audio-host).
+
+## A mouse or keyboard on the ESP port
+
+In the ESP's host role, a mouse or a keyboard on the ESP port works as one on
+the STM port does (`main/usb_host_hid.cpp`, TinyUSB's `hid_host`). The STM's
+translation was ported to crosspad-core (`crosspad/input/HidHostInput.hpp`,
+from the STM's `hid_mouse.c`, `hid_keyboard.c`, `mouse.c` and `keyboard.c`).
+It turns the reports into the STM's own `MOUSE`, `KEY` and `KEY_PAD` frames,
+and the MIDI task hands those to `Stm32MessageHandler`: the cursor, the wheel,
+typing and the pad block go through `usb_mouse.cpp` and `usb_keyboard.cpp`
+unchanged. The right button and Escape are ORed into the power button's
+sample in `main.cpp` (`usb_host_hid_back_held()`).
+
+As on the STM:
+
+- mice are read in the report protocol, with their report descriptor parsed;
+- a boot mouse whose descriptor gives no layout is put in the boot protocol;
+- keyboards are put in the boot protocol.
+
+One hub works (`CFG_TUH_HUB=1`, at most 4 devices with it), so a keyboard and
+a mouse can share the port. A low-speed keyboard behind the hub goes through
+the vendored DWC2 driver's preamble spacing (`DWC2_LS_ONE_XACT_PER_FRAME`).
+`CFG_TUH_HID=8` HID interfaces in all: a gaming keyboard alone can bring four
+(1532:025d does), and the mouse gets none if the keyboard took them all.
+
+While the host role holds the controller, a USB profile asked for meanwhile
+(the boot's saved profile, a SysEx request) is only noted; it is installed
+when the port is given back (`usb_config_manager_reclaim_port()`).
+
 ## The keyboard's pad block
 
 The STM sends `KEY_PAD` besides `KEY` for each of the sixteen keys, so a key

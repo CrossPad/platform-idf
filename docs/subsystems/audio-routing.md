@@ -35,7 +35,12 @@ bytes, macOS for 2. Settings -> USB host, `USB_HOST AUTO|MAC|LINUX`,
 `USB_ENUM`, NVS `cfg_usb/mode`; Linux until placed):
 Linux a feedback over 128 SOFs and ±1000 ppm, macOS a feedback per interval
 (a steady one made macOS fill its own stream with silence after minutes,
-`UAC_FLOW zh`) and ±5000 ppm. **The USB
+`UAC_FLOW zh`) and ±5000 ppm. **TinyUSB is the vendored `components/tinyusb`**
+(upstream master, pinned in its README.md, which also lists the CrossPad
+patches): on full speed it sends the UAC2 feedback as 10.14 in 3 bytes, because
+macOS answers upstream's 4-byte 16.16 with a babble error on every packet and
+loses the stream; `main/CMakeLists.txt` refuses to configure without the patch.
+**The USB
 interrupt runs on core 1** (`CONFIG_TINYUSB_INIT_IN_DEFAULT_TASK=y`): on core
 0 a PSRAM heap walk (`heap_caps_get_largest_free_block`, the status bar's
 `BLK`, 1.3-1.6 ms with interrupts off) made the DWC2 arm the wrong frame
@@ -282,6 +287,81 @@ for hearing what the board plays, not for feeding it back.
 To check all of the above on a bench: `crosspad-hil audio route` probes every
 10 s while `pw-play` loops a tone into "CrossPad Output" and a MIDI storm
 plays the pads.
+
+## The ESP port as a USB audio host
+
+SysEx `F0 7D 1B 03 F7` (the mode byte the profiles use) turns the ESP port into
+a USB host for one audio interface (`main/usb_host_audio.cpp`, TinyUSB's
+`audio_host`, UAC1 and UAC2); `1B 04` does the same with the loopback test
+below. A mouse or keyboard there works too:
+[usb-host-port.md](usb-host-port.md#a-mouse-or-keyboard-on-the-esp-port). The board does not know what it hosts: it takes, per direction, the
+first 16-bit configuration at the engine rate, stereo before mono, as a
+computer would. What the device captures enters the mixer as the "USB"
+channel through the same playback ring and resampler as a computer's
+playback; the mixer's USB bus goes to the device at the rate its feedback
+asks. The device stack is released first (`usb_config_manager_release_port()`),
+so the board has no USB MIDI or CDC of its own meanwhile; `usb_host_audio_stop()`
+deinitialises the host and reinstalls the device stack in the profile it had
+(`usb_config_manager_reclaim_port()`), and a profile request in the host role
+does the same before it switches. The device's
+USB MIDI port, if it has one, takes the place of the board's own
+(`main/usb_host_midi.cpp`, TinyUSB's `midi_host`): `USB_MIDI` reads and writes
+it through the transport's backend (`EspTinyUsbMidiTransport::setBackend()`),
+so the pads' notes go to the device and its notes play the pads, as with a
+computer. The host task moves the packets; two 128-entry queues sit between it
+and the MIDI task, and the `usb:` log line counts `midi in`, `out` and
+`dropped`.
+
+**On PCB r2.1 the role follows what is plugged in** (STM 1.29, `usb_port.c`
+there). The ESP port has no power of its own; with a 5 V source on the STM
+port (a computer, a 5 V charger) and nothing powering the ESP port, the STM
+presents Rp on the ESP port's CC lines for 8 ms every ~450 ms. A partner
+that shows Rd for 120 ms is then given 200 ms of Rd (Try.SNK): a phone or a
+computer, which can be a source, shows Rp or brings its own VBUS in that time
+and stays the host, with the board as its device, as before. A partner that
+stays a sink gets the STM port's 5 V passed through both eFuses (at most
+1.5 A, only while that source is 5 V class), and the STM sends
+`F0 7D 24 02 F7` (`CROSSPAD_USB_HOST_NOTICE_ESP_ON`): the MIDI task starts
+the host role. Unplugged, or the source gone: `24 03` (`_ESP_OFF`), and the
+board is a device again, in its old profile, with no restart. An ESP that
+boots while the STM already powers a sink there reads `REG_PWR_ESP_PORT`
+(state 4 = host) and takes the host role on its own. `REG_CTL_USB_HOST`
+bit 1 cleared turns the ESP port's source off. A board on battery alone
+cannot power the port (the BQ25895 boosts onto PMID, which reaches no port),
+and on r2.0 `1B 03` with an external 5 V is still the only way.
+
+Timing, each measured against another CrossPad as the device (2026-12-14):
+
+- **The stack is initialised in the host task, on core 1,** so the
+  controller's interrupt is allocated there. From core 0 a packet went out a
+  frame late twice a second, in step with the STM heartbeat's esp_timer.
+- **The host task runs at 20, above `audio_rt`.** Each isochronous transfer is
+  re-armed from the task after the last completed; a re-arm in a later frame
+  loses that frame's packet. At 15, 4 more frames in 2000 carried none.
+- **Statistics are logged from a task of their own** (`usbh_log`, every 2 s):
+  in the host task each log line took 28-48 frames without a packet.
+- **The feedback is taken within the nominal rate +-1 frame** (the vendored
+  TinyUSB's fourth patch, see its README). The board as a device answers this
+  host with its per-interval feedback, which scatters 43.1-45.1 frames around
+  a correct mean; upstream dropped what fell below 44 and sent 44160 frames a
+  second to a device playing 44100.
+
+With all four, ten minutes of pads played both ways: 2000 packets in 2000
+frames each way, no underrun or overflow in either ring.
+
+### The loopback test (`1B 04`, `mic_src 4`)
+
+`mic_src 4` (`USB_AUDIO_CAPTURE_LOOPBACK`, SysEx `F0 7D 1D 02 04 F7`) makes a
+board in the device role send back what its host plays, frame for frame
+(`usb_audio_port_loopback_write()`), so the link can be checked bit for bit.
+A host started with `1B 04` plays a pattern -- the left sample counts frames,
+the right one is a hash of it, so silence never passes -- and checks what comes
+back: `loopback: in/out fr/s | ok corrupt zero | jumps lost repeated | rtt`,
+then `usb: frames | packets in/out | empty | silent out | fail`. Every frame
+that came back was intact (`corrupt 0`); a gap in the count is a packet that
+was not carried, not bad data. The device's own capture clock still sends its
+nominal rate, so a test over minutes also measures the two boards' clocks
+against each other.
 
 ## What is actually on each ADC input (measured 2026-10-04)
 

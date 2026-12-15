@@ -34,7 +34,7 @@ static usb_audio_bridge_t s_bridge = {0};
 esp_err_t usb_audio_bridge_set_capture_codec(int codec)
 {
     if (codec != 0 && codec != 1 && codec != USB_AUDIO_CAPTURE_MIX &&
-        codec != USB_AUDIO_CAPTURE_SAMPLER) {
+        codec != USB_AUDIO_CAPTURE_SAMPLER && codec != USB_AUDIO_CAPTURE_LOOPBACK) {
         return ESP_ERR_INVALID_ARG;
     }
     usb_audio_port_set_capture_source(codec);
@@ -104,6 +104,10 @@ esp_err_t usb_audio_output_cb(uint8_t *buf, size_t len, void *ctx)
         return ESP_ERR_INVALID_STATE;
     }
     const size_t frames = len / (2 * sizeof(int16_t));
+    if (usb_audio_port_get_capture_source() == USB_AUDIO_CAPTURE_LOOPBACK) {
+        usb_audio_port_loopback_write((const int16_t *)buf, frames);
+        return ESP_OK;
+    }
     s_bridge.spk_taken = (uint16_t)usb_audio_port_playback_write((const int16_t *)buf, frames);
     s_bridge.spk_len = (uint16_t)len;
     /* How late the task got. An underrun with ring_min well above zero and a
@@ -178,6 +182,10 @@ size_t usb_audio_output_space_cb(void *ctx)
 {
     (void)ctx;
     if (!s_bridge.initialized) return 0;
+    /* Loopback: everything, as it arrives; the host paces both directions. */
+    if (usb_audio_port_get_capture_source() == USB_AUDIO_CAPTURE_LOOPBACK) {
+        return usb_audio_port_playback_capacity() * 2 * sizeof(int16_t);
+    }
     /* Half full, not full: a ring held full would be all of it as fixed
      * latency. */
     const size_t space = usb_audio_port_playback_space();

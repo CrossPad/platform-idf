@@ -1,7 +1,7 @@
 idf_component_register(
     SRCS "midi_esp_tinyusb_transport.cpp" "midi_esp_tinyusb_task.cpp"
     INCLUDE_DIRS "include"
-    REQUIRES arduino_midi_library freertos esp_timer espressif__tinyusb
+    REQUIRES arduino_midi_library freertos esp_timer tinyusb
 )
 
 # # Ensure tinyusb include directory is added

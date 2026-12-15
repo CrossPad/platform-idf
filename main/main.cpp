@@ -46,6 +46,7 @@
 #include "companion_sysex.h"
 #include "host_info.h"
 #include "usb_host_profile.h"
+#include "usb_host_hid.h"
 #include "midi_kit_pc.h"
 #include "host_midi.h"
 #include "include/fw_updater.h"
@@ -471,7 +472,7 @@ static uint32_t softoff_job(void *)
             app_pwr_state_cb(state, nullptr);
         }
         s_prevPolled = state;
-        power_button_feed((regs[0] & 0x01u) != 0, state,
+        power_button_feed((regs[0] & 0x01u) != 0 || usb_host_hid_back_held(), state,
                           (uint32_t)(esp_timer_get_time() / 1000));
     }
     return 0;
