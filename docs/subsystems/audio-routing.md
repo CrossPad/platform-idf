@@ -244,6 +244,21 @@ tone from a Mac clean on Out 2 for 300 s and in a 202 s USB take in the
 Recorder (no gap of 32+ silent samples, no phase jump); the pacer's
 `rs`/`txu` stay 0. The same holds for every host.
 
+**No periodic PSRAM heap walk, on either core.** Core 1 does not escape
+a walk on core 0: while core 0 walks, an allocation on core 1 spins on
+the same heap spinlock with its interrupts off. The kit loader allocates
+and frees PSRAM on core 1 in bursts, so a walk that overlapped a burst
+delayed a SOF past 1.3 ms (`UAC_LATE kit_load=`). On v1.2.0, 30 kit swaps
+under a UAC stream gave 5 late SOFs, 1 skipped packet and SOFs up to 2.55 ms
+apart. Without the walks, the same 30 swaps gave 0 late SOFs, 0 skips and
+SOFs at most 1.12 ms apart (two runs). So the status bar's `BLK` is
+measured only while its Memory column is shown, at most every 2 s and
+never during a kit load (`IdfGuiPlatform::psramLargestBlockKb`). PerfMon
+reports PSRAM from the heap's counters (`heap_caps_get_free_size`), with
+no largest block. A new caller of `heap_caps_get_largest_free_block` or
+`heap_caps_get_info` on PSRAM belongs behind a user's request (`MEM`),
+never on a timer.
+
 **The board finds out which computer it is plugged into**
 (`main/usb_host_profile.cpp`). The two hosts enumerate differently, so in
 Auto, the default, the board tells them apart before any audio stream opens:
