@@ -140,6 +140,19 @@ playing while USB re-enumerates.
 `IdfI2sInput` is suppressed exactly while the port is active, so the tap is
 the sole RX reader.
 
+**A codec's RX queue is centred when its reading starts.** The driver's
+queue holds `desc_num − 1` = 5 buffers. Nobody reads an idle codec, so its
+queue is full, and reading one block per pass keeps it full: RX and the
+render share one BCLK, so the level never moves by itself. Measured on
+2026-12-16, a stream ran at 4–5 of 5. That is about 6 ms of extra capture
+latency and no slack: a render one buffer late made the driver drop its
+oldest buffer (`on_recv_q_ovf`), a 64-frame cut in what the host records,
+−1.31 rad on a 1234.5 Hz tone. `read_codec_block()` now treats a codec not
+read in the previous pass as a read starting over. It empties the queue, then
+returns nothing for a few passes until the queue stands at a block plus half
+of the rest (2 of 5 at 64 frames). After the fix a stream ran at 2–4 with no
+overflow; this costs the capture 2–3 blocks of silence at its start.
+
 **Leaving a profile stops TinyUSB first.** `usb_config_manager_set_mode()`
 tears down in this order: MIDI writes blocked; `tinyusb_stop_delivery()`
 (`tud_disconnect()`, then a function queued to the TinyUSB task parks it
