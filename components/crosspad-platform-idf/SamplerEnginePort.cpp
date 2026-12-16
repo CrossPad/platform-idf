@@ -640,7 +640,8 @@ CP_COLD static LayerFile layer_file(IdfSampleSource& src, const char* kitPath, c
  * of the caller's rather than the published kit's, so a swap can read every
  * sample in first and point the pad at them in one step.
  *
- * @return layers that found their file.
+ * @return layers that found their file; 1 for a synth pad, which reads none
+ *         and always plays.
  */
 CP_COLD static uint16_t build_pad(IdfSampleSource& src, SampleStore& store, const char* kitPath,
                                   const TakePad& tp, const TakeLayer* layers, uint8_t p, uint32_t headBytes,
@@ -657,6 +658,12 @@ CP_COLD static uint16_t build_pad(IdfSampleSource& src, SampleStore& store, cons
     kp.semitones = tp.pitch;
     kp.roundRobin = tp.cycle;
     if (tp.attack) kp.attackMs = static_cast<float>(tp.attack);
+    /* The drum synthesizer: no file, no head, nothing on the card. */
+    if (tp.synth) {
+        kp.synth = true;
+        kp.drum  = tp.drum;
+        return 1;
+    }
 
     uint16_t loaded = 0;
     for (uint8_t i = 0; i < tp.layerCount && i < KitPad::kMaxLayers; ++i) {
@@ -1677,7 +1684,7 @@ extern "C" bool native_sampler_pad_ready(uint8_t pad)
     if (!km || km->getCurrentKitId() != s_kitId.load(std::memory_order_acquire)) return false;
     /* One byte of the pad swap_pad() copies whole: mid-copy it reads as the
      * old pad's count or the new one's, never torn. */
-    return s_kit.pad[pad].layerCount > 0;
+    return s_kit.pad[pad].playable();
 }
 
 extern "C" bool native_sampler_set_pad_pitch(uint8_t pad, int semitones)
