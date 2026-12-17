@@ -4,14 +4,10 @@ dependencies:
   # The components in this repo declare the same range.
   idf: ">=5.5.4,<6.0"
   espressif/esp_tinyusb: ^1.7.6
-  # Held at 0.19: 0.21 sends UAC2 feedback as 4-byte 16.16 even on full speed
-  # and dropped CFG_TUD_AUDIO_ENABLE_FEEDBACK_FORMAT_CORRECTION. macOS answers
-  # every such packet with a babble error on EP 0x82 and CoreAudio cannot hold
-  # the stream (a DAW or a call app starts and stops it every 50 ms).
-  # dependencies.lock is not in git, so without this a fresh resolve takes the
-  # newest -- which is how 0.21 arrived unnoticed. main/CMakeLists.txt refuses
-  # to build against a TinyUSB without the switch.
-  espressif/tinyusb: "~0.19.0"
+  # TinyUSB is not a dependency here: it is the vendored components/tinyusb
+  # (upstream master, pinned and patched -- see its README.md), which shadows
+  # the espressif/tinyusb that esp_tinyusb pulls in. Never list
+  # espressif/tinyusb: the local one would hide it without a word.
   lvgl/lvgl: 9.3.0
   espressif/cmake_utilities: 0.*
   espressif/esp_diagnostics: ^1.2.3
