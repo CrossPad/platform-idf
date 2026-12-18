@@ -149,6 +149,29 @@ jobs:
             echo "::warning::STM sources not reached; ship/on holds checked only for order"; fi
           python3 tools/help_facts.py "${stm[@]}"
 
+  # The user manual (docs/manual) against the screen: every word it marks
+  # class="lbl" must be a string in the sources of main/ and the component
+  # submodules (tools/manual_labels.py). The manual named a Firmware tab two
+  # releases after it was removed. No `needs`, as for help facts: a manual-only
+  # pull request skips the build. Every submodule is public, so the run's own
+  # token reaches them, on a fork too.
+  manual-labels:
+    name: manual labels
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
+    container:
+      image: ghcr.io/crosspad/crosspad-ci:v5.5.5-1@sha256:d89e2175ab2371eca90278a6a8774108b9387775344b2bbf837eabc2a30036bd
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: The sources the manual is checked against
+        shell: bash
+        run: git submodule update --init --depth 1 --jobs 8 components
+      - name: The manual's screen words are strings in the code
+        shell: bash
+        run: python3 tools/manual_labels.py
+
   # Which kits to build. A tag (a release), a manual run and a pull request
   # that touches config/profiles build every kit; any other push only the
   # default kit. Only v2 unless a manual run names more (input revs). tools/ci_matrix.py refuses a profile whose name
