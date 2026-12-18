@@ -48,7 +48,7 @@ own `esp_app_desc_t` — a fixed file offset of **0x120** (`FW_DESC_FILE_OFFSET`
 | `desc_version` | `uint8_t` | layout version (`1` today) |
 | `board_rev` | `uint8_t` | 1 or 2, from the board revision the build was configured for |
 | `stm_proto_min` | `uint16_t` | the STM32 protocol this firmware needs |
-| `kit_id[16]` | `char[]` | firmware kit name: the compile define `CROSSPAD_FW_KIT_ID`, set by the top-level `CMakeLists.txt` from `-DCROSSPAD_FW_KIT=<kit>` (the profile `config/profiles/[community/]<kit>.json` the build applied: `full`, `lite`, `doom`, `pong`, `pianotiles`, `sdr`, …); a plain build without it is `"full"` (the fallback in `main/fw_image_desc.c`) |
+| `kit_id[16]` | `char[]` | firmware kit name: the compile define `CROSSPAD_FW_KIT_ID`, set by the top-level `CMakeLists.txt` from `-DCROSSPAD_FW_KIT=<kit>` (the profile `config/profiles/[community/]<kit>.json` the build applied: `full`, `lite`, `doom`, `pong`, `sdr`, …); a plain build without it is `"full"` (the fallback in `main/fw_image_desc.c`) |
 | `assets_id[32]` | `uint8_t[]` | SHA-256 over the staged asset files this image was built with |
 
 The linker places `.rodata_custom_desc` right after `.rodata_desc`; a

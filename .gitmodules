@@ -43,9 +43,6 @@
 [submodule "components/crosspad-pong"]
 	path = components/crosspad-pong
 	url = https://github.com/CrossPad/crosspad-pong.git
-[submodule "components/crosspad-pianotiles"]
-	path = components/crosspad-pianotiles
-	url = https://github.com/CrossPad/crosspad-pianotiles.git
 [submodule "components/crosspad-sdr"]
 	path = components/crosspad-sdr
 	url = https://github.com/CrossPad/crosspad-sdr.git
