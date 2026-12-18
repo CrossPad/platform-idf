@@ -4,8 +4,8 @@
   "baseline": {
     "v2": {
       "full": {
-        "pages": 52,
-        "reason": "What CI builds from main 3f4fab5 (2026-12-10): 40 code + 12 constants. #70 (Firmware Store) added 10 kB of code over 5 kB of headroom and took the 51st page of #43 before this gate existed; 5628 B less code gives it back."
+        "pages": 53,
+        "reason": "Sequences (PR #65, 2026-12-13): arrange_seqs 18 kB + core SongEngineSeqs/SongSeqs 10 kB + ASEQS, with crosspad-song removed, cross the 13th constants page by 1532 B (40 code + 13 constants). Launcher with a kit loaded, measured on dev_1ede with it: psram_free 2.97 MB, int_free 62 kB. Before: what CI built from main 3f4fab5 (2026-12-10), 52 pages."
       }
     }
   }
