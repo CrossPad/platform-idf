@@ -51,8 +51,8 @@ python3 tools/panel_ladder.py ladder --levels 100,60,40,25,18,12,10,8,5,3,0 --pa
 python3 tools/panel_ladder.py judge --dir /tmp/ladder   # the two columns above
 ```
 
-It holds the pads low during the sweep (`--pad`) because sixteen WS2812s at 100 % wash the
-scene out and the camera then re-balances the whole frame green.
+It holds the pads low during the sweep (`--pad`) because sixteen WS2812s at their default
+level (100 of 255) wash the scene out and the camera then re-balances the whole frame green.
 
 ## Three enforcement points, and why one is not enough
 
@@ -91,9 +91,12 @@ which is why clamping the store and clamping this function do not fight them.
   as literals `5, 100`. A paired gui change reads the core constant so they cannot drift;
   until it merges, dragging to the bottom leaves the *stored* value at 5 while
   `setLcdBrightness` drives the panel at 10, which is safe but confusing.
-- **The pad-brightness slider is inconsistent with the field it writes**: gui's
-  "RGB Brightness" row is `0, 255` while `RGBbrightness` is a percent (default 100, JSON
-  clamp 0..100) that `PadLedController::applyBrightness()` uses as a percentage. Found
-  while measuring this; not touched here.
+- **Pad brightness is not a percent.** `RGBbrightness` is a 0..255 dim factor
+  (`kPadBrightnessMax` in core): `PadLedController::applyBrightness()` hands it to
+  `RgbColor::Dim()`, which divides by 255, so the default 100 is 39 % of full drive. gui's
+  "RGB Brightness" row and the drawer's "Pads" row are `0, 255` to match, and the loader
+  reads the byte unclamped. The JSON import clamped it to 0..100 until core 2.56.1, so a
+  backup import or a firmware switch back turned brighter pads into 100; it now takes
+  0..255.
 - Pad levels have no floor question: pads at 0 are a legitimate request (and the idle-dim
   question is a different one -- see `docs/design/2026-11-26-idle-power-ladder-design.md`).
