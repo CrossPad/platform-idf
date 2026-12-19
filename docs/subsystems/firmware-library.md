@@ -2,8 +2,9 @@
 
 > Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
 
-CrossPad keeps several firmwares on the SD card (the `full` and `lite` kits,
-single-app kits such as the games, …), installs one into a resident OTA slot in a few
+CrossPad keeps several firmwares on the SD card (CrossPad Studio, the `full`
+kit with the studio apps on one home screen; `lite`; single-app firmware kits
+such as ACID or the games, each a firmware with one app, …), installs one into a resident OTA slot in a few
 seconds, and switches which slot boots next with nothing more than a restart.
 Each firmware keeps its own settings; a firmware that does not start cannot
 strand the device — the bootloader rolls back on its own.
