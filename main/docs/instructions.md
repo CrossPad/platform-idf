@@ -62,7 +62,7 @@ In an app, tap MODE (four small squares, top left) to bring the map back. Tap MO
 
 ## Volume
 
-- Settings > Audio > Output Volume: the Speakers and Headphones sliders, 0 to 100.
+- Settings > Audio > Output Volume: the Speakers, Phones and Line out sliders, 0 to 100.
 - Speakers (auto on play) off keeps the built-in speakers silent.
 - The Mixer (pad 11), OUT tab: one fader per output.
 
