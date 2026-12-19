@@ -251,7 +251,7 @@ jobs:
             all="--all"
           elif [[ "${GITHUB_EVENT_NAME}" == pull_request ]]; then
             # A git failure must not read as "no profile change" (that would
-            # silently skip the lite kit): fail the step instead. No pipe, so the
+            # silently skip the other kits): fail the step instead. No pipe, so the
             # exit status is git's own.
             changed=$(git diff --name-only "origin/${GITHUB_BASE_REF}...HEAD" -- config/profiles) ||
               { echo "::error::git diff against origin/${GITHUB_BASE_REF} failed"; exit 1; }

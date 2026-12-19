@@ -93,9 +93,11 @@ def validate_profile(path: Path) -> list[str]:
     # The image's own shape (CMakeLists.txt reads these before project()).
     if "standalone" in prof and (not isinstance(prof["standalone"], str) or not prof["standalone"]):
         errors.append(f"{path}: standalone must name the app the kit starts into")
-    for key in ("top_bar", "sample_engine", "radio", "audio"):
+    for key in ("top_bar", "sample_engine", "radio", "audio", "apps_only"):
         if key in prof and not isinstance(prof[key], bool):
             errors.append(f"{path}: {key} must be true or false")
+    if "home" in prof and prof["home"] not in ("grid", "list", "pads"):
+        errors.append(f"{path}: home must be grid, list or pads")
     if "sdkconfig" in prof:
         lines = prof["sdkconfig"]
         if community:

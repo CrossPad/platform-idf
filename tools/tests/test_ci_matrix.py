@@ -142,6 +142,9 @@ def test_profile_image_shape(tmp_path):
     assert ci_matrix.validate_profile(profile(tmp_path / "sdr.json", standalone="Sdr", radio=False, audio=False)) == []
     assert any("radio" in e for e in ci_matrix.validate_profile(profile(tmp_path / "d.json", radio="off")))
     assert any("audio" in e for e in ci_matrix.validate_profile(profile(tmp_path / "e.json", audio=1)))
+    assert ci_matrix.validate_profile(profile(tmp_path / "f.json", apps_only=True, home="list")) == []
+    assert any("apps_only" in e for e in ci_matrix.validate_profile(profile(tmp_path / "g.json", apps_only="yes")))
+    assert any("home" in e for e in ci_matrix.validate_profile(profile(tmp_path / "h.json", home="map")))
 
 
 def test_profile_sdkconfig_lines(tmp_path):

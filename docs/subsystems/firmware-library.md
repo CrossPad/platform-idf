@@ -3,11 +3,24 @@
 > Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
 
 CrossPad keeps several firmwares on the SD card (CrossPad Studio, the `full`
-kit with the studio apps on one home screen; `lite`; single-app firmware kits
+kit with the studio apps on one home screen; `minimal`, the smallest one, a base for a kit of your own; single-app firmware kits
 such as ACID or the games, each a firmware with one app, …), installs one into a resident OTA slot in a few
 seconds, and switches which slot boots next with nothing more than a restart.
 Each firmware keeps its own settings; a firmware that does not start cannot
 strand the device — the bootloader rolls back on its own.
+
+The `minimal` kit is the smallest working CrossPad: the home screen with
+Instructions, Settings and the Firmware app, no sample engine
+(`"sample_engine": false`), and `"apps_only": true`, which registers only the
+apps the profile lists whatever else is checked out under `components/`.
+`"home": "list"` makes the app list its home screen (the pad map would be
+mostly empty). NVS is one for every firmware on the board, so a kit's home is
+applied on the first boot after another kit ran (`cfg_display/home_kit` holds
+a tag of the kit that set `home_view`); after that the owner's choice in
+Settings stays. Going back to a kit without `home` opens on the pad map again.
+Copy `config/profiles/minimal.json` to start a kit of your own. On a v2 board
+(2026-12-19): 3.10 MB image against the full kit's 3.54 MB, 4.9 MB of PSRAM and
+100 kB of internal RAM free at the home screen.
 
 Design intent: `docs/design/2026-09-21-firmware-library-ab-switch-design.md`
 (carries an "As built" note at the top listing where the shipped code diverges
@@ -49,7 +62,7 @@ own `esp_app_desc_t` — a fixed file offset of **0x120** (`FW_DESC_FILE_OFFSET`
 | `desc_version` | `uint8_t` | layout version (`1` today) |
 | `board_rev` | `uint8_t` | 1 or 2, from the board revision the build was configured for |
 | `stm_proto_min` | `uint16_t` | the STM32 protocol this firmware needs |
-| `kit_id[16]` | `char[]` | firmware kit name: the compile define `CROSSPAD_FW_KIT_ID`, set by the top-level `CMakeLists.txt` from `-DCROSSPAD_FW_KIT=<kit>` (the profile `config/profiles/[community/]<kit>.json` the build applied: `full`, `lite`, `doom`, `pong`, `pianotiles`, `sdr`, …); a plain build without it is `"full"` (the fallback in `main/fw_image_desc.c`) |
+| `kit_id[16]` | `char[]` | firmware kit name: the compile define `CROSSPAD_FW_KIT_ID`, set by the top-level `CMakeLists.txt` from `-DCROSSPAD_FW_KIT=<kit>` (the profile `config/profiles/[community/]<kit>.json` the build applied: `full`, `minimal`, `doom`, `pong`, `pianotiles`, `sdr`, …); a plain build without it is `"full"` (the fallback in `main/fw_image_desc.c`) |
 | `assets_id[32]` | `uint8_t[]` | SHA-256 over the staged asset files this image was built with |
 
 The linker places `.rodata_custom_desc` right after `.rodata_desc`; a
@@ -171,8 +184,8 @@ running partition, and on a SHA mismatch clears that slot's package name
 for the cost of that).
 
 **Nothing writes over the main firmware from a kit of its own.** With a game
-or another single-app kit running (any kit but `full`/`lite`) and the other
-slot holding `full` or `lite`, the slot a write would take is the one Quit and
+or another single-app kit running (any kit but `full`/`minimal`) and the other
+slot holding `full` or `minimal`, the slot a write would take is the one Quit and
 the pad-16 recovery go back to — overwrite it and only a UART flash is left.
 `fw_slots_write_would_replace_main()` says so, and both writers refuse:
 `fw_install_start()` (above) and `OTA_BEGIN`/`OTA_DELTA`, which answer
