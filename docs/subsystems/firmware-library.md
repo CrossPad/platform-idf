@@ -9,6 +9,19 @@ seconds, and switches which slot boots next with nothing more than a restart.
 Each firmware keeps its own settings; a firmware that does not start cannot
 strand the device — the bootloader rolls back on its own.
 
+The `minimal` kit is the smallest working CrossPad: the home screen with
+Instructions, Settings and the Firmware app, no sample engine
+(`"sample_engine": false`), and `"apps_only": true`, which registers only the
+apps the profile lists whatever else is checked out under `components/`.
+`"home": "list"` makes the app list its home screen (the pad map would be
+mostly empty). NVS is one for every firmware on the board, so a kit's home is
+applied on the first boot after another kit ran (`cfg_display/home_kit` holds
+a tag of the kit that set `home_view`); after that the owner's choice in
+Settings stays. Going back to a kit without `home` opens on the pad map again.
+Copy `config/profiles/minimal.json` to start a kit of your own. On a v2 board
+(2026-12-19): 3.10 MB image against the full kit's 3.54 MB, 4.9 MB of PSRAM and
+100 kB of internal RAM free at the home screen.
+
 Design intent: `docs/design/2026-09-21-firmware-library-ab-switch-design.md`
 (carries an "As built" note at the top listing where the shipped code diverges
 from that design). Code: `main/fw_image_desc.{h,c}`, `main/fw_library.{h,cpp}`,
