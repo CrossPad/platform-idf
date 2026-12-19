@@ -3,7 +3,7 @@
 > Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
 
 CrossPad keeps several firmwares on the SD card (CrossPad Studio, the `full`
-kit with the studio apps on one home screen; `lite`; single-app firmware kits
+kit with the studio apps on one home screen; `minimal`, the smallest one, a base for a kit of your own; single-app firmware kits
 such as ACID or the games, each a firmware with one app, …), installs one into a resident OTA slot in a few
 seconds, and switches which slot boots next with nothing more than a restart.
 Each firmware keeps its own settings; a firmware that does not start cannot
@@ -171,8 +171,8 @@ running partition, and on a SHA mismatch clears that slot's package name
 for the cost of that).
 
 **Nothing writes over the main firmware from a kit of its own.** With a game
-or another single-app kit running (any kit but `full`/`lite`) and the other
-slot holding `full` or `lite`, the slot a write would take is the one Quit and
+or another single-app kit running (any kit but `full`/`minimal`) and the other
+slot holding `full` or `minimal`, the slot a write would take is the one Quit and
 the pad-16 recovery go back to — overwrite it and only a UART flash is left.
 `fw_slots_write_would_replace_main()` says so, and both writers refuse:
 `fw_install_start()` (above) and `OTA_BEGIN`/`OTA_DELTA`, which answer

@@ -97,7 +97,7 @@ if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/.crosspad/build_flags.cmake")
 endif()
 
 # Which firmware kit this image is (CPFI kit_id in main/fw_image_desc.c). CI
-# passes the profile it applied (-DCROSSPAD_FW_KIT=lite); a plain build is
+# passes the profile it applied (-DCROSSPAD_FW_KIT=minimal); a plain build is
 # "full"; v<digits> is taken by revision names (v1, v2) and refused. Same rule as tools/ci_matrix.py: the 16-byte CPFI field and the
 # release file names (CrossPad-<tag>-<rev>-<kit>.bin) both depend on it.
 # Before project() for the same reason as the blocks above.

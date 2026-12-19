@@ -603,7 +603,7 @@ switch back), which has never run on hardware.
 - **Applying a profile dirties the tree**: without `-DPROJECT_VER=<tag>` the
   image calls itself `<tag>-dirty`, a version no catalog names (the release job
   refuses it).
-- **The `lite` kit keeps `instructions`**: pinned apps are protected from
+- **Pinned apps stay in every kit build**: they are protected from
   `--remove-extra`, in CI as locally.
 - **A kit named like a revision** (`v3`) would break the release file names --
   `ci_matrix.py` and CMake refuse it.
