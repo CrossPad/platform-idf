@@ -72,6 +72,11 @@ public:
     /// receiver that honours timestamps undoes the connection-interval jitter.
     void sendRealTime(uint8_t status, int64_t atUs);
 
+    /// Called with each realtime byte (0xF8..0xFF) a peer sends, on the task
+    /// that decodes the packet (NimBLE's host task, or the HIL's). nullptr: dropped.
+    using RealTimeHandler = void (*)(uint8_t status);
+    void setRealTimeHandler(RealTimeHandler handler);
+
     /**
      * @brief Decode one BLE MIDI packet and fire the input callbacks.
      *

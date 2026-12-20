@@ -24,7 +24,6 @@
 #endif
 
 #include "esp_log.h"
-#include "tusb_cdc_acm.h"
 #include "freertos/FreeRTOS.h"
 
 #include <cstdio>
@@ -211,7 +210,7 @@ bool audio_route_set_capture_codec(uint8_t codec)
 {
     /* 0 / 1 pick a codec; AUDIO_ROUTE_CAPTURE_MIX sums both in the bridge;
      * AUDIO_ROUTE_CAPTURE_SAMPLER taps the pads-only mixer bus instead. */
-    if (codec > AUDIO_ROUTE_CAPTURE_SAMPLER) return false;
+    if (codec > AUDIO_ROUTE_CAPTURE_LOOPBACK) return false;
     return usb_audio_bridge_set_capture_codec(codec) == ESP_OK;
 }
 
@@ -589,12 +588,6 @@ void audio_route_control_set_reply_sender(void (*fn)(const uint8_t *frame, size_
 
 /* ── CDC text commands ─────────────────────────────────────────── */
 
-static void cdc_reply(const char *text)
-{
-    tinyusb_cdcacm_write_queue(TINYUSB_CDC_ACM_0, (const uint8_t *)text, strlen(text));
-    tinyusb_cdcacm_write_flush(TINYUSB_CDC_ACM_0, pdMS_TO_TICKS(50));
-}
-
 static int parse_adc_input_name(const char *s)
 {
     if (strncmp(s, "DIFF", 4) == 0) return 0;
@@ -629,21 +622,21 @@ bool audio_route_control_handle_cdc(const char *buff, size_t len)
         snprintf(out, sizeof(out),
                  "AUDIO: mic_src=%d adc=[%d,%d] out=[%d,%d] vol=[%d,%d] mute=[%d,%d]\r\n",
                  st[0], st[1], st[2], st[3], st[4], st[5], st[6], st[7], st[8]);
-        cdc_reply(out);
+        hil_control_cdc_reply(out);
         return true;
     }
     if (sscanf(cmd, "AUDIO_ADC %d %7s", &codec, arg) == 2) {
         int input = parse_adc_input_name(arg);
-        cdc_reply(input >= 0 && audio_route_set_adc_input(codec, input) ? "OK\r\n" : "ERR\r\n");
+        hil_control_cdc_reply(input >= 0 && audio_route_set_adc_input(codec, input) ? "OK\r\n" : "ERR\r\n");
         return true;
     }
     if (sscanf(cmd, "AUDIO_MIC_SRC %d", &codec) == 1) {
-        cdc_reply(audio_route_set_capture_codec(codec) ? "OK\r\n" : "ERR\r\n");
+        hil_control_cdc_reply(audio_route_set_capture_codec(codec) ? "OK\r\n" : "ERR\r\n");
         return true;
     }
     if (sscanf(cmd, "AUDIO_OUT %d %7s", &codec, arg) == 2) {
         int out = parse_dac_output_name(arg);
-        cdc_reply(out >= 0 && audio_route_set_dac_output(codec, out) ? "OK\r\n" : "ERR\r\n");
+        hil_control_cdc_reply(out >= 0 && audio_route_set_dac_output(codec, out) ? "OK\r\n" : "ERR\r\n");
         return true;
     }
     if (sscanf(cmd, "AUDIO_VOL %d %d", &codec, &val) == 2) {
@@ -652,11 +645,11 @@ bool audio_route_control_handle_cdc(const char *buff, size_t len)
             auto* cfg = crosspad::CrosspadSettings::getInstance();
             if (cfg) cfg->saveTo(NvsSettingsStore::getInstance());
         }
-        cdc_reply(ok ? "OK\r\n" : "ERR\r\n");
+        hil_control_cdc_reply(ok ? "OK\r\n" : "ERR\r\n");
         return true;
     }
     if (sscanf(cmd, "AUDIO_MUTE %d %d", &codec, &val) == 2) {
-        cdc_reply(audio_route_set_mute(codec, val) ? "OK\r\n" : "ERR\r\n");
+        hil_control_cdc_reply(audio_route_set_mute(codec, val) ? "OK\r\n" : "ERR\r\n");
         return true;
     }
     return false;

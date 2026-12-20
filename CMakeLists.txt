@@ -16,6 +16,22 @@ if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/.vscode/settings.json"
     endif()
 endif()
 
+# The firmware is written against ESP-IDF 5.5.x from 5.5.4 on. Older trees miss
+# fixes it relies on and 6.x changed APIs it uses; say so here instead of
+# failing somewhere inside a component.
+set(CROSSPAD_IDF_MAJOR 5)
+set(CROSSPAD_IDF_MINOR 5)
+set(CROSSPAD_IDF_MIN_PATCH 4)
+include($ENV{IDF_PATH}/tools/cmake/version.cmake)
+if(NOT IDF_VERSION_MAJOR EQUAL CROSSPAD_IDF_MAJOR OR NOT IDF_VERSION_MINOR EQUAL CROSSPAD_IDF_MINOR
+        OR IDF_VERSION_PATCH LESS CROSSPAD_IDF_MIN_PATCH)
+    message(FATAL_ERROR
+        "ESP-IDF ${IDF_VERSION_MAJOR}.${IDF_VERSION_MINOR}.${IDF_VERSION_PATCH} at $ENV{IDF_PATH}: "
+        "CrossPad builds with ${CROSSPAD_IDF_MAJOR}.${CROSSPAD_IDF_MINOR}.x, "
+        "${CROSSPAD_IDF_MAJOR}.${CROSSPAD_IDF_MINOR}.${CROSSPAD_IDF_MIN_PATCH} or newer "
+        "(https://crosspad.app/docs/how-to/esp-idf-versions/)")
+endif()
+
 # The repository's git hooks (tools/githooks: pre-push refuses a gitlink to a
 # submodule commit that is not on GitHub, which CI cannot check out). Set on a
 # clone with no hooks path of its own; one that has one keeps it.
@@ -81,7 +97,7 @@ if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/.crosspad/build_flags.cmake")
 endif()
 
 # Which firmware kit this image is (CPFI kit_id in main/fw_image_desc.c). CI
-# passes the profile it applied (-DCROSSPAD_FW_KIT=lite); a plain build is
+# passes the profile it applied (-DCROSSPAD_FW_KIT=minimal); a plain build is
 # "full"; v<digits> is taken by revision names (v1, v2) and refused. Same rule as tools/ci_matrix.py: the 16-byte CPFI field and the
 # release file names (CrossPad-<tag>-<rev>-<kit>.bin) both depend on it.
 # Before project() for the same reason as the blocks above.
@@ -99,12 +115,19 @@ endif()
 # image itself rather than its apps. "standalone" names the one app a
 # single-app firmware starts into -- no launcher, only that app in the
 # registry (main/app/CMakeLists.txt); "top_bar": false gives it the whole
+# panel -- an app drawn 320x240 (a bar of its own, or none) needs that: under
+# the firmware's 40 px bar its area is 200 px and its bottom row is off the
 # panel; "sample_engine": false leaves the sampler's 4.6 MB arena, the
-# start-up sound and the kit scan out of the boot (a game needs the PSRAM);
+# start-up sound, the kit scan and the open song's kit and instrument
+# (song_sounds) out of the boot (a game needs the PSRAM);
 # "radio": false hands the radio to the app -- no WiFi lease, no BLE, no
 # remote session is ever started (the SDR receives through it); "audio":
 # false starts no audio tasks, codecs or USB audio, whose internal RAM such
-# an app needs more; "sdkconfig" lists Kconfig lines ("CONFIG_X=y", "# CONFIG_X
+# an app needs more; "apps_only": true keeps the home screen and registers only
+# the apps the profile lists, whatever else is checked out under components/
+# (the minimal kit); "home": "grid" | "list" | "pads" is the home screen a
+# board opens on until its owner picks one in Settings (without it, core's
+# default, the pad map); "sdkconfig" lists Kconfig lines ("CONFIG_X=y", "# CONFIG_X
 # is not set") laid over the revision's sdkconfig for this kit alone -- the
 # result is the build dir's sdkconfig.<kit>, the checked-in file is not touched.
 # Before project() for the same reason as the blocks above.
@@ -113,7 +136,11 @@ set(CROSSPAD_FW_TOP_BAR 1)
 set(CROSSPAD_FW_SAMPLE_ENGINE 1)
 set(CROSSPAD_FW_RADIO 1)
 set(CROSSPAD_FW_AUDIO 1)
+set(CROSSPAD_FW_APPS_ONLY 0)
+set(CROSSPAD_FW_HOME_DEFAULT -1)
 set(CROSSPAD_FW_KIT_APPS "")
+# In the order of core's LauncherStyle.
+set(_crosspad_home_views grid list pads)
 set(CROSSPAD_FW_SDKCONFIG "")
 if(DEFINED CROSSPAD_FW_KIT)
     foreach(_dir "config/profiles" "config/profiles/community")
@@ -141,6 +168,17 @@ if(DEFINED CROSSPAD_FW_KIT)
         string(JSON _v ERROR_VARIABLE _err GET "${_kit_profile}" audio)
         if(NOT _err AND NOT _v)
             set(CROSSPAD_FW_AUDIO 0)
+        endif()
+        string(JSON _v ERROR_VARIABLE _err GET "${_kit_profile}" apps_only)
+        if(NOT _err AND _v)
+            set(CROSSPAD_FW_APPS_ONLY 1)
+        endif()
+        string(JSON _v ERROR_VARIABLE _err GET "${_kit_profile}" home)
+        if(NOT _err)
+            list(FIND _crosspad_home_views "${_v}" CROSSPAD_FW_HOME_DEFAULT)
+            if(CROSSPAD_FW_HOME_DEFAULT LESS 0)
+                message(FATAL_ERROR "kit ${CROSSPAD_FW_KIT}: home \"${_v}\" is not grid, list or pads")
+            endif()
         endif()
         string(JSON _n ERROR_VARIABLE _err LENGTH "${_kit_profile}" sdkconfig)
         if(NOT _err AND _n GREATER 0)
@@ -190,7 +228,8 @@ add_compile_definitions(
     CROSSPAD_FW_TOP_BAR=${CROSSPAD_FW_TOP_BAR}
     CROSSPAD_FW_SAMPLE_ENGINE=${CROSSPAD_FW_SAMPLE_ENGINE}
     CROSSPAD_FW_RADIO=${CROSSPAD_FW_RADIO}
-    CROSSPAD_FW_AUDIO=${CROSSPAD_FW_AUDIO})
+    CROSSPAD_FW_AUDIO=${CROSSPAD_FW_AUDIO}
+    CROSSPAD_FW_HOME_DEFAULT=${CROSSPAD_FW_HOME_DEFAULT})
 if(CROSSPAD_FW_STANDALONE)
     message(STATUS "CrossPad firmware kit: single app ${CROSSPAD_FW_STANDALONE}, top bar ${CROSSPAD_FW_TOP_BAR}, sample engine ${CROSSPAD_FW_SAMPLE_ENGINE}, radio ${CROSSPAD_FW_RADIO}, audio ${CROSSPAD_FW_AUDIO}")
 endif()

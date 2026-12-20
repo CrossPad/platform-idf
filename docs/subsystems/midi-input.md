@@ -19,7 +19,7 @@ with it, and what it does not do.
 Both USB and STM parsing run **in one task** (`uartLoop`), which is also the task
 that plays bench-injected pad hits; the rule that task must never block is why a
 kit request from MIDI is parked and applied elsewhere
-(`main/hil_control.cpp:459-464`, `main/include/lv_async_safe.h:24-29`).
+(`main/hil_control.cpp:307-312`, `main/include/lv_async_safe.h:24-29`).
 Everything that is not the CrossPad protocol ends in
 `crosspad::getMidiInputHandler()` (`components/crosspad-core/src/midi/MidiInputHandler.cpp`).
 
@@ -27,7 +27,7 @@ Everything that is not the CrossPad protocol ends in
 
 | Message | What the board does | Where |
 |---|---|---|
-| Note on / note off (0x90/0x80) | a host's note is the pad it maps to (`stm32NoteToPad`, `noteOffset`) and reaches the sampler engine through the event bus; with DAW Control running the notes go to the app instead | `main/midiCallbacks.cpp:595-601`, `:326-386`, `MidiInputHandler.cpp:22-45` |
+| Note on / note off (0x90/0x80) | a host's note is the pad it maps to (`stm32NoteToPad`, `noteOffset`) and reaches the sampler engine through the event bus; with DAW Control running the notes go to the app instead. Whatever the pad logic sends while the MIDI task dispatches USB input -- the played pad's own note, its aftertouch -- does not go back out on USB (`s_usbInputTask` in `UsbMidiOutput`): a host does not get its own notes back, and two CrossPads, one the other's USB host, do not bounce a note between them (it ran at ~700 messages a second and starved the audio stream). The STM and BLE still get it, and SysEx replies are not affected | `main/midiCallbacks.cpp:595-601`, `:326-386`, `MidiInputHandler.cpp:22-45` |
 | Control change (0xB0) | CC in the pad-pan band (`ccPanBase … +15`, default base 48: `crosspad-core/include/crosspad/config/Configuration_adv.h:31`) is taken as the board's own pad pan stream coming back and is consumed there; every other CC is forwarded per the routing flags | `midiCallbacks.cpp:622-635` |
 | **Bank Select MSB / LSB (CC 0 / CC 32)** | latched per channel as the bank for the next Program Change on that channel; also forwarded as an ordinary CC | `main/midi_kit_pc.cpp` (`kit_change_control_change`) |
 | Channel aftertouch / poly aftertouch (0xD0 / 0xA0) | pad pressure (`notifyPadPressure`) and forwarding | `midiCallbacks.cpp:636-643`, `:659-665` |
@@ -180,7 +180,7 @@ cases, 376 assertions), and `main/host_midi.cpp` takes the action on the board.
 | Answering back | a rule works both ways unless told otherwise: a 100 ms `host_echo` worker job reads the same getters `cur=` uses and, when a value moved on the board, sends the very CC the host would have sent (`MIDICC: … echoed=N echo=1`). Three rules keep it quiet instead of a loop: a slot is **seeded** on first read (a rule that has just been mapped says nothing), a Control Change the board applied **re-baselines its slot before the write**, to the value the echo will read back rather than the wire value (`echoBaseline()`: a hardware level is kept as a whole percent, so 40 of the 128 values come back off by up to 8 steps), so the host's own message never comes back at it — the ordering matters, the apply and the echo read run on different tasks, and a **handover deliberately leaves the baseline stale**, because a level going back to where the board stood is news a DAW wants. A balance goes out through the exact inverse of the pan curve (pinned across all 128 wire values in the host test); the send uses the same fan-out as the pads' own notes and the encoder's CC 1/CC 64, so it follows **the board's pad-output routing** (Settings: send2USB / send2STM / send2BLE) rather than one fixed port. `MIDI_CC ECHO off` silences it and seeds on the way back on, so it does not shout about everything that moved while off |
 | Not echoed | a **pad** level (no getter to read, so nothing to compare against), and a mixer channel that is not on the desk right now (the read returns false, the rule is untouched) |
 | Threading | the MIDI task parks four bytes in a small ring and returns; the shared `bsp_worker` job `host_midi` (25 ms) drains it and calls the mixer / the codec / the engine. `WORKER` over CDC shows its `max_us` -- it is a bookkeeping body, not a job that costs audio |
-| Pad levels | live only, deliberately: `PAD_MIX` writes the kit model and marks it modified from the LVGL thread (`main/hil_control.cpp:393-415`); a CC fader riding a pad from a DAW is a playing decision, not an edit of kit.json, and it does not make the Sampler's save prompt appear |
+| Pad levels | live only, deliberately: `PAD_MIX` writes the kit model and marks it modified from the LVGL thread (`main/kit_verbs.cpp:72-91`); a CC fader riding a pad from a DAW is a playing decision, not an edit of kit.json, and it does not make the Sampler's save prompt appear |
 
 ## Host pad LEDs, and giving them back
 

@@ -86,6 +86,7 @@
 // Capabilities derived from pinout (1 if pin is wired, 0 if GPIO_NUM_NC)
 #define BSP_HAS_JACK_ADC          (ADC_PIN != GPIO_NUM_NC)
 #define BSP_HAS_BACK_COVER_DETECT (BSP_BACK_COVER_PIN != GPIO_NUM_NC)
+#define BSP_HAS_ENC_TOUCH         (BSP_ENC_TOUCH_PIN != GPIO_NUM_NC)
 #define BSP_HAS_IMU_INT2          (BSP_IMU_INT2_PIN != GPIO_NUM_NC)
 
 // ADC oversampling (revision-independent)
@@ -317,6 +318,15 @@ lv_display_t *bsp_display_start_with_config(const bsp_display_cfg_t *cfg);
  * @return Pointer to LVGL input device or NULL when not initialized
  */
 lv_indev_t *bsp_display_get_input_dev(void);
+
+/**
+ * @brief Wake the display's flush wait: the panel has taken a band
+ *
+ * Call right after lv_display_flush_ready(); safe from an interrupt. The
+ * firmware does it from its link-time wrap of lv_display_flush_ready(). With
+ * no caller the wait still ends, a tick after the band is done.
+ */
+void bsp_display_flush_done(void);
 
 /**
  * @brief Take LVGL mutex

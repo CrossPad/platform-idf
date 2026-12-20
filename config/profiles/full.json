@@ -1,21 +1,20 @@
 {
   "name": "full",
-  "display_name": "CrossPad",
+  "display_name": "CrossPad Studio",
   "icon": "icons/full.png",
-  "description": "The complete CrossPad: every official app in one firmware.",
+  "description": "CrossPad Studio: the Sampler, Sequencer, Arrange, Mixer and the other studio apps in one firmware.",
   "category": "music",
   "platform": "esp-idf",
   "features": {},
   "apps": {
     "instructions": { "track": "pinned", "commit": "d4f620fb77155b0830471d15bb84cc296ef36ee0" },
-    "sampler": { "track": "pinned", "commit": "6dfee0319a6a80d7b4b0e7e02af429c638eb4649" },
-    "mixer": { "track": "pinned", "commit": "3b36f20b108b4150cf77a641893d2b9ad53b0c84" },
+    "sampler": { "track": "pinned", "commit": "266d5b48457699ea4c588737b7f56ee7ba947aa7" },
+    "mixer": { "track": "pinned", "commit": "b70958a0d11426272d6b20d6c00531f27861a05b" },
     "dawcontrol": { "track": "pinned", "commit": "efdd97f8db5104ecf831d724030ee507e67d028e" },
-    "arrange": { "track": "pinned", "commit": "5c29e15ffc9854e19ec5605cd565530cdba914dd" },
-    "pad-mixer": { "track": "pinned", "commit": "e913d44cc2fe50f8f187274dd7721662b7ae5d3c" },
-    "sequencer": { "track": "pinned", "commit": "a64723517e136e1386eae727b7e4505d040b1ae0" },
-    "song": { "track": "pinned", "commit": "71ba9fab1ac3fca7cbbe89fb1f3757bb38f8c192" },
-    "recorder": { "track": "pinned", "commit": "6d021ae92f8f87513be18595f46ac72a44bdc7ce" },
-    "slicer": { "track": "pinned", "commit": "7277d309ff5f353430ad4669e32ab2b24bbc179f" }
+    "arrange": { "track": "pinned", "commit": "4d2797fa4184fe38197dbab0a05b389f92937eb6" },
+    "pad-mixer": { "track": "pinned", "commit": "1733cb4c6c83d5f85770d3158f564566c74080db" },
+    "sequencer": { "track": "pinned", "commit": "23d78402e7837f326366ce173da059ed71fd7fe5" },
+    "recorder": { "track": "pinned", "commit": "6670f3c65d8414dc8461276869f36e02b581e5ea" },
+    "slicer": { "track": "pinned", "commit": "bcfa52a4af8a396718bbba36aa566ceb26bfa053" }
   }
 }

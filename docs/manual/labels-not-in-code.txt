@@ -1,0 +1,10 @@
+# Words the manual marks class="lbl" that are not text of the firmware, so
+# tools/manual_labels.py cannot find them in the code. One per line:
+# the label exactly as the manual prints it, two spaces, "# " and the reason.
+# A line whose label the manual no longer uses fails the check: remove it.
+Dokumenty/Image-Line/FL Studio/Settings/Hardware/  # FL Studio's folder on the computer
+device_CrossPad.py  # the FL Studio script's file name (crosspad-dawcontrol host/)
+User Library/Remote Scripts/  # Ableton Live's folder on the computer
+CrossPad.lua  # the REAPER script's file name (crosspad-dawcontrol host/)
+Scripts/CrossPad/  # REAPER's folder on the computer
+__startup.lua  # REAPER's own start-up script

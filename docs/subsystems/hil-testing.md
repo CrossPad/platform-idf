@@ -2,7 +2,8 @@
 
 > Source of truth for this subsystem. `CLAUDE.md` carries the commands and the traps; when behaviour changes, update this file and that section together.
 
-There are no unit tests here. The test suite is
+Host tests (`main/tests/`, Catch2; `tools/tests/`, pytest; commands in
+`CLAUDE.md`) cover what needs no board. Everything else is tested by
 [**crosspad-hil**](https://github.com/CrossPad/crosspad-hil) — a pip-installable
 package (from git; not on PyPI yet; library + CLI + NDJSON daemon) that drives a real board — and a
 scenario run against hardware is what "tested" means in this repo.
@@ -48,7 +49,7 @@ The core scenarios (the package's `crosspad_hil/scenarios/` has more, e.g.
 | `release_gate` | the whole chain, one report: smoke through stability (`--quick` for a CI-length dry run, `--keep-going`; `--help` lists the steps) |
 | `rt_glitch` | phased UAC2 capture: clicks under pad/LED load that a held pad does not have |
 | `sampler_record` | record the sampler through the board's own UAC2 endpoint and score it |
-| `smoke` | reset, capture the boot log, check markers / E-lines / fatals / boot loops |
+| `smoke` | reset, capture the boot log, check markers / E-lines / fatals / boot loops, then that every linker wrap was called (`WRAP_STATS`) |
 | `speaker_acoustic` | record the built-in mics while the sampler plays; did the speaker sound? |
 | `speedtest` | ramp the pad hit rate until the device drops hits, per pad set |
 | `stability` | soak: watch the console for resets, fatals, stalls, bad boots and heap drift |
@@ -186,7 +187,12 @@ switches. Anything long-running listens on the latter.
 
 `main/hil_control.cpp` implements the device side of the command set (`APP_*`,
 `KIT_*`, `PAD_*`, `ENC_*`, `LED_STATE`, `SMPL_*`) — that file is still where a
-new verb is added, and `crosspad_hil/verbs.py` is where the host learns to speak
+new verb is added, or the subsystem's own verb file that it calls in the
+verb's place in the chain (`main/song_verbs.cpp`: `SEQ_DUMP`, `SEQ`, `SONG`,
+`ASONG*`, `CLIP`; `main/mixer_verbs.cpp`: `OUTVOL`, `SPEAKERS`, `MIX_*`,
+`INPUT_MON`; `main/kit_verbs.cpp`: `KIT_*`, `WAVE_STATUS`, `PAD_INFO`,
+`PAD_MIX`; `main/sampler_verbs.cpp`: `SMPL_*`, `ARENA`, `INST_*`,
+`PITCHED_*`; `main/wifi_verbs.cpp`; `main/fw_updater_verbs.cpp`), and `crosspad_hil/verbs.py` is where the host learns to speak
 it. A verb the simulator's control port answers too reads its state through
 crosspad-core's `crosspad/control/` (KIT_STATUS/LIST/LOAD, LED_STATE, MIX_LVL,
 PITCHED_STATUS, WAVE_STATUS, AUDIO_LEVEL, PAD_*, APP_START): core gathers it
@@ -389,6 +395,14 @@ own CDC — no log has to be attached when it happens (`main/reset_log.cpp`):
   live LPUART2/DMA/banner-parser debug block for when no SWD probe is attached.
 - `STM_REGW <hexaddr> <hexval>` — raw register-map write beside it, for
   experiments; not saved, the next settings push restores the stored value.
+- `USB_POWER` — PCB r21 USB power telemetry in one line: `USB_POWER: vbus_stm=4896
+  vbus_esp=4452 ilm_stm=0 ilm_esp=0 keys=2498 flt=0 flt_n=0 otg_port=0 otg_state=0
+  otg_reason=0` (mV / mA; `na` = not measured, as on a rev 2.0 board; `flt` is the
+  STM's `REG_PWR_USB_FLT` byte, `flt_n` the eFuse fault count). `USB_OTG <0|1|2>`
+  asks for OTG out of no port, the STM port or the ESP port (`REG_CTL_USB_OTG`);
+  `OK` means the write went through, `USB_POWER`'s `otg_*` says what took.
+  The verb and Settings -> USB power read through one function (`main/usb_power.cpp`,
+  one 53-byte transfer of the power block).
 
 Two host-side facts: Linux cdc-acm programs 9600 8N1 into the STM VCP at
 enumeration, which the STM ignores (an unsupportable baud would detune the
@@ -461,7 +475,13 @@ lost command is indistinguishable from a handler that ignored it.
   verb's own. 2026-10-13: `MIX_PRESET` (preset files + JSON) 3584 B,
   `FW_DOWNLOAD` (NVS) 3440, `WAVE_STATUS` 2960, a plain reply ~2.5 kB. Work
   deeper than that goes to a task of its own; `main/CMakeLists.txt` makes a
-  frame over 1280 B in `hil_control.cpp` a build error.
+  frame over 1280 B in `hil_control.cpp` a build error. A verb in a
+  `*_verbs.cpp` file runs one call below that frame, in a function of its own
+  that is never inlined (`song_verbs.cpp`, `mixer_verbs.cpp`, `kit_verbs.cpp`,
+  `sampler_verbs.cpp`: a frame over 512 B is a build error): `ASONG` 272 B,
+  `SEQ` 272, `SONG` 320, `MIX_EQ` 448, `SMPL_PEAK` 368, `KIT_STATUS` 224,
+  plus 32 for the file's dispatcher. A reply buffer of a few hundred bytes
+  in such a verb is a PSRAM static (`KIT_PC`, `PAD_INFO`), not a local.
 - **A quiet console is not a hung board.** With the PerfMon heartbeat off, an
   idle firmware prints nothing for minutes; the
   stability soak therefore judges liveness by a `MEM` probe over CDC every
@@ -580,6 +600,18 @@ with no CDC.
   the companion SysEx, for the profile with no CDC.
 - `SD_BOUNCE 0|1` -- the card's sector bounce (`sd_sector_io.cpp`) off and
   on, for an A/B; `SD_BENCH` measures the card itself.
+- `WRAP_STATS` -- calls since boot of every function the firmware replaces
+  at link time (`-Wl,--wrap` in `main/CMakeLists.txt`): `WRAP:
+  dcd_event_handler=N lv_malloc_core=N lv_realloc_core=N lv_free_core=N
+  lv_display_flush_ready=N sdmmc_card_init=N sdmmc_read_sectors=N sdmmc_write_sectors=N`. A wrap
+  reaches only the callers the linker sees, so an IDF, TinyUSB or LVGL update
+  that renames or inlines one of these, or moves its caller, links and boots
+  with the replacement never called: the card back on a command a sector,
+  no host detection, the UI on internal RAM, LVGL waiting a tick past every band. A zero here is that. `smoke`
+  asserts every count after a boot (the write wrap after one directory made
+  and removed on the card, since a boot only reads it). The list is
+  `WRAP_STATS_LIST` in `main/include/wrap_stats.h`; a `--wrap=` without an
+  entry there fails `main/tests/`. Also over the companion SysEx.
 - `UAC_STATS` ends with `asrc_ppm asrc_cyc_max asrc_read asrc_loop`: the
   playback resampler's ratio and cost.
 - `INPUT_MON MIC|LINE|MICLINE|USB [0|1]` -- an input heard live or not, as
@@ -609,3 +641,23 @@ with no CDC.
   resyncs and TX underruns, and runs of silence in the host's stream as
   received and as played -- short enough for one companion SysEx frame; read
   twice for the rates (audio-routing.md).
+
+## Releases checked on the bench in CI
+
+Every published release is checked on the bench board by the `release-smoke`
+job of `main.yml` (`crosspad-hil run release_check`, after `catalog-check`),
+on a self-hosted runner labelled `crosspad-bench` on the bench host. It runs
+only while the repository variable `RELEASE_SMOKE` is `check` or `full`
+(`full` adds `--install`: the release goes into the other slot, is checked
+there, the board switches back) and needs two more variables:
+`CROSSPAD_HIL_BIN`, a pinned crosspad-hil in a venv the runner's user cannot
+write, and `CROSSPAD_HIL_SHARED_DIR`, the directory where the runner's user and
+the people at the bench share the bench lease, the port locks and the hub
+(crosspad-hil `docs/bench.md`, "Several accounts at one bench").
+
+The job claims the board through the bench lease as `ci:<repo>#<run>`, waits
+up to 30 min while someone else holds it, and releases it saying what it left
+on the board. A red job means the release failed **or was not checked**: no
+crosspad-hil, no shared dir, a board that was not ready (exit 2) or a bench
+busy for 30 min all fail it, so a green `release-smoke` always ran on the
+board. A failure posts to the CI alerts channel.

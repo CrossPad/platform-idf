@@ -143,20 +143,21 @@ void perf_print_heap_stats(void)
     ESP_LOGI(TAG, "  Free:               %7u bytes", (unsigned)dma_info.total_free_bytes);
     ESP_LOGI(TAG, "  Largest free block: %7u bytes", (unsigned)dma_info.largest_free_block);
 
-    // SPIRAM / PSRAM
+    // SPIRAM / PSRAM -- counters only. heap_caps_get_info() walks every block
+    // (~3000 in PSRAM, ~2 ms) holding the heap's spinlock with interrupts off,
+    // and a core-1 allocation spinning on it delays the USB SOF interrupt.
     size_t psram_total = heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
     if (psram_total > 0) {
-        heap_caps_get_info(&info, MALLOC_CAP_SPIRAM);
-        size_t psram_used = psram_total - info.total_free_bytes;
+        const size_t psram_free = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+        size_t psram_used = psram_total - psram_free;
 
         ESP_LOGI(TAG, "PSRAM:");
         ESP_LOGI(TAG, "  Total:              %7u bytes (%.1f MB)", (unsigned)psram_total, psram_total / 1048576.0f);
         ESP_LOGI(TAG, "  Used:               %7u bytes (%u%%)", (unsigned)psram_used,
                  psram_total ? (unsigned)(psram_used * 100 / psram_total) : 0);
-        ESP_LOGI(TAG, "  Free:               %7u bytes", (unsigned)info.total_free_bytes);
-        ESP_LOGI(TAG, "  Largest free block: %7u bytes", (unsigned)info.largest_free_block);
-        ESP_LOGI(TAG, "  Min free ever:      %7u bytes", (unsigned)info.minimum_free_bytes);
-        ESP_LOGI(TAG, "  Allocated blocks:   %7u", (unsigned)info.allocated_blocks);
+        ESP_LOGI(TAG, "  Free:               %7u bytes", (unsigned)psram_free);
+        ESP_LOGI(TAG, "  Min free ever:      %7u bytes",
+                 (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM));
     }
 }
 

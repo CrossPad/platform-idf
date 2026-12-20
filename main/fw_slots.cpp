@@ -686,8 +686,9 @@ bool fw_install_stm_proto_older(void)
 
 /* ── Switch ──────────────────────────────────────────────────────────── */
 
-/* The kits a recovery goes back to: the sampler firmwares. */
-static constexpr const char *kFwMainKits[] = {"full", "lite"};
+/* The kits a recovery goes back to: the ones with a home screen. "lite" is
+ * the kit minimal replaced; a slot may still hold it. */
+static constexpr const char *kFwMainKits[] = {"full", "minimal", "lite"};
 
 static bool is_main_kit(const char *kit)
 {

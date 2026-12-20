@@ -97,6 +97,81 @@ jobs:
     steps:
       - run: echo "Only Markdown or docs/ changed; nothing to build."
 
+  # The on-device Help page (main/docs/instructions.md) against the facts it
+  # states: MODE map, kit tabs, Arrange tracks, power holds, dim/sleep
+  # defaults, Settings paths (tools/help_facts.py). No `needs`: a Help-only
+  # pull request is Markdown and skips the build, and is what this is for.
+  # The STM holds come from the tag of the bundled stm32_fw.bin; without
+  # access to that private repo the check falls back to their order.
+  help-facts:
+    name: help facts
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
+    container:
+      image: ghcr.io/crosspad/crosspad-ci:v5.5.5-1@sha256:d89e2175ab2371eca90278a6a8774108b9387775344b2bbf837eabc2a30036bd
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      HAVE_STM_TOKEN: ${{ secrets.SUBMODULE_PAT != '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: The sources the Help page is checked against
+        shell: bash
+        run: git submodule update --init --depth 1 components/crosspad-core components/crosspad-gui components/crosspad-sampler
+      - id: stm
+        if: env.HAVE_STM_TOKEN == 'true'
+        shell: bash
+        run: echo "tag=$(python3 tools/help_facts.py --stm-tag)" >> "$GITHUB_OUTPUT"
+      - name: The bundled STM firmware's power button
+        if: steps.stm.outputs.tag
+        continue-on-error: true
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: CrossPad/CrossPad_STM32_r2
+          ref: ${{ steps.stm.outputs.tag }}
+          path: .stm
+          token: ${{ secrets.SUBMODULE_PAT }}
+          sparse-checkout: |
+            app/src/power_btn.c
+            app/inc/power_btn.h
+          sparse-checkout-cone-mode: false
+      - name: Checker tests
+        shell: bash
+        # The image's python3 has no pip; python3-venv brings one.
+        run: |
+          python3 -m venv /tmp/pytest-venv && /tmp/pytest-venv/bin/pip install --quiet pytest
+          /tmp/pytest-venv/bin/python -m pytest -q tools/tests/test_help_facts.py
+      - name: Help page matches the firmware
+        shell: bash
+        run: |
+          stm=()
+          if [[ -f .stm/app/src/power_btn.c ]]; then stm=(--stm .stm); else
+            echo "::warning::STM sources not reached; ship/on holds checked only for order"; fi
+          python3 tools/help_facts.py "${stm[@]}"
+
+  # The user manual (docs/manual) against the screen: every word it marks
+  # class="lbl" must be a string in the sources of main/ and the component
+  # submodules (tools/manual_labels.py). The manual named a Firmware tab two
+  # releases after it was removed. No `needs`, as for help facts: a manual-only
+  # pull request skips the build. Every submodule is public, so the run's own
+  # token reaches them, on a fork too.
+  manual-labels:
+    name: manual labels
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.CI_RUNNER || 'ubuntu-latest' }}
+    container:
+      image: ghcr.io/crosspad/crosspad-ci:v5.5.5-1@sha256:d89e2175ab2371eca90278a6a8774108b9387775344b2bbf837eabc2a30036bd
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: The sources the manual is checked against
+        shell: bash
+        run: git submodule update --init --depth 1 --jobs 8 components
+      - name: The manual's screen words are strings in the code
+        shell: bash
+        run: python3 tools/manual_labels.py
+
   # Which kits to build. A tag (a release), a manual run and a pull request
   # that touches config/profiles build every kit; any other push only the
   # default kit. Only v2 unless a manual run names more (input revs). tools/ci_matrix.py refuses a profile whose name
@@ -150,6 +225,15 @@ jobs:
         shell: bash
         run: python3 tools/app_bump.py check
 
+      # Kconfig values a measured budget depends on, and the project rules a
+      # compiler does not check (config/sdkconfig_invariants.json,
+      # tools/check_conventions.py). Before anything compiles.
+      - name: Repository checks
+        shell: bash
+        run: |
+          python3 tools/check_sdkconfig.py
+          python3 tools/check_conventions.py
+
       # The build reads the revision's checked-in sdkconfig.v*, and that file
       # wins over sdkconfig.defaults for every key it holds: a line in the
       # defaults that says something else describes a build nobody makes.
@@ -167,7 +251,7 @@ jobs:
             all="--all"
           elif [[ "${GITHUB_EVENT_NAME}" == pull_request ]]; then
             # A git failure must not read as "no profile change" (that would
-            # silently skip the lite kit): fail the step instead. No pipe, so the
+            # silently skip the other kits): fail the step instead. No pipe, so the
             # exit status is git's own.
             changed=$(git diff --name-only "origin/${GITHUB_BASE_REF}...HEAD" -- config/profiles) ||
               { echo "::error::git diff against origin/${GITHUB_BASE_REF} failed"; exit 1; }
@@ -439,6 +523,17 @@ jobs:
             build_${{ matrix.rev }}/app_versions.json
             build_${{ matrix.rev }}/flash_args
 
+      # The image is copied into PSRAM at boot in 64 kB pages, so a page it
+      # grows is 64 kB the UI loses, and nothing else says so. Read from the
+      # ELF this cell built: CI's headroom is not a local build's. Every cell
+      # gets its page count and headroom in the summary; only a kit with a
+      # baseline in config/image_budget.json (v2 full) can fail, a community
+      # kit never does. Last, so a cell one page over still leaves its image
+      # to flash and measure (tools/bench.py flash --pr).
+      - name: PSRAM pages of the image (rev ${{ matrix.rev }}, kit ${{ matrix.kit }})
+        shell: bash
+        run: python3 tools/check_image_budget.py --rev ${{ matrix.rev }} --kit ${{ matrix.kit }} --summary "$GITHUB_STEP_SUMMARY"
+
   # Required check (ruleset). Passes at once for any PR that is not the bot's
   # auto/app-bump; for that one it enforces the auto-merge rules (spec, "Exact
   # rules: Auto-merge"): only official apps' gitlinks and their pins move, one
@@ -693,3 +788,81 @@ jobs:
           MATRIX: ${{ needs.matrix.outputs.cells }}
           DISCORD_CI_ALERTS_WEBHOOK: ${{ secrets.DISCORD_CI_ALERTS_WEBHOOK }}
         run: python3 tools/catalog_check.py --repo "$GITHUB_REPOSITORY" --tag "$GITHUB_REF_NAME" --matrix "$MATRIX"
+
+  # The bench board checks every published release (crosspad-hil release_check),
+  # on the bench host itself (USB), no container, no checkout.
+  # RELEASE_SMOKE=check: the catalog and the board's view of it; full: also
+  # install into the other slot, check it there, switch back.
+  # Red means "not checked on hardware" as much as "failed": a missing
+  # crosspad-hil, a board that is not ready (exit 2) or a bench another holder
+  # kept for 30 minutes all fail the job, so a green release_check always ran.
+  # The board is held through the crosspad-hil bench lease for the whole run
+  # (holder ci:<repo>#<run>); people and agent sessions see BENCH_BUSY
+  # meanwhile. The runner's user and the people at the bench share the lease,
+  # the port locks and the hub through CROSSPAD_HIL_SHARED_DIR, a setgid group
+  # directory (crosspad-hil docs/bench.md, "Several accounts at one bench").
+  # Trust model: this job runs a binary on the bench host with the job token
+  # in its environment. CROSSPAD_HIL_BIN is a pinned crosspad-hil in a venv the
+  # runner's user cannot write. The Discord webhook is in the env of the alert
+  # step alone, never in the one that runs that binary.
+  release-smoke:
+    timeout-minutes: 75
+    needs: [catalog-check]
+    if: ${{ !cancelled() && needs.catalog-check.result == 'success' && vars.RELEASE_SMOKE != '' }}
+    runs-on: [self-hosted, crosspad-bench]
+    concurrency:
+      group: crosspad-bench
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - name: release_check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ vars.RELEASE_SMOKE }}
+          CROSSPAD_HIL_BIN: ${{ vars.CROSSPAD_HIL_BIN }}
+          CROSSPAD_HIL_SHARED_DIR: ${{ vars.CROSSPAD_HIL_SHARED_DIR }}
+          BENCH_WAIT_S: "1800"
+          BENCH_POLL_S: "60"
+        run: |
+          set -u
+          not_checked() { echo "::error::release NOT checked on hardware: $1"; exit 1; }
+          hil="${CROSSPAD_HIL_BIN:-}"
+          [ -n "$hil" ] && [ -x "$hil" ] || not_checked "CROSSPAD_HIL_BIN ('$hil') is not an executable crosspad-hil"
+          [ -n "${CROSSPAD_HIL_SHARED_DIR:-}" ] || not_checked "CROSSPAD_HIL_SHARED_DIR is not set; the bench lease would not be shared"
+          export CROSSPAD_BENCH_HOLDER="ci:$GITHUB_REPOSITORY#$GITHUB_RUN_ID"
+          purpose="release_check $GITHUB_REF_NAME ($MODE)"
+          waited=0
+          while :; do
+            rc=0
+            "$hil" bench claim --ttl 75 "$purpose" || rc=$?
+            [ "$rc" -eq 0 ] && break
+            [ "$rc" -eq 1 ] || not_checked "bench claim failed (exit $rc)"
+            [ "$waited" -lt "$BENCH_WAIT_S" ] || not_checked "the bench stayed busy for $((BENCH_WAIT_S / 60)) min"
+            sleep "$BENCH_POLL_S"
+            waited=$((waited + BENCH_POLL_S))
+          done
+          left="unchanged by release_check $GITHUB_REF_NAME"
+          [ "$MODE" = "full" ] && left="start slot; $GITHUB_REF_NAME installed in the other slot by release_check"
+          trap '"$hil" bench release "$left" || echo "::warning::bench release failed; the lease expires on its own"' EXIT
+          flag=""
+          [ "$MODE" = "full" ] && flag="--install"
+          rc=0
+          "$hil" run release_check --tag "$GITHUB_REF_NAME" --catalog-timeout 120 $flag || rc=$?
+          case "$rc" in
+            0) ;;
+            2) not_checked "the bench was not ready (exit 2, see the log above)" ;;
+            *) echo "::error::release_check failed (exit $rc)"; exit 1 ;;
+          esac
+      - name: alert
+        if: ${{ failure() }}
+        shell: bash
+        env:
+          DISCORD_CI_ALERTS_WEBHOOK: ${{ secrets.DISCORD_CI_ALERTS_WEBHOOK }}
+        run: |
+          if [ -n "$DISCORD_CI_ALERTS_WEBHOOK" ]; then
+            ALERT_TAG="$GITHUB_REF_NAME" ALERT_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+              python3 -c 'import json,os; print(json.dumps({"content": "**release_check failed or did not run: %s**\n%s" % (os.environ["ALERT_TAG"], os.environ["ALERT_URL"]), "allowed_mentions": {"parse": []}}))' \
+              | curl -fsS -H 'Content-Type: application/json' -d @- "$DISCORD_CI_ALERTS_WEBHOOK" || true
+          fi

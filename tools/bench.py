@@ -19,6 +19,9 @@ Every check and every fix in here exists because the trap is real:
     which fails every later audio test.
   * The kit scan after boot holds the kit vector, so KIT_LIST refuses for a
     while — that is not a hang.
+  * The DAC->ADC loop is recorded through a preamp whose gain sits in NVS; a
+    scenario that died before restoring it leaves every later loop recording
+    24 dB down, with the board reporting every note played.
 
 Usage:
   tools/bench.py check            what is wrong, and the command that fixes it
@@ -39,6 +42,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -55,6 +59,15 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HIL_CANDIDATES = (
     os.path.join(REPO, ".venv", "bin", "crosspad-hil"),
     os.path.join(REPO, ".venv", "Scripts", "crosspad-hil.exe"),
+    # A crosspad-hil checkout beside this repo -- the workspace layout the docs
+    # describe for development, and the one this Windows bench actually has
+    # (Scripts/, not bin/). Without it `bench.py check` says "not found" on a
+    # machine where crosspad-hil is installed and working, and everything that
+    # touches the board then refuses to run -- ota_flash.py included, because it
+    # reaches the device list through crosspad_board.list_devices(), which calls
+    # the same hil() helper, and reports "crosspad-hil lists no board".
+    os.path.join(os.path.dirname(REPO), "crosspad-hil", ".venv", "bin", "crosspad-hil"),
+    os.path.join(os.path.dirname(REPO), "crosspad-hil", ".venv", "Scripts", "crosspad-hil.exe"),
     os.path.expanduser("~/GIT/crosspad-hil/.venv/bin/crosspad-hil"),
     os.path.expanduser("~/.venvs/crosspad-hil/bin/crosspad-hil"),
 )
@@ -70,7 +83,26 @@ ROUTE_HOME_ADC0 = 2
 SCENARIO_FLAGS = {
     "kit_churn": ["--load-timeout", "30"],
     "release_gate": ["--kit-churn-load-timeout", "30"],
+    # Recorded from the mixer's USB bus, not through the DAC->ADC loop: the
+    # loop is analog and carries whatever the bench's grounding adds, which
+    # the onset analysis then reads as missing hits.
+    "sampler_record": ["--preset", "sampler"],
+    "kit_swap_audio": ["--preset", "sampler"],
 }
+
+# The preamp the DAC->ADC loop is recorded through (INGAIN input 1, "IN2":
+# codec 1's line input) and the gain crosspad-hil's level floors assume. The
+# board keeps it in NVS, so a run that died before putting it back leaves
+# every later loop recording 24 dB down.
+LOOP_PREAMP_INPUT = 1
+LOOP_PREAMP_NAME = "IN2"
+LOOP_PREAMP_DB = 24
+
+
+def loop_preamp_db(text: str | None) -> int | None:
+    """The loop preamp's gain from an ``INGAIN`` reply; None when it says none."""
+    m = re.search(rf"\b{LOOP_PREAMP_NAME}=(-?\d+)", text or "")
+    return int(m.group(1)) if m else None
 
 # How long `test` lets a scenario run before it is killed and reported as a
 # setup problem: one hour by default, longer for the scenarios that carry their
@@ -145,12 +177,23 @@ def reexec_under_bench_python() -> None:
 
 # ── plumbing ────────────────────────────────────────────────────────────────
 
-def hil_path() -> str | None:
-    found = shutil.which("crosspad-hil")
+def hil_path(environ=None, exists=os.path.exists, which=shutil.which) -> str | None:
+    """The crosspad-hil entry point, or None.
+
+    Order: $CROSSPAD_HIL when it names something that exists (a broken override
+    falls through to the search rather than breaking every command), then PATH,
+    then the layouts in HIL_CANDIDATES. The override and the injectable lookups
+    exist so tools/tests/test_bench_hil_path.py can pin the order -- the order is
+    what has bitten benches, not the search itself.
+    """
+    env = (os.environ if environ is None else environ).get("CROSSPAD_HIL")
+    if env and exists(env):
+        return env
+    found = which("crosspad-hil")
     if found:
         return found
     for path in HIL_CANDIDATES:
-        if os.path.exists(path):
+        if exists(path):
             return path
     return None
 
@@ -451,7 +494,10 @@ def cmd_check(_args) -> int:
 
     exe = hil_path()
     say(exe is not None, "crosspad-hil", exe or "not found",
-        "pip install -e ~/GIT/crosspad-hil, or adjust HIL_CANDIDATES in this file")
+        "install it, or point CROSSPAD_HIL at its entry point; this file also looks "
+        "on PATH, in the repository .venv (bin/ and Scripts/), in a crosspad-hil "
+        "checkout beside this repository, and under ~/GIT and ~/.venvs -- "
+        "HIL_CANDIDATES below is that list")
     if exe is None:
         return EXIT_BENCH
     if shutil.which("crosspad-hil") is None:
@@ -568,6 +614,12 @@ def cmd_check(_args) -> int:
     say(home, "capture route", (route or "unknown").replace("AUDIO: ", ""),
         "tools/bench.py ready   (a railing DAC->ADC route fails every audio test)")
     worst = worst if home else EXIT_BENCH
+
+    preamp = loop_preamp_db(cdc("INGAIN"))
+    if preamp is not None:
+        say(preamp == LOOP_PREAMP_DB, "loop preamp", f"{LOOP_PREAMP_NAME}={preamp} dB",
+            f"tools/bench.py ready   (loop recordings are judged at +{LOOP_PREAMP_DB} dB)")
+        worst = worst if preamp == LOOP_PREAMP_DB else EXIT_BENCH
 
     kit = cdc("KIT_STATUS", 8000) or ""
     loaded = "current=-1" not in kit
@@ -701,6 +753,11 @@ def ensure(verbose: bool = True, kit: bool = True) -> int:
     for ch in solo or []:
         note(f"mixer: channel {ch} soloed -> solo off (it silences every other channel)")
         cdc(f"MIX_SOLO {ch} 0 --expect OK")
+
+    preamp = loop_preamp_db(cdc("INGAIN"))
+    if preamp is not None and preamp != LOOP_PREAMP_DB:
+        note(f"loop preamp: {LOOP_PREAMP_NAME}={preamp} dB -> +{LOOP_PREAMP_DB} dB")
+        cdc(f"INGAIN {LOOP_PREAMP_INPUT} {LOOP_PREAMP_DB}")
 
     if not kit:
         return EXIT_OK

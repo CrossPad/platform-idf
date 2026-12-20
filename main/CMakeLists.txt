@@ -65,12 +65,16 @@ if(IDF_TARGET STREQUAL "esp32s3")
         "midi_loop_test.cpp"
         "usb_audio_bridge.c"
         "usb_descriptors_audio.c"
+        "usb_host_audio.cpp"
+        "usb_host_midi.cpp"
+        "usb_host_hid.cpp"
     )
     set(MAIN_S3_REQUIRES
         stm32_hal
         perfmon
         usb_device_uac
         esp_wifi
+        usb
     )
 else()
     set(MAIN_S3_SRCS "")
@@ -122,6 +126,7 @@ idf_component_register(
         "audio/engine_handoff.cpp"
         "gui/gui.cpp"
         "hil_control.cpp"
+        "usb_power.cpp"
         "sd_bench.cpp"
         "sd_sector_io.cpp"
         "hil_text.cpp"
@@ -132,6 +137,10 @@ idf_component_register(
         "wifi_ping.cpp"
         "device_serial.cpp"
         "wifi_verbs.cpp"
+        "song_verbs.cpp"
+        "mixer_verbs.cpp"
+        "kit_verbs.cpp"
+        "sampler_verbs.cpp"
         "imu_midi.cpp"
         "instrument_host.cpp"
         "kit_convert_port.cpp"
@@ -139,10 +148,14 @@ idf_component_register(
     "host_midi.cpp"
         "song_sounds.cpp"
         "touch_trace.cpp"
+        "usb_mouse.cpp"
+        "usb_keyboard.cpp"
         "twin_mirror.cpp"
         "motion_stream.cpp"
         "lv_async_safe.cpp"
         "lvgl_mem_psram.c"
+        "lvgl_flush_wake.c"
+        "wrap_stats.c"
         "gui/ota_overlay.cpp"
         "gui/stm_fw_overlay.cpp"
         "gui/fw_flow_overlay.cpp"
@@ -205,8 +218,9 @@ idf_component_register(
 )
 
 # Force the linker to include all object files from this component, even when
-# their symbols are not referenced externally. Required for REGISTER_APP
-# static constructors (AppRegistrar) to survive linking.
+# their symbols are not referenced externally. Required for the
+# _register_<name>_app() functions REGISTER_APP defines: only the generated
+# app_registry_init.cpp names them.
 set_property(TARGET ${COMPONENT_LIB} PROPERTY WHOLE_ARCHIVE ON)
 
 add_custom_target(twin_source_id
@@ -236,6 +250,9 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-Wl,-u,__wrap_lv_malloc_core"
     "-Wl,-u,__wrap_lv_realloc_core"
     "-Wl,-u,__wrap_lv_free_core"
+    # The panel's "band done" wakes the flush wait (lvgl_flush_wake.c).
+    "-Wl,--wrap=lv_display_flush_ready"
+    "-Wl,-u,__wrap_lv_display_flush_ready"
     # The card's sector layer (sd_sector_io.cpp): PSRAM transfers bounced
     # sixteen sectors a command, single sectors cached (emptied on every card
     # init), every transaction counted for SD_TRACE.
@@ -247,6 +264,10 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     # after libmain.a, hence the -u.
     "-Wl,--wrap=dcd_event_handler"
     "-Wl,-u,__wrap_dcd_event_handler")
+# Every wrap above counts its calls (include/wrap_stats.h, WRAP_STATS over
+# CDC): a library update that takes one out of the path links all the same,
+# and the count staying at zero is the only thing that says so. A wrap added
+# here goes into WRAP_STATS_LIST too; main/tests/ fails until it does.
 
 # LVGL's allocator hooks (lvgl_mem_psram.c) live in this component, but
 # liblvgl__lvgl.a is also scanned *after* libmain.a and the link line carries no
@@ -266,7 +287,7 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
 
 
 # Ensure tinyusb include directory is added
-idf_component_get_property(tusb_lib espressif__tinyusb COMPONENT_LIB)
+idf_component_get_property(tusb_lib tinyusb COMPONENT_LIB)
 target_include_directories(${tusb_lib} PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
 
 # CONFIG_TINYUSB_MSC_ENABLED is on for the USB transfer profile, and that also
@@ -314,7 +335,7 @@ file(GLOB _lvgl_cold "${_lvgl_dir}/src/themes/*/*.c" "${_lvgl_dir}/src/others/ob
      "${_lvgl_dir}/src/libs/lodepng/*.c")
 set_source_files_properties(${_lvgl_cold} DIRECTORY ${_lvgl_dir} PROPERTIES COMPILE_OPTIONS -Os)
 foreach(_hot crosspad-mixer crosspad-platform-idf usb_device_uac
-             espressif__tinyusb espressif__esp_tinyusb)
+             tinyusb espressif__esp_tinyusb)
     idf_component_get_property(_hot_lib ${_hot} COMPONENT_LIB)
     target_compile_options(${_hot_lib} PRIVATE ${_hot_flags})
 endforeach()
@@ -384,8 +405,12 @@ set_source_files_properties(${_pidf_dir}/EspBleMidi.cpp ${_pidf_dir}/SequenceSto
 # Every verb runs inside hil_control_handle_cdc()'s frame, on the main task's
 # stack (CONFIG_ESP_MAIN_TASK_STACK_SIZE, internal RAM): a frame in that file
 # past this is a build error here rather than a stack overflow on the board.
-# The dispatcher is 1216 B; CDC_STATS stack_min= is what the verbs leave.
+# The dispatcher is 1200 B; CDC_STATS stack_min= is what the verbs leave.
 set_source_files_properties(hil_control.cpp PROPERTIES COMPILE_OPTIONS -Werror=stack-usage=1280)
+# A verb in a file of its own runs one call below that frame, so its function's
+# own frame is held down the same way (the largest, MIX_EQ, is 448 B).
+set_source_files_properties(song_verbs.cpp mixer_verbs.cpp kit_verbs.cpp sampler_verbs.cpp
+    PROPERTIES COMPILE_OPTIONS -Werror=stack-usage=512)
 
 if(IDF_TARGET STREQUAL "esp32s3")
     # Endpoint FIFO, deliberately NOT derived from CONFIG_UAC_MIC_INTERVAL_MS.
@@ -426,6 +451,23 @@ if(IDF_TARGET STREQUAL "esp32s3")
         CFG_TUD_AUDIO_FUNC_1_CTRL_BUF_SZ=64
         CFG_TUD_AUDIO_FUNC_1_DESC_LEN=245
     )
+    # The ESP port can also host an audio interface (usb_host_audio.cpp): the
+    # role is picked at run time on the one controller. DMA, because the S3's
+    # DWC2 host in slave mode stops issuing ISO IN tokens. One hub, so a
+    # keyboard and a mouse (or an audio interface) can share the port.
+    target_compile_definitions(${tusb_lib} PUBLIC
+        CFG_TUH_ENABLED=1
+        CFG_TUH_MAX_SPEED=OPT_MODE_FULL_SPEED
+        CFG_TUH_DEVICE_MAX=4
+        CFG_TUH_HUB=1
+        CFG_TUH_ENUMERATION_BUFSIZE=512
+        CFG_TUH_DWC2_DMA_ENABLE=1
+        CFG_TUH_AUDIO=1
+        "CFG_TUH_AUDIO_PROTOCOLS=(TUH_AUDIO_PROTOCOL_UAC1|TUH_AUDIO_PROTOCOL_UAC2)"
+        CFG_TUH_AUDIO_STREAM_BUFSIZE=2048
+        CFG_TUH_MIDI=1
+        CFG_TUH_HID=8
+    )
 
     # Full-speed feedback must go out as 10.14, not 16.16. The conversion lives in
     # TinyUSB's audio_device.c, which sees only tusb_config.h and the definitions
@@ -439,14 +481,24 @@ if(IDF_TARGET STREQUAL "esp32s3")
         target_compile_definitions(${tusb_lib} PUBLIC
             CFG_TUD_AUDIO_ENABLE_FEEDBACK_FORMAT_CORRECTION=1)
         # A TinyUSB without the switch ignores the definition without a word --
-        # 0.21 removed it and macOS lost the stream again. Fail here instead.
-        idf_component_get_property(tusb_dir espressif__tinyusb COMPONENT_DIR)
+        # upstream removed it and macOS lost the stream. The vendored copy carries
+        # it back as a patch; a re-copy that loses the patch fails here.
+        idf_component_get_property(tusb_dir tinyusb COMPONENT_DIR)
         file(STRINGS "${tusb_dir}/src/class/audio/audio_device.c" tusb_fc REGEX "FEEDBACK_FORMAT_CORRECTION")
         if(NOT tusb_fc)
             message(FATAL_ERROR "TinyUSB at ${tusb_dir} has no CFG_TUD_AUDIO_ENABLE_FEEDBACK_FORMAT_CORRECTION: "
                     "full-speed UAC2 feedback would go out as 4-byte 16.16 and macOS drops the stream "
-                    "(babble on EP 0x82). Keep espressif/tinyusb at ~0.19 in main/idf_component.yml.")
+                    "(babble on EP 0x82). The CrossPad patch is missing from components/tinyusb (see its README.md).")
         endif()
+    endif()
+    # esp_tinyusb takes a missing tusb_teardown() as a no-op, so a USB profile
+    # switch left the stack standing and the board dropped off the bus for good.
+    idf_component_get_property(tusb_dir tinyusb COMPONENT_DIR)
+    file(STRINGS "${tusb_dir}/src/tusb.h" tusb_td REGEX "define tusb_teardown\\(\\)")
+    if(NOT tusb_td)
+        message(FATAL_ERROR "TinyUSB at ${tusb_dir} has no tusb_teardown(): a USB profile switch "
+                "would leave the stack initialised and the board off the bus. "
+                "The CrossPad patch is missing from components/tinyusb (see its README.md).")
     endif()
 endif()
 

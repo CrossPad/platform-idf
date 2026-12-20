@@ -67,7 +67,7 @@ idf.py app-status                                    # policy vs git state per a
 idf.py app-track --app sampler --mode local          # registry|branch|pinned|local
 idf.py app-config                                    # show Marlin-style flags
 idf.py app-config --flag FEAT_PAD_EDITOR --value off # set one
-idf.py app-profile --profile-action apply --name lite
+idf.py app-profile --profile-action apply --name minimal
 idf.py app-backup --app sampler                      # snapshot local work
 idf.py app-restore --app sampler --list
 idf.py app-device                                    # what the board is running
@@ -96,6 +96,18 @@ idf.py app-device                                    # what the board is running
   `components/crosspad-core/include/crosspad/config/features.schema.json`.
   Adding a flag means: schema entry + `#ifndef` block in `Configuration.h` +
   `#if FEAT_X` at the call sites + a `SanityCheck.h` 0/1 guard.
+- `FEAT_USB_POWER_MONITOR` (core 2.54.0) is the Settings -> USB power panel
+  (`main/app/settings/settings_usb_power.cpp`): a chart of the PCB r21 USB
+  power readings (VBUS of both ports, VBAT, KEYS, OTG current out of each port,
+  IBAT), the numbers beside it, and the OTG and USB source controls. On in the
+  full kit, `false` in `config/profiles/minimal.json`; off, the file compiles to
+  nothing. The entry exists only where the STM reports PCB 21 or later (run-time
+  check). The STM is read by a `bsp_worker` job at window / 120 (83, 250 or
+  500 ms for 10, 30 or 60 s) into a ring that an `lv_timer` drains into the
+  chart, and the job stops with the page; `0xFFFF` is "not measured" and leaves
+  a gap. The View, Time base, OTG and source choices live in RAM for the next
+  visit, not in NVS; OTG and source are written to the STM at once
+  (`REG_CTL_USB_OTG`, `REG_CTL_CHG_SRC_MODE`, whose values are `CHG_SRC_*`).
 
 ## Setup
 

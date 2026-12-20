@@ -11,8 +11,9 @@ metronome's tempo after 1 s without host traffic and then generates the clock
 itself (`esp_timer`, drift-free). Every tick and transport byte goes to BLE MIDI
 (with a peer) and the STM, never back to the host. The Sequencer app's BPM field turns
 blue and refuses edits while the host drives. `CLOCK_STATUS` over CDC;
-`crosspad-hil run midi_clock`. The clock reaches TRS MIDI OUT (STM 1.14), not yet
-the STM's USB port.
+`crosspad-hil run midi_clock`. The clock reaches TRS MIDI OUT (STM 1.14) and, on
+PCB r21 (STM 1.28), a device on the STM's USB port; a second CrossPad there follows
+it and sends its tempo edits and PLAY/STOP back (Two CrossPads, below).
 
 ## What it does
 
@@ -21,6 +22,19 @@ the STM's USB port.
   off at 174 BPM under ±1 ms of USB jitter; the slope stays under 0.05 %). A gap
   over 250 ms between ticks starts the window over, so stop → new tempo → play
   locks at once.
+- **Source setting** (Settings → MIDI → Clock source, core `midiClockSource` /
+  `midiClockFallback`, kept across firmware switches). AUTO follows the USB host
+  only, as before the setting; INTERNAL ignores every host; USB, MIDI IN and BLE
+  follow that one port. MIDI IN is the STM's UART stream (TRS IN, and the device
+  on the r21 STM port), so choosing it also turns on the STM route
+  `MIDI -> CrossPad` (`Midi2ESP`), which is off by default; BLE is the realtime
+  bytes of the BLE MIDI parser (`EspBleMidi::setRealTimeHandler`). A byte from
+  BLE is not sent back to BLE, a byte from MIDI IN not back to the STM. The
+  fallback (default 1 s, or NEVER) is how long a quiet host is waited for before
+  the generator takes over; with NEVER the clock waits (`src=wait`, not
+  running) until the host returns. A change of source while the transport runs
+  stops it and sends 0xFC, so nothing downstream keeps playing on a clock that
+  is gone. The setting is applied from the clock's own timer, within 20 ms.
 - **Transport drives the click.** 0xFA starts the metronome in phase, 0xFB
   resumes it, 0xFC stops it.
 - **Hands back after 1 s** without anything from the host (tick or transport),
@@ -46,6 +60,36 @@ the STM's USB port.
   the clock repeats the host state once a second so a panel opened mid-song is
   current.
 
+## Two CrossPads
+
+On PCB r21 the STM's USB port hosts a device (STM 1.28), and the STM hands
+that device the ESP's clock, Start/Continue/Stop and the peer-transport frames
+(`CROSSPAD_CMD_PEER_TRANSPORT`, `F0 7D 27 what hi7 lo7 F7`). With a second
+CrossPad plugged in there:
+
+- **The leader** is the board on its own clock (no host of its own driving
+  it). It sends `CROSSPAD_PEER_LEADER` with its BPM once a second.
+- **The follower** follows the leader's clock like any host's. While the
+  announcements keep coming (2.5 s without one ends it) it registers core's
+  transport request sink: its transport bar's BPM field takes edits again and
+  sends them to the leader as `CROSSPAD_PEER_TEMPO` (BPM x 10) instead of moving
+  its own clock, and PLAY/STOP act on the follower and go to the leader too
+  (`CROSSPAD_PEER_PLAY` / `_STOP`). The requests leave from the USB MIDI loop,
+  the only USB MIDI writer.
+- **The leader** applies a request on the LVGL thread
+  (`transportSetTempo` per request and one `transportCommitTempo` 600 ms after
+  the last, as a local edit commits when it ends: a commit re-measures an open
+  song and stops one that is playing, as editing the tempo on the leader does;
+  `transportPlay` only when stopped, `transportStop` only when not) and ignores requests while it
+  follows a clock of its own. Its FA/FC then reach the follower, which starts
+  or stops its own transport on them; with a DAW as the host, FA/FC move only
+  the click, as before.
+- `CLOCK_STATUS` ends with `peer_leader=1` on a follower that hears a leader.
+
+With the STM routing `MIDI2USB` on and a cable from TRS OUT to TRS IN (a loop
+test), the hosted device gets every tick twice -- once from the ESP, once from
+the jack -- and a CrossPad there reads double the tempo.
+
 ## Numbers (board r20, 23.09.2026)
 
 | Measurement | Value |
@@ -58,11 +102,14 @@ the STM's USB port.
 
 ## Interfaces
 
-- Core: `crosspad/midi/MidiClock.hpp` (portable, Catch2 `[midiclock]`).
+- Core: `crosspad/midi/MidiClock.hpp` (portable, Catch2 `[midiclock]`); the
+  setting UI is crosspad-gui's `settings_ui_midi.cpp`.
 - ESP: `main/midi_clock.cpp` (`midi_clock_init()` after `bsp_stm32_init()` — earlier
   the generator wrote to a UART with no driver), handlers in `main/midiCallbacks.cpp`.
-- CDC: `CLOCK_STATUS [RESET]` → `CLOCK: src=host|int bpm running ticks_in
-  ticks_out last_gap_us max_jitter_us max_late_us`.
+- CDC: `CLOCK_STATUS [RESET]` → `CLOCK: src=host|wait|int bpm running ticks_in
+  ticks_out last_gap_us max_jitter_us max_late_us restarts peer_leader mode
+  fallback_ms port` (`mode=auto|int|usb|midiin|ble`, `fallback_ms=-1` for NEVER,
+  `port` the last port that drove it).
 - HIL: `crosspad-hil run midi_clock [--bpms 90,120,174 --beats 16]`.
 
 ## Limits
@@ -70,4 +117,5 @@ the STM's USB port.
 - The click follows the host tempo within 0.02 BPM; it is not phase-locked to
   the host's beats (~0.08 beat of drift per 4 minutes at 90 BPM).
 - The clock reaches TRS MIDI OUT (STM 1.14, `ESP2Midi`,
-  [trs-midi.md](trs-midi.md)), not the STM's USB MIDI port.
+  [trs-midi.md](trs-midi.md)) and the device the STM hosts (r21), not the STM's
+  USB MIDI port in device mode.

@@ -7,10 +7,10 @@
   "platform": "esp-idf",
   "features": {},
   "standalone": "Drift",
-  "top_bar": true,
+  "top_bar": false,
   "sample_engine": false,
   "radio": false,
   "apps": {
-    "drift": { "track": "pinned", "commit": "fbace80f55a21e9eeec3dc321a0aa43248c7eaf0" }
+    "drift": { "track": "pinned", "commit": "32a6918fb01e6e7ba2f05f4d06babcc1228f188f" }
   }
 }

@@ -5,6 +5,23 @@
 Each bullet is a decision with the measurement that forced it. The rule that follows from it is in `CLAUDE.md`, Build Gotchas.
 
 - **A checked-in `sdkconfig.v*` wins over `sdkconfig.defaults`, and LVGL's allocator does not depend on either.** Kconfig loads `sdkconfig.defaults` (then `sdkconfig.defaults.esp32s3`) first and the revision's `sdkconfig.v*` on top, so for every key the revision file holds, a `choice` included, the revision file decides; a `sdkconfig.defaults` line only takes effect for a key that file lacks (a new option, a sdkconfig generated from scratch). Measured 2026-12-10 (ESP-IDF 5.5.4, esp-idf-kconfig 2.5.3): `sdkconfig.defaults` said `CONFIG_LV_USE_CLIB_MALLOC=y` and `build_v2/config/sdkconfig.json` had `LV_USE_CUSTOM_MALLOC`; `LV_ATTRIBUTE_FAST_MEM_USE_IRAM=y` and another `DSP_MAX_FFT_SIZE_*` member appended to `sdkconfig.defaults` left it byte-identical. Earlier text here said the opposite; what it had measured was a build whose sdkconfig landed on `CLIB`, where `main/lvgl_mem_psram.c`'s `LV_STDLIB_CUSTOM` hooks compile to nothing and every LVGL widget costs ~48 B of internal RAM (internal RAM free: launcher 28 kB without the PSRAM allocator, 63 kB with it; Sampler+kit 4.7 kB against 63 kB). That can still happen: `sdkconfig.v1` builds `CLIB` today, `sdkconfig.v2` `CUSTOM`. So `lv_malloc_core`/`lv_realloc_core`/`lv_free_core` are routed through `-Wl,--wrap` in `main/CMakeLists.txt`, outside the Kconfig guard — that holds however a sdkconfig lands the choice, and the wrap must stay. Verify with `crosspad-hil` `mem --blocks`: the `<=64`/`<=128` used-block counts should match the launcher baseline, and the internal-RAM win should show up as `psram_blocks` growing instead. Two files saying different things about one key is how this went unnoticed: `python3 tools/sdkconfig_drift.py` (CI, `matrix` job; test `tools/tests/test_sdkconfig_drift.py`) lists every key set in `sdkconfig.defaults` whose value differs in a `sdkconfig.v*`, and the deliberate differences are in `config/sdkconfig_drift_allow.json`, each with its reason.
+- **A `-Wl,--wrap` that is no longer called fails nothing by itself.** Seven
+  functions of IDF, TinyUSB and LVGL are replaced at link time
+  (`main/CMakeLists.txt`: `dcd_event_handler`, `lv_malloc_core`,
+  `lv_realloc_core`, `lv_free_core`, `sdmmc_card_init`, `sdmmc_read_sectors`,
+  `sdmmc_write_sectors`). The linker redirects only the references it sees:
+  after a library update that renames or inlines one, or calls another entry
+  point, the image links, boots and passes a boot check with the replacement
+  unused. Measured on a v2 board with `dcd_event_handler` unlinked on purpose
+  (2026-12-10): every boot marker present, `USB_HOST` reads `detected=none`
+  for good. So each wrap counts its calls since boot (`WRAP_STATS`,
+  `main/include/wrap_stats.h`) and crosspad-hil's `smoke` fails on a zero;
+  a normal boot reads 92 / 18102 / 2659 / 17492 / 1 / 10462 / 0, the write
+  wrap moving only once something writes the card. `main/tests/` compares
+  the `--wrap=` list with `WRAP_STATS_LIST`, so a new wrap cannot be
+  added uncounted. `lv_display_flush_ready` (the flush wait, 2026-12-13)
+  came after that boot reading; it counts once a band, every redraw.
+- **A `malloc()` over 16 B goes to PSRAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16`, ESP-IDF's default).** At 64 every short `std::string` landed in internal RAM: the 205 `KitInfo`s of the kit scan for good, the kit browser's ~470 name and path strings while it was open (~29 kB), Pitch Play's library and take lists after its first visit (~13 kB). Measured 2026-12-12 on dev_1ede (v2, BLACK TESLA loaded, 205 kits on the card), threshold 64 against 16, same tree: internal free at the launcher 53.6 kB against 72.0 kB, with the kit browser open 37.1 kB against 71.5 kB, after a Pitch Play visit 39.2 kB against 71.4 kB; PSRAM free 2.98 MB against 2.95 MB; the kit browser scroll benchmark's render time per refresh unchanged (68-75 ms either way). At 64 the boot's firmware-update check never got WiFi (`wifi_link: not started: internal 17100/27108 B`, `background check skipped: no_mem`); at 16 it connects, reads the catalog and lets go (that visit is the lower `int_min`, ~25 kB, the MEM of a board that booted with credentials). Nothing on the IRAM interrupt paths (`i2s_driver.c`, `bsp_imu.cpp`, `PinSetup.cpp`, `usb_host_profile.cpp`) touches a malloc'd block, and the drivers ask for their DMA memory by capability.
 - **PSRAM, not internal RAM, is what the UI runs out of.** The heap pool is
   6.2 MB. The engines take PSRAM as a kit needs it (64 kB heads, a stream pool that grows with the voices
   playing and shrinks after 4 s of quiet, `engine_arena.cpp` floor 512 kB) --
@@ -56,8 +73,17 @@ Each bullet is a decision with the measurement that forced it. The rule that fol
   64 kB page (2026-11-27, 52 → 51 pages). Every `-O2` path gets `-fipa-sra`
   back (`_hot_flags` in `main/CMakeLists.txt`), so the render's code is what
   was measured; a new `-O2` file takes `${_hot_flags}`, not a bare `-O2`.
-  Check `xtensa-esp32s3-elf-size -A build_v2/CrossPad.elf | grep ext_ram.dummy`
-  after anything big.
+  **CI holds the page count.** `tools/check_image_budget.py --rev v2 --kit full`
+  reads the built ELF's section headers and prints the pages (code +
+  constants) and how many bytes each is from its next page: one byte of
+  `.flash.text` past its boundary moves every constant a page up. The build
+  job runs it on every cell and writes the result into the job summary; a kit
+  with a baseline in `config/image_budget.json` (only v2 `full`) fails when it
+  needs more pages, a community kit is reported and never fails. A pull
+  request that needs a page raises the number there and rewrites the one-line
+  reason. The same commit has less headroom in CI (IDF 5.5.5, the `full`
+  profile) than in a local build (5.5.4, every app checked out), so judge a
+  change by the summary of its CI run.
 - **LVGL's software blend lives in flash, and only the renderers we draw with
   are built.** `LV_ATTRIBUTE_FAST_MEM_USE_IRAM` put ~68 kB of blend code in
   IRAM, and the AL88/L8/I1 renderers nothing produces cost 41 kB more. Both are

@@ -220,6 +220,15 @@ extern "C" size_t usb_audio_port_playback_write(const int16_t *stereo, size_t fr
     return got;
 }
 
+extern "C" size_t usb_audio_port_loopback_write(const int16_t *stereo, size_t frames)
+{
+    Port& p = port();
+    if (!p.active.load(std::memory_order_acquire) || !p.capOpen.load(std::memory_order_acquire)) return 0;
+    const size_t wrote = p.capture.write(stereo, frames * 2) / 2;
+    if (wrote < frames) p.capDropped.fetch_add((uint32_t)(frames - wrote), std::memory_order_relaxed);
+    return wrote;
+}
+
 extern "C" size_t usb_audio_port_playback_space(void)
 {
     return port().playback.space() / 2;

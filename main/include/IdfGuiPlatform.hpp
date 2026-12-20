@@ -1,9 +1,12 @@
 #pragma once
 
 #include "crosspad-gui/platform/IGuiPlatform.h"
+#include "crosspad-gui/components/status_bar.h"   // PERF_FLAG_MEM
+#include "crosspad-sampler/logic/kit_load_task.hpp"
 #include "SamplerEnginePort.hpp"
 #include "PitchedSampleNode.hpp"
 #include "crosspad/platform/PlatformServices.hpp"
+#include "crosspad/settings/CrosspadSettings.hpp"   // kLcdBrightnessMinPct / MaxPct
 #include "crosspad/song/ISongEngine.hpp"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
@@ -91,6 +94,27 @@ public:
         return d;
     }
 
+    /* The largest free PSRAM block, for the status bar's Memory column (BLK).
+     * heap_caps_get_largest_free_block() walks every block of the heap --
+     * ~3000 in PSRAM, ~2 ms -- holding its spinlock with interrupts off. A
+     * kit load allocating on core 1 meanwhile spins on that lock with its
+     * interrupts off too, and the USB SOF interrupt there arrives late: a
+     * step in what a host plays over UAC (UAC_LATE kit_load=). So the walk
+     * runs only while the column is shown, at most every 2 s, and never
+     * during a kit load; in between the bar shows the last value. */
+    static uint32_t psramLargestBlockKb() {
+        static uint32_t s_kb = 0;
+        static int64_t s_atUs = 0;
+        const auto* cfg = crosspad::CrosspadSettings::getInstance();
+        if (!cfg || !(cfg->perfStatsFlags & PERF_FLAG_MEM)) return 0;
+        const int64_t now = esp_timer_get_time();
+        if ((s_atUs == 0 || now - s_atUs >= 2000000) && !crosspad_sampler::kit_load_task_is_loading()) {
+            s_kb = (uint32_t)(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) / 1024);
+            s_atUs = now;
+        }
+        return s_kb;
+    }
+
     crosspad_gui::PerfStats getPerfStats() override {
         crosspad_gui::PerfStats ps = {};
 
@@ -121,7 +145,7 @@ public:
         ps.sram_free_kb = (uint32_t)(sram_free / 1024);
         ps.sram_min_kb = (uint32_t)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024);
         ps.psram_free_kb = (uint32_t)(psram_free / 1024);
-        ps.psram_block_kb = (uint32_t)(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) / 1024);
+        ps.psram_block_kb = psramLargestBlockKb();
 
         /* The longest render pass since the bar last asked, against the block
          * it has to fit in -- the same measure SMPL_PEAK's rt_busy_max_us is. */
@@ -170,7 +194,18 @@ public:
     }
 
     void setLcdBrightness(uint8_t pct) override {
-        if (pct > 100) pct = 100;
+        /* The measured panel floor, from crosspad-core (kLcdBrightnessMinPct): below it
+         * the screen is not dim, it is unreadable -- on camera a panel at 5, at 3 and at
+         * 0 all read the same. The loader and the settings import clamp the *stored*
+         * value; this is the guard at the hardware boundary, and it is what catches the
+         * paths that never go through a store: a Settings/drawer slider whose range is
+         * still the author's literal, an import written by an older core, a JSON hand
+         * edited on a card. Dark-on-purpose paths do not come through here (the splash's
+         * own fade, the writes before soft-off call sendBrightness directly), and the
+         * dim state's min(8, ...) cap is a power transition, not a level a person is left
+         * with: docs/subsystems/display-brightness.md. */
+        if (pct < crosspad::kLcdBrightnessMinPct) pct = crosspad::kLcdBrightnessMinPct;
+        else if (pct > crosspad::kLcdBrightnessMaxPct) pct = crosspad::kLcdBrightnessMaxPct;
 #ifdef BSP_BOARD_CROSSPAD_S3
         // Crosspad S3 backlight is owned by the STM32 co-processor.
         crosspad::getStm32CommandSender().sendBrightness(pct);
