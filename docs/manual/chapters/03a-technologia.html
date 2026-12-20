@@ -64,7 +64,7 @@
 
 <h2>Czas, tempo i utwory</h2>
 <ul>
-  <li><b>Jedno tempo dla wszystkiego.</b> Sequencer, Arrange, metronom i zegar MIDI biorą tempo z pola <span class="lbl">BPM</span> na pasku transportu. Gdy komputer wysyła zegar MIDI, CrossPad idzie za nim (w Sequencerze pole tempa robi się niebieskie i nie da się go wtedy zmienić), a po sekundzie bez zegara wraca do własnego tempa.</li>
+  <li><b>Jedno tempo dla wszystkiego.</b> Sequencer, Arrange, metronom i zegar MIDI biorą tempo z pola <span class="lbl">BPM</span> na pasku transportu. Gdy komputer wysyła zegar MIDI, CrossPad idzie za nim (w Sequencerze pole tempa robi się niebieskie i nie da się go wtedy zmienić), a gdy zegar ucichnie, po czasie z Settings › MIDI › <span class="lbl">Clock Fallback</span> (domyślnie sekunda) wraca do własnego tempa.</li>
   <li><b>Nuty, nie dźwięk.</b> Sequencer zapisuje uderzenia padów jako nuty z siłą uderzenia, więc pattern można zagrać innym kitem albo przesunąć w czasie (kwantyzacja, swing) bez utraty jakości.</li>
   <li><b>Zamrażanie ścieżek.</b> Utwór w Arrange może mieć do 8 ścieżek, a jeden silnik sampli gra tylko jeden kit naraz. Ścieżki, które nie są uzbrojone (<span class="lbl">ARM</span>), CrossPad zgrywa w tle do plików WAV na karcie, kilka razy szybciej niż w czasie rzeczywistym, i odtwarza je jak nagrania. Zmiana nut, kitu albo tempa ścieżki unieważnia takie zgranie i robi je od nowa.</li>
   <li><b>Rozciąganie czasu.</b> Nagranie w Arrange można dopasować do tempa utworu bez zmiany wysokości dźwięku; CrossPad liczy to w tle i pokazuje postęp na ekranie.</li>

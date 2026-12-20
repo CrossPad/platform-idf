@@ -23,7 +23,7 @@
 <table>
 <tr><th style="width:24%">Przycisk</th><th>Co robi</th></tr>
 <tr><td><span class="lbl">PAD n</span></td><td>Obrót zmienia kolor padu.</td></tr>
-<tr><td>plik</td><td>Wybór sampla z karty (start w <span class="lbl">/crosspad/kits</span>).</td></tr>
+<tr><td>plik</td><td>Wybór sampla z karty (start w <span class="lbl">/crosspad/kits</span>). Przytrzymany, a na padzie bez sampla już kliknięty, pyta, co ma grać pad: <span class="lbl">A sample</span> albo <span class="lbl">The drum synth</span> (niżej).</td></tr>
 <tr><td><span class="lbl">REC MODE</span></td><td>Nagrywanie na pad (niżej).</td></tr>
 <tr><td><span class="lbl">REV</span></td><td>Sampel od tyłu.</td></tr>
 <tr><td><span class="lbl">1-SHOT</span> / <span class="lbl">HOLD</span> / <span class="lbl">LOOP</span></td><td>Gra raz do końca / gra, dopóki trzymasz pad / gra w pętli.</td></tr>
@@ -40,6 +40,16 @@
 </table>
 <p>Gdy PITCH, filtry albo REV wymagają przeliczenia, nad przebiegiem pojawia się ramka <span class="lbl">PROCESSING n%</span>. CrossPad zapisuje wtedy obok sampla przetworzoną kopię; oryginalny plik zostaje nietknięty.</p>
 
+<h2>Syntezator perkusji na padzie</h2>
+<p>Pad może zamiast sampla grać wbudowany syntezator perkusji: oscylator, którego wysokość opada po uderzeniu, i szum przez filtr, każde z własnym wybrzmieniem. Wybierz <span class="lbl">The drum synth</span> (przytrzymaj przycisk pliku w edytorze padu). Przycisk pliku pokazuje wtedy <span class="lbl">SYNTH</span> i nazwę brzmienia, a jego kliknięcie otwiera okno syntezatora.</p>
+<ul>
+  <li>Brzmienia na start: <span class="lbl">KICK</span>, <span class="lbl">SNARE</span>, <span class="lbl">CH</span> (hi-hat zamknięty), <span class="lbl">OH</span> (otwarty), <span class="lbl">TOM</span>, <span class="lbl">CLAP</span>. Zmiana którejkolwiek wartości robi z nich <span class="lbl">CUSTOM</span>.</li>
+  <li>Ton: kształt fali (<span class="lbl">SINE</span> / <span class="lbl">TRI</span> / <span class="lbl">SQR</span>), <span class="lbl">TONE</span> (wysokość), <span class="lbl">LVL</span> (poziom), <span class="lbl">DEC</span> (wybrzmienie), <span class="lbl">SWP</span> (o ile półtonów opada wysokość) i <span class="lbl">S.DEC</span> (jak szybko), <span class="lbl">DRV</span> (przester).</li>
+  <li>Szum: <span class="lbl">NOISE</span> (poziom), <span class="lbl">N.DEC</span> (wybrzmienie), filtr <span class="lbl">LP</span> / <span class="lbl">BP</span> / <span class="lbl">HP</span> z <span class="lbl">CUT</span> (częstotliwość) i <span class="lbl">RES</span> (rezonans). <span class="lbl">CLAPS</span> (1–8) uderza szumem kilka razy, co <span class="lbl">GAP</span> milisekund: tak powstaje klaśnięcie.</li>
+  <li>Wartości zmieniasz enkoderem; zmianę słychać przy następnym uderzeniu. <span class="lbl">PLAY</span> gra pad, <span class="lbl">USE SAMPLE</span> wraca do sampli padu (zostały zachowane), <span class="lbl">DONE</span> zamyka okno.</li>
+  <li><span class="lbl">VOL</span>, <span class="lbl">PAN</span>, <span class="lbl">PITCH</span>, <span class="lbl">CHOKE</span> i tryb grania działają jak dla sampla, kopia padu kopiuje też syntezator. Ustawienia syntezatora zapisują się z kitem.</li>
+</ul>
+
 <h2>Nagrywanie na pad (REC MODE)</h2>
 <ol class="steps">
   <li>W edytorze padu włącz <span class="lbl">REC MODE</span>: przycisk robi się czerwony, pady świecą na ciemnoczerwono i nie grają, nad przebiegiem jest miernik wejścia.</li>
@@ -52,5 +62,5 @@
 <p>Zmiany słychać od razu, ale na kartę trafiają dopiero po zapisaniu. Gdy wychodzisz z Samplera przyciskiem zasilania, a kit ma zmiany, pojawia się okno <b>Unsaved changes</b> z listą zmienionych padów: <span class="lbl">Save</span> zapisuje, <span class="lbl">Discard</span> przywraca kit z karty, <span class="lbl">Cancel</span> wraca do pracy.</p>
 <div class="tip"><b>Zapisz przed zmianą kitu</b>
 Wczytanie innego kitu przez przycisk z nazwą kitu nie pyta o zapis. Najpierw wyjdź przyciskiem zasilania i wybierz <span class="lbl">Save</span>.</div>
-<p class="small">Pliki: WAV 44,1 kHz, 16 bitów, mono albo stereo, jeden sampel na pad. Kity perkusyjne (DRUMS) grają do 12 głosów naraz.</p>
+<p class="small">Pliki: WAV 44,1 kHz, 16 bitów, mono albo stereo, jeden sampel na pad (albo syntezator perkusji). Kity perkusyjne (DRUMS) grają do 12 głosów naraz.</p>
 </section>

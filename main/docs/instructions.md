@@ -24,7 +24,7 @@ The home screen is the MODE map: one cell per pad, laid out like the pads. Pad 1
 
 - 1 Sampler: play a kit on the pads
 - 2 Seq: Sequencer, record loops
-- 3 Song: chain scenes into a song
+- 3 Song: the parts of a song on the pads, and the song planner
 - 4 Arrange: eight tracks
 - 5 Record: Recorder, mics, line in, pads or USB
 - 6 Slicer: cut a recording into a kit
@@ -39,7 +39,7 @@ The home screen is the MODE map: one cell per pad, laid out like the pads. Pad 1
 - 15 Update: install firmware updates
 - 16 Setup: Settings
 
-In an app, tap MODE (four small squares, top left) to bring the map back. Tap MODE again to stay in the app.
+In an app, tap MODE (four small squares, top left) to bring the map back. Tap MODE again to stay in the app. The Sequencer has its own green row instead: close it with a short press of the power button.
 
 ## Move around
 
@@ -56,7 +56,7 @@ In an app, tap MODE (four small squares, top left) to bring the map back. Tap MO
 - DRUMS: drum kits, short hits. + NEW DRUMS makes an empty one.
 - SLICE: one recording cut into a pad each.
 - PITCH: one sound across the pads, and instruments saved in Pitch Play.
-- SONGS: your songs. Loading one opens Arrange.
+- SONGS: your songs. Loading one opens Arrange, on the list of songs with that one marked.
 - USER: your Recorder takes, which open in the Slicer, and kits you made before.
 - Turn to a kit and press, or tap it and then LOAD, to load it.
 
@@ -73,6 +73,12 @@ The main USB port works in one of two modes. Choose it in Settings > USB > Mode.
 - MIDI + Audio (default): USB MIDI and a sound card, Crosspad Audio.
 - MIDI + Serial: USB MIDI and the link for browser updates.
 
+## MIDI clock
+
+- Settings > MIDI > Clock Source: whose clock the CrossPad follows. Auto (default) follows a computer on USB when it sends one, Internal always runs its own, USB, MIDI In and BLE follow that input only.
+- Settings > MIDI > Clock Fallback: how long a silent clock is waited for before the CrossPad runs its own. Never waits for it.
+- Changing the source while playing stops the playback.
+
 ## Second USB port
 
 Plugged into a computer, it is a MIDI port of its own: CrossPad MIDI+Serial.
@@ -84,6 +90,15 @@ On a rev 2.1 board it also runs a device plugged into it. The device takes its p
 - Keyboard as pads: 1 2 3 4, Q W E R, A S D F and Z X C V play the 16 pads. Z is pad 1, 4 is pad 16.
 - USB MIDI keyboard or controller: plays the CrossPad as a computer would, and gets its clock, Start and Stop.
 - A hub takes a mouse and a keyboard at once. A USB sound card does not work here.
+
+## A device on the main USB port
+
+On a rev 2.1 board the main USB port runs a device too, while a computer or a 5 V charger is on the second port.
+
+- USB sound card: what it records comes into the Mixer as USB, and the Mixer's USB column plays out of it. Its MIDI takes the place of the CrossPad's own.
+- USB MIDI keyboard or controller, mouse or keyboard: as on the second port.
+- A phone or a computer on the main port stays the host, as always.
+- Unplug the device and the CrossPad goes back to its USB mode, with no restart.
 
 ## Power saving
 
