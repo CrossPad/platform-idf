@@ -12,6 +12,7 @@
 #include "lv_async_safe.h"
 #include "lvgl.h"
 #include "touch_trace.h"
+#include "usb_host_audio.h"
 
 static const char *TAG = "usb_mouse";
 
@@ -131,6 +132,10 @@ void on_mouse(bool attached, bool left, bool middle, uint16_t x, uint16_t y)
 
 void on_notice(uint8_t code)
 {
+    if (code == CROSSPAD_USB_HOST_NOTICE_ESP_ON || code == CROSSPAD_USB_HOST_NOTICE_ESP_OFF) {
+        usb_host_audio_request(code == CROSSPAD_USB_HOST_NOTICE_ESP_ON);
+        return;
+    }
     if (code != CROSSPAD_USB_HOST_NOTICE_AUDIO) return;
     ESP_LOGW(TAG, "audio device on the STM port");
     lv_async_call_locked([](void *) {

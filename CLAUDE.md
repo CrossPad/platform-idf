@@ -575,8 +575,9 @@ next one then fails as a setup problem instead of telling you anything.
 
 Two test-setup facts that are **not** firmware bugs: kit loads under play
 are slow — `kit_churn` needs `--load-timeout 30`, which `bench.py test` adds
-for you — and `back_churn` takes 13 min for six rounds, 27 for twelve, against
-the release gate's 17 min budget. A card with a bad DAT3 contact runs on the
+for you — and `back_churn` takes ~5 min a round with today's thirteen
+launcher targets (40 min for the release gate's eight; crosspad-hil #18 sized
+the gate's budget to that). A card with a bad DAT3 contact runs on the
 1-bit bus; the boot's mount line says which width it got:
 `SD Card mounted successfully at /sdcard (4-bit, 40000 kHz)` (`USB_MSC` has
 `width= freq=` too). A failed 4-bit mount is retried 4-bit at 20 MHz at boot,

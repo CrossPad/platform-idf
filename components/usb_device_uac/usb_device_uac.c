@@ -111,29 +111,54 @@ static bool uac_ctl_read(uint8_t channel, uac_ctl_t *out)
     return have;
 }
 
+// A UAC2 class-specific request, decoded from the standard setup packet:
+// wValue = control selector (high) | channel (low), wIndex = entity (high) | interface (low).
+typedef struct {
+    tusb_control_request_t const *raw;
+    uint8_t bRequest;
+    uint8_t bChannelNumber;
+    uint8_t bControlSelector;
+    uint8_t bEntityID;
+    uint16_t wLength;
+} uac_request_t;
+
+static uac_request_t uac_request_decode(tusb_control_request_t const *p_request)
+{
+    const uint16_t value = tu_le16toh(p_request->wValue);
+    const uint16_t index = tu_le16toh(p_request->wIndex);
+    return (uac_request_t) {
+        .raw = p_request,
+        .bRequest = p_request->bRequest,
+        .bChannelNumber = TU_U16_LOW(value),
+        .bControlSelector = TU_U16_HIGH(value),
+        .bEntityID = TU_U16_HIGH(index),
+        .wLength = tu_le16toh(p_request->wLength),
+    };
+}
+
 // Helper for clock get requests
-static bool tud_audio_clock_get_request(uint8_t rhport, audio_control_request_t const *request, const uac_ctl_t *ctl)
+static bool uac_clock_get_request(uint8_t rhport, uac_request_t const *request, const uac_ctl_t *ctl)
 {
     TU_ASSERT(request->bEntityID == UAC2_ENTITY_CLOCK);
 
-    if (request->bControlSelector == AUDIO_CS_CTRL_SAM_FREQ) {
-        if (request->bRequest == AUDIO_CS_REQ_CUR) {
+    if (request->bControlSelector == AUDIO20_CS_CTRL_SAM_FREQ) {
+        if (request->bRequest == AUDIO20_CS_REQ_CUR) {
             TU_LOG1("Clock get current freq %lu\r\n", ctl->sample_rate);
-            audio_control_cur_4_t curf = { (int32_t) tu_htole32(ctl->sample_rate) };
-            return tud_audio_buffer_and_schedule_control_xfer(rhport, (tusb_control_request_t const *)request, &curf, sizeof(curf));
-        } else if (request->bRequest == AUDIO_CS_REQ_RANGE) {
-            audio_control_range_4_n_t(N_SAMPLE_RATES) rangef = {
+            audio20_control_cur_4_t curf = { (int32_t) tu_htole32(ctl->sample_rate) };
+            return tud_audio_buffer_and_schedule_control_xfer(rhport, request->raw, &curf, sizeof(curf));
+        } else if (request->bRequest == AUDIO20_CS_REQ_RANGE) {
+            audio20_control_range_4_n_t(N_SAMPLE_RATES) rangef = {
                 .wNumSubRanges = tu_htole16(N_SAMPLE_RATES)
             };
             TU_LOG1("Clock get %d freq ranges\r\n", N_SAMPLE_RATES);
             rangef.subrange[0].bMin = (int32_t) ctl->sample_rate;
             rangef.subrange[0].bMax = (int32_t) ctl->sample_rate;
             rangef.subrange[0].bRes = 0;
-            return tud_audio_buffer_and_schedule_control_xfer(rhport, (tusb_control_request_t const *)request, &rangef, sizeof(rangef));
+            return tud_audio_buffer_and_schedule_control_xfer(rhport, request->raw, &rangef, sizeof(rangef));
         }
-    } else if (request->bControlSelector == AUDIO_CS_CTRL_CLK_VALID && request->bRequest == AUDIO_CS_REQ_CUR) {
-        audio_control_cur_1_t cur_valid = { .bCur = 1 };
-        return tud_audio_buffer_and_schedule_control_xfer(rhport, (tusb_control_request_t const *)request, &cur_valid, sizeof(cur_valid));
+    } else if (request->bControlSelector == AUDIO20_CS_CTRL_CLK_VALID && request->bRequest == AUDIO20_CS_REQ_CUR) {
+        audio20_control_cur_1_t cur_valid = { .bCur = 1 };
+        return tud_audio_buffer_and_schedule_control_xfer(rhport, request->raw, &cur_valid, sizeof(cur_valid));
     }
 
     TU_LOG1("Clock get request not supported, entity = %u, selector = %u, request = %u\r\n",
@@ -142,15 +167,15 @@ static bool tud_audio_clock_get_request(uint8_t rhport, audio_control_request_t 
 }
 
 // Helper for clock set requests
-static bool tud_audio_clock_set_request(uint8_t rhport, audio_control_request_t const *request, uint8_t const *buf, const uac_ctl_t *ctl)
+static bool uac_clock_set_request(uint8_t rhport, uac_request_t const *request, uint8_t const *buf, const uac_ctl_t *ctl)
 {
     (void)rhport;
     TU_ASSERT(request->bEntityID == UAC2_ENTITY_CLOCK);
-    TU_VERIFY(request->bRequest == AUDIO_CS_REQ_CUR);
+    TU_VERIFY(request->bRequest == AUDIO20_CS_REQ_CUR);
 
-    if (request->bControlSelector == AUDIO_CS_CTRL_SAM_FREQ) {
-        TU_VERIFY(request->wLength == sizeof(audio_control_cur_4_t));
-        uint32_t target_sample_rate = (uint32_t)((audio_control_cur_4_t const *)buf)->bCur;
+    if (request->bControlSelector == AUDIO20_CS_CTRL_SAM_FREQ) {
+        TU_VERIFY(request->wLength == sizeof(audio20_control_cur_4_t));
+        uint32_t target_sample_rate = (uint32_t)((audio20_control_cur_4_t const *)buf)->bCur;
         TU_LOG1("Clock set current freq: %ld\r\n", target_sample_rate);
         if (target_sample_rate != ctl->sample_rate) {
             return false;
@@ -324,25 +349,25 @@ TU_ATTR_FAST_FUNC void tud_audio_feedback_interval_isr(uint8_t func_id, uint32_t
 uint32_t uac_device_feedback_q16(void) { return s_fb_q16; }
 
 // Helper for feature unit get requests
-static bool tud_audio_feature_unit_get_request(uint8_t rhport, audio_control_request_t const *request, const uac_ctl_t *ctl)
+static bool uac_feature_get_request(uint8_t rhport, uac_request_t const *request, const uac_ctl_t *ctl)
 {
     TU_ASSERT(request->bEntityID == UAC2_ENTITY_SPK_FEATURE_UNIT ||
               request->bEntityID == UAC2_ENTITY_MIC_FEATURE_TERMINAL);
 
-    if (request->bControlSelector == AUDIO_FU_CTRL_MUTE && request->bRequest == AUDIO_CS_REQ_CUR) {
-        audio_control_cur_1_t mute1 = { .bCur = ctl->mute };
+    if (request->bControlSelector == AUDIO20_FU_CTRL_MUTE && request->bRequest == AUDIO20_CS_REQ_CUR) {
+        audio20_control_cur_1_t mute1 = { .bCur = ctl->mute };
         TU_LOG1("Get channel %u mute %d\r\n", request->bChannelNumber, mute1.bCur);
-        return tud_audio_buffer_and_schedule_control_xfer(rhport, (tusb_control_request_t const *)request, &mute1, sizeof(mute1));
-    } else if (UAC2_ENTITY_SPK_FEATURE_UNIT && request->bControlSelector == AUDIO_FU_CTRL_VOLUME) {
-        if (request->bRequest == AUDIO_CS_REQ_RANGE) {
-            audio_control_range_2_n_t(1) range_vol = {
+        return tud_audio_buffer_and_schedule_control_xfer(rhport, request->raw, &mute1, sizeof(mute1));
+    } else if (UAC2_ENTITY_SPK_FEATURE_UNIT && request->bControlSelector == AUDIO20_FU_CTRL_VOLUME) {
+        if (request->bRequest == AUDIO20_CS_REQ_RANGE) {
+            audio20_control_range_2_n_t(1) range_vol = {
                 .wNumSubRanges = tu_htole16(1),
                 .subrange[0] = { .bMin = tu_htole16(-VOLUME_CTRL_50_DB), tu_htole16(VOLUME_CTRL_0_DB), tu_htole16(256) }
             };
-            return tud_audio_buffer_and_schedule_control_xfer(rhport, (tusb_control_request_t const *)request, &range_vol, sizeof(range_vol));
-        } else if (request->bRequest == AUDIO_CS_REQ_CUR) {
-            audio_control_cur_2_t cur_vol = { .bCur = tu_htole16(ctl->volume) };
-            return tud_audio_buffer_and_schedule_control_xfer(rhport, (tusb_control_request_t const *)request, &cur_vol, sizeof(cur_vol));
+            return tud_audio_buffer_and_schedule_control_xfer(rhport, request->raw, &range_vol, sizeof(range_vol));
+        } else if (request->bRequest == AUDIO20_CS_REQ_CUR) {
+            audio20_control_cur_2_t cur_vol = { .bCur = tu_htole16(ctl->volume) };
+            return tud_audio_buffer_and_schedule_control_xfer(rhport, request->raw, &cur_vol, sizeof(cur_vol));
         }
     }
     TU_LOG1("Feature unit get request not supported, entity = %u, selector = %u, request = %u\r\n",
@@ -350,12 +375,12 @@ static bool tud_audio_feature_unit_get_request(uint8_t rhport, audio_control_req
     return false;
 }
 
-static bool tud_audio_feature_unit_set_request(uint8_t rhport, audio_control_request_t const *request, uint8_t const *buf)
+static bool uac_feature_set_request(uint8_t rhport, uac_request_t const *request, uint8_t const *buf)
 {
     (void)rhport;
     TU_ASSERT(request->bEntityID == UAC2_ENTITY_SPK_FEATURE_UNIT ||
               request->bEntityID == UAC2_ENTITY_MIC_FEATURE_TERMINAL);
-    TU_VERIFY(request->bRequest == AUDIO_CS_REQ_CUR);
+    TU_VERIFY(request->bRequest == AUDIO20_CS_REQ_CUR);
 
     /* The value goes into the device inside s_mux; the user's callback is
      * copied out there and called after it, since it is not ours to run with
@@ -364,9 +389,9 @@ static bool tud_audio_feature_unit_set_request(uint8_t rhport, audio_control_req
     void *ctx = NULL;
     bool stored = false;
 
-    if (request->bControlSelector == AUDIO_FU_CTRL_MUTE) {
-        TU_VERIFY(request->wLength == sizeof(audio_control_cur_1_t));
-        const int8_t mute = ((audio_control_cur_1_t const *)buf)->bCur;
+    if (request->bControlSelector == AUDIO20_FU_CTRL_MUTE) {
+        TU_VERIFY(request->wLength == sizeof(audio20_control_cur_1_t));
+        const int8_t mute = ((audio20_control_cur_1_t const *)buf)->bCur;
         uac_set_mute_cb_t cb = NULL;
         UAC_ENTER_CRITICAL();
         uac_device_t *const dev = s_uac_device;
@@ -383,9 +408,9 @@ static bool tud_audio_feature_unit_set_request(uint8_t rhport, audio_control_req
             cb(mute, ctx);
         }
         return true;
-    } else if (request->bControlSelector == AUDIO_FU_CTRL_VOLUME) {
-        TU_VERIFY(request->wLength == sizeof(audio_control_cur_2_t));
-        const int16_t raw = ((audio_control_cur_2_t const *)buf)->bCur;
+    } else if (request->bControlSelector == AUDIO20_FU_CTRL_VOLUME) {
+        TU_VERIFY(request->wLength == sizeof(audio20_control_cur_2_t));
+        const int16_t raw = ((audio20_control_cur_2_t const *)buf)->bCur;
         uac_set_volume_cb_t cb = NULL;
         UAC_ENTER_CRITICAL();
         uac_device_t *const dev = s_uac_device;
@@ -417,27 +442,28 @@ static bool tud_audio_feature_unit_set_request(uint8_t rhport, audio_control_req
 
 bool tud_audio_get_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p_request)
 {
-    audio_control_request_t const *request = (audio_control_request_t const *)p_request;
+    const uac_request_t req = uac_request_decode(p_request);
+    uac_request_t const *request = &req;
     uac_ctl_t ctl;
     if (!uac_ctl_read(request->bChannelNumber, &ctl)) {
         return false;
     }
 
     if (request->bEntityID == UAC2_ENTITY_CLOCK) {
-        return tud_audio_clock_get_request(rhport, request, &ctl);
+        return uac_clock_get_request(rhport, request, &ctl);
     }
     if (request->bEntityID == UAC2_ENTITY_SPK_FEATURE_UNIT) {
-        return tud_audio_feature_unit_get_request(rhport, request, &ctl);
+        return uac_feature_get_request(rhport, request, &ctl);
     }
     if (request->bEntityID == UAC2_ENTITY_MIC_FEATURE_TERMINAL) {
-        return tud_audio_feature_unit_get_request(rhport, request, &ctl);
+        return uac_feature_get_request(rhport, request, &ctl);
     }
     // Input terminal connector status (Windows asks "is mic connected?")
     if (request->bEntityID == UAC2_ENTITY_MIC_INPUT_TERMINAL ||
         request->bEntityID == UAC2_ENTITY_SPK_INPUT_TERMINAL) {
-        if (request->bControlSelector == AUDIO_TE_CTRL_CONNECTOR && request->bRequest == AUDIO_CS_REQ_CUR) {
-            audio_control_cur_1_t cur_conn = { .bCur = 1 }; // connected
-            return tud_audio_buffer_and_schedule_control_xfer(rhport, (tusb_control_request_t const *)request, &cur_conn, sizeof(cur_conn));
+        if (request->bControlSelector == AUDIO20_TE_CTRL_CONNECTOR && request->bRequest == AUDIO20_CS_REQ_CUR) {
+            audio20_control_cur_1_t cur_conn = { .bCur = 1 }; // connected
+            return tud_audio_buffer_and_schedule_control_xfer(rhport, request->raw, &cur_conn, sizeof(cur_conn));
         }
     }
 
@@ -448,7 +474,8 @@ bool tud_audio_get_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p
 
 bool tud_audio_set_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p_request, uint8_t *buf)
 {
-    audio_control_request_t const *request = (audio_control_request_t const *)p_request;
+    const uac_request_t req = uac_request_decode(p_request);
+    uac_request_t const *request = &req;
     uac_ctl_t ctl;
     if (!uac_ctl_read(request->bChannelNumber, &ctl)) {
         return false;
@@ -456,10 +483,10 @@ bool tud_audio_set_req_entity_cb(uint8_t rhport, tusb_control_request_t const *p
 
     if (request->bEntityID == UAC2_ENTITY_SPK_FEATURE_UNIT ||
         request->bEntityID == UAC2_ENTITY_MIC_FEATURE_TERMINAL) {
-        return tud_audio_feature_unit_set_request(rhport, request, buf);
+        return uac_feature_set_request(rhport, request, buf);
     }
     if (request->bEntityID == UAC2_ENTITY_CLOCK) {
-        return tud_audio_clock_set_request(rhport, request, buf, &ctl);
+        return uac_clock_set_request(rhport, request, buf, &ctl);
     }
 
     TU_LOG1("Set request not handled, entity = %d, selector = %d, request = %d\r\n",

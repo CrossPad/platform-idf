@@ -21,6 +21,9 @@ extern "C" {
 #define USB_AUDIO_PORT_CAPTURE_MIX 2
 /* The mixer bus carrying only the pads (sampler + pitched); no ADC involved. */
 #define USB_AUDIO_PORT_CAPTURE_SAMPLER 3
+/* What the host plays comes back to it verbatim, past the mixer and the
+ * resampler: a test of the USB transport alone (nothing plays on the board). */
+#define USB_AUDIO_PORT_CAPTURE_LOOPBACK 4
 
 /** Bridge init/deinit: rings are (re)sized for the engine rate and reset. */
 void usb_audio_port_start(uint32_t sample_rate, uint32_t engine_frames);
@@ -36,6 +39,10 @@ bool usb_audio_port_active(void);
 size_t usb_audio_port_playback_write(const int16_t *stereo, size_t frames);
 size_t usb_audio_port_playback_space(void);
 size_t usb_audio_port_playback_capacity(void);
+
+/** Loopback source: the host's frames straight into the board → host ring.
+ *  Returns frames written; what does not fit counts as capture dropped. */
+size_t usb_audio_port_loopback_write(const int16_t *stereo, size_t frames);
 
 /** Board → host. Returns frames delivered; the caller zero-fills the rest. */
 size_t usb_audio_port_capture_read(int16_t *stereo, size_t frames);

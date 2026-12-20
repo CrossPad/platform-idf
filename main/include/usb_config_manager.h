@@ -36,6 +36,21 @@ esp_err_t usb_config_manager_init(usb_mode_t mode);
 esp_err_t usb_config_manager_set_mode(usb_mode_t mode);
 
 /**
+ * @brief Tear the device stack down and leave the USB controller free, for
+ *        the host role (usb_host_audio.h). Until the reclaim, a profile asked
+ *        for with usb_config_manager_set_mode() is only noted, and the reclaim
+ *        installs it.
+ */
+esp_err_t usb_config_manager_release_port(void);
+
+/**
+ * @brief The device stack back, in the profile it was in before
+ *        usb_config_manager_release_port() or the one asked for since, once
+ *        the host role has let the controller go; MIDI flows again.
+ */
+esp_err_t usb_config_manager_reclaim_port(void);
+
+/**
  * @brief Get current USB mode
  */
 usb_mode_t usb_config_manager_get_mode(void);

@@ -2,7 +2,8 @@
 
 /*
  * A USB mouse on the STM port (PCB 2.1), for working the board without
- * touching the screen. The STM hosts the mouse and reads its reports; what
+ * touching the screen. The STM hosts the mouse and reads its reports (one on
+ * the ESP port goes through usb_host_hid.cpp into the same frames); what
  * reaches here (crosspad-core CROSSPAD_CMD_MOUSE) is the cursor position, the
  * left and middle buttons and whether a mouse is attached -- its wheel already arrives as
  * encoder steps and its right button as the power button's bit.
