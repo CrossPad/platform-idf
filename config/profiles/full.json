@@ -10,7 +10,7 @@
     "instructions": { "track": "pinned", "commit": "d4f620fb77155b0830471d15bb84cc296ef36ee0" },
     "sampler": { "track": "pinned", "commit": "266d5b48457699ea4c588737b7f56ee7ba947aa7" },
     "mixer": { "track": "pinned", "commit": "b70958a0d11426272d6b20d6c00531f27861a05b" },
-    "dawcontrol": { "track": "pinned", "commit": "efdd97f8db5104ecf831d724030ee507e67d028e" },
+    "dawcontrol": { "track": "pinned", "commit": "4a84ec5d81ed05cf9ce72d54df84036a0fca5190" },
     "arrange": { "track": "pinned", "commit": "4d2797fa4184fe38197dbab0a05b389f92937eb6" },
     "pad-mixer": { "track": "pinned", "commit": "1733cb4c6c83d5f85770d3158f564566c74080db" },
     "sequencer": { "track": "pinned", "commit": "23d78402e7837f326366ce173da059ed71fd7fe5" },
