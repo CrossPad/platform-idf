@@ -11,24 +11,36 @@ include(${CMAKE_CURRENT_LIST_DIR}/app/CMakeLists.txt)
 get_filename_component(_crosspad_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 include(${_crosspad_root}/components/crosspad-core/cmake/crosspad_app_versions.cmake)
 # An uninitialized submodule is an empty folder: not in the image, so not in
-# the inventory either (it read as a stale component and failed Check).
+# the inventory either (it read as a stale component and failed Check). Nor is
+# an app the kit does not register (crosspad_fw_app_in_image, app/CMakeLists.txt):
+# the minimal kit listed Sampler, Arrange and DOOM for being checked out.
 file(GLOB _crosspad_app_lists "${_crosspad_root}/components/crosspad-*/CMakeLists.txt")
 set(_crosspad_app_dirs "")
+set(CROSSPAD_FW_IMAGE_APPS "")
 foreach(_list ${_crosspad_app_lists})
     get_filename_component(_dir "${_list}" DIRECTORY)
-    list(APPEND _crosspad_app_dirs "${_dir}")
+    get_filename_component(_name "${_dir}" NAME)
+    if(_name MATCHES "^crosspad-(core|gui|platform-idf)$")
+        continue()
+    endif()
+    crosspad_fw_app_in_image(_in_image "${_dir}")
+    if(_in_image)
+        list(APPEND _crosspad_app_dirs "${_dir}")
+        string(REGEX REPLACE "^crosspad-" "" _id "${_name}")
+        list(APPEND CROSSPAD_FW_IMAGE_APPS "${_id}")
+    endif()
 endforeach()
-list(REMOVE_ITEM _crosspad_app_dirs
-     "${_crosspad_root}/components/crosspad-core"
-     "${_crosspad_root}/components/crosspad-gui"
-     "${_crosspad_root}/components/crosspad-platform-idf")
-crosspad_generate_app_versions(
-    OUTPUT   "${CMAKE_BINARY_DIR}/app_versions.cpp"
-    SHARED   "${_crosspad_root}/components/crosspad-core"
-             "${_crosspad_root}/components/crosspad-gui"
-    APPS     ${_crosspad_app_dirs}
-    MANIFEST "${_crosspad_root}/apps.json"
-    JSON     "${CMAKE_BINARY_DIR}/app_versions.json")
+# Not in the early requirements pass: it does not see the kit, so it would
+# write the unfiltered table and every configure would touch the file twice.
+if(NOT CMAKE_BUILD_EARLY_EXPANSION)
+    crosspad_generate_app_versions(
+        OUTPUT   "${CMAKE_BINARY_DIR}/app_versions.cpp"
+        SHARED   "${_crosspad_root}/components/crosspad-core"
+                 "${_crosspad_root}/components/crosspad-gui"
+        APPS     ${_crosspad_app_dirs}
+        MANIFEST "${_crosspad_root}/apps.json"
+        JSON     "${CMAKE_BINARY_DIR}/app_versions.json")
+endif()
 
 # Auto-discover installed app-library components (crosspad-* except core infra).
 # Same rule as above: this runs in the early requirements pass too, where

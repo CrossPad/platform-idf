@@ -125,7 +125,8 @@ endif()
 # false starts no audio tasks, codecs or USB audio, whose internal RAM such
 # an app needs more; "apps_only": true keeps the home screen and registers only
 # the apps the profile lists, whatever else is checked out under components/
-# (the minimal kit); "home": "grid" | "list" | "pads" is the home screen a
+# (the minimal kit); "display_name" heads the home list of a kit without the
+# sample engine, where the loaded kit's name would stand; "home": "grid" | "list" | "pads" is the home screen a
 # board opens on until its owner picks one in Settings (without it, core's
 # default, the pad map); "sdkconfig" lists Kconfig lines ("CONFIG_X=y", "# CONFIG_X
 # is not set") laid over the revision's sdkconfig for this kit alone -- the
@@ -139,6 +140,7 @@ set(CROSSPAD_FW_AUDIO 1)
 set(CROSSPAD_FW_APPS_ONLY 0)
 set(CROSSPAD_FW_HOME_DEFAULT -1)
 set(CROSSPAD_FW_KIT_APPS "")
+set(CROSSPAD_FW_DISPLAY_NAME "CrossPad")
 # In the order of core's LauncherStyle.
 set(_crosspad_home_views grid list pads)
 set(CROSSPAD_FW_SDKCONFIG "")
@@ -152,6 +154,10 @@ if(DEFINED CROSSPAD_FW_KIT)
         string(JSON _v ERROR_VARIABLE _err GET "${_kit_profile}" standalone)
         if(NOT _err)
             set(CROSSPAD_FW_STANDALONE "${_v}")
+        endif()
+        string(JSON _v ERROR_VARIABLE _err GET "${_kit_profile}" display_name)
+        if(NOT _err AND NOT _v MATCHES "[\"\\\\;]")
+            set(CROSSPAD_FW_DISPLAY_NAME "${_v}")
         endif()
         string(JSON _v ERROR_VARIABLE _err GET "${_kit_profile}" top_bar)
         if(NOT _err AND NOT _v)
@@ -229,7 +235,8 @@ add_compile_definitions(
     CROSSPAD_FW_SAMPLE_ENGINE=${CROSSPAD_FW_SAMPLE_ENGINE}
     CROSSPAD_FW_RADIO=${CROSSPAD_FW_RADIO}
     CROSSPAD_FW_AUDIO=${CROSSPAD_FW_AUDIO}
-    CROSSPAD_FW_HOME_DEFAULT=${CROSSPAD_FW_HOME_DEFAULT})
+    CROSSPAD_FW_HOME_DEFAULT=${CROSSPAD_FW_HOME_DEFAULT}
+    CROSSPAD_FW_DISPLAY_NAME="${CROSSPAD_FW_DISPLAY_NAME}")
 if(CROSSPAD_FW_STANDALONE)
     message(STATUS "CrossPad firmware kit: single app ${CROSSPAD_FW_STANDALONE}, top bar ${CROSSPAD_FW_TOP_BAR}, sample engine ${CROSSPAD_FW_SAMPLE_ENGINE}, radio ${CROSSPAD_FW_RADIO}, audio ${CROSSPAD_FW_AUDIO}")
 endif()

@@ -18,34 +18,50 @@ Get started
 - Short press: back one step. It closes a list or a message, ends a value change, then closes the app. On the home screen it does nothing.
 - Hold about 0.5 s, then let go: jump to the transport bar at the top of the screen. Do it again to jump back.
 
+<!-- kit: home-pads -->
 ## MODE map
 
 The home screen is the MODE map: one cell per pad, laid out like the pads. Pad 1 is bottom-left, pad 16 top-right. Hit a pad, tap a cell, or turn the encoder to it and press.
 
-- 1 Sampler: play a kit on the pads
-- 2 Seq: Sequencer, record loops
-- 3 Song: the parts of a song on the pads, and the song planner
-- 4 Arrange: eight tracks
-- 5 Record: Recorder, mics, line in, pads or USB
-- 6 Slicer: cut a recording into a kit
+- 1 Sampler: play a kit on the pads <!-- kit: sampler -->
+- 2 Seq: Sequencer, record loops <!-- kit: sequencer -->
+- 3 Song: the parts of a song on the pads, and the song planner <!-- kit: sample-engine -->
+- 4 Arrange: eight tracks <!-- kit: arrange -->
+- 5 Record: Recorder, mics, line in, pads or USB <!-- kit: recorder -->
+- 6 Slicer: cut a recording into a kit <!-- kit: slicer -->
 - 7: empty
 - 8 More: the other apps
-- 9 Pitch: Pitch Play, where your firmware has it
-- 10 Pad Mix: one fader per pad
-- 11 Mixer: inputs, outputs and routing
-- 12 DAW: DAW Control for your music software
-- 13 Kits: the kit browser
+- 9 Pitch: Pitch Play, where your firmware has it <!-- kit: pitchplay -->
+- 10 Pad Mix: one fader per pad <!-- kit: pad-mixer -->
+- 11 Mixer: inputs, outputs and routing <!-- kit: mixer -->
+- 12 DAW: DAW Control for your music software <!-- kit: dawcontrol -->
+- 13 Kits: the kit browser <!-- kit: sampler -->
 - 14 Help: this page
 - 15 Update: install firmware updates
 - 16 Setup: Settings
 
 In an app, tap MODE (four small squares, top left) to bring the map back. Tap MODE again to stay in the app. The Sequencer has its own green row instead: close it with a short press of the power button.
 
+<!-- kit: home-list -->
+## Home
+
+The home screen is a list of what this firmware has. Turn the encoder to a line and press. On the screen, tap a line to pick it and tap it again to open it.
+
+- Sampler: play a kit on the pads <!-- kit: sampler -->
+- Firmware: install firmware updates, and other firmware from the Store <!-- kit: update -->
+- Load App from SD: start a firmware kept on the microSD card <!-- kit: update -->
+- Instructions: this page <!-- kit: instructions -->
+- Settings: screen, audio, pads, USB, MIDI and power <!-- kit: settings -->
+- Power: switch off
+
+In an app, tap MODE (four small squares, top left) to come back to the list.
+
 ## Move around
 
 - Encoder: turn to move, press to choose. On a value, press, turn, press again.
 - Touch: tap to choose, drag to scroll, swipe right to go back.
 
+<!-- kit: sampler sample-engine -->
 ## Kits
 
 - Kits live on the microSD card. Keep the card in its slot.
@@ -64,7 +80,7 @@ In an app, tap MODE (four small squares, top left) to bring the map back. Tap MO
 
 - Settings > Audio > Output Volume: the Speakers, Phones and Line out sliders, 0 to 100.
 - Speakers (auto on play) off keeps the built-in speakers silent.
-- The Mixer (pad 11), OUT tab: one fader per output.
+- The Mixer (pad 11), OUT tab: one fader per output. <!-- kit: mixer -->
 
 ## USB
 
@@ -95,7 +111,7 @@ On a rev 2.1 board it also runs a device plugged into it. The device takes its p
 
 On a rev 2.1 board the main USB port runs a device too, while a computer or a 5 V charger is on the second port.
 
-- USB sound card: what it records comes into the Mixer as USB, and the Mixer's USB column plays out of it. Its MIDI takes the place of the CrossPad's own.
+- USB sound card: what it records comes into the Mixer as USB, and the Mixer's USB column plays out of it. Its MIDI takes the place of the CrossPad's own. <!-- kit: mixer -->
 - USB MIDI keyboard or controller, mouse or keyboard: as on the second port.
 - A phone or a computer on the main port stays the host, as always.
 - Unplug the device and the CrossPad goes back to its USB mode, with no restart.
