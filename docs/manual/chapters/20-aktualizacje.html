@@ -1,33 +1,39 @@
 <section class="chapter">
 <h1 id="aktualizacje">Aktualizacje</h1>
-<p><b>MODE → pad 15 „Update”</b> otwiera aplikację <b>Firmware</b>. CrossPad ma dwa miejsca na oprogramowanie, sloty <b>A</b> i <b>B</b>. Na kafelku znaczek <span class="lbl">▶A</span> (albo <span class="lbl">▶B</span>) pokazuje, z którego slotu CrossPad właśnie działa. Nowa wersja zawsze trafia do drugiego, wolnego slotu, więc poprzednia zostaje nietknięta.</p>
+<p><b>MODE → pad 15 „Update”</b> otwiera aplikację <b>Firmware</b>. CrossPad ma dwa miejsca na oprogramowanie, sloty <b>A</b> i <b>B</b>. Nowa wersja zawsze trafia do drugiego, wolnego slotu, więc poprzednia zostaje nietknięta.</p>
 
 <h2>Zakładki</h2>
-<figure class="shot"><img src="img/firmware.png" alt=""><figcaption>Aplikacja Firmware, zakładka Library</figcaption></figure>
-
 <table>
 <tr><th style="width:18%">Zakładka</th><th>Co zawiera</th></tr>
-<tr><td><span class="lbl">Library</span></td><td>Wersje firmware zapisane na karcie i to, co jest w slotach A i B.</td></tr>
-<tr><td><span class="lbl">Store</span></td><td>Katalog wersji do pobrania (Official i Community), przez Wi-Fi.</td></tr>
-<tr><td><span class="lbl">Updates</span></td><td>Sprawdzanie nowszej wersji; <span class="lbl">Check now</span> sprawdza od razu. Znalezioną wersję pobierasz i instalujesz stąd (<span class="lbl">Update</span>); po instalacji CrossPad pyta <i>Run the new version now?</i>.</td></tr>
+<tr><td><span class="lbl">Store</span></td><td>Katalog firmware do pobrania przez Wi-Fi, na półkach <span class="lbl">Music</span>, <span class="lbl">Tools</span> i <span class="lbl">Games</span>. Przełącznik <span class="lbl">Community</span> dodaje wersje od społeczności; pokazują ostrzeżenie przed pierwszym uruchomieniem.</td></tr>
+<tr><td><span class="lbl">Updates</span></td><td>Nowsze wersje tego, co już masz. <span class="lbl">Check now</span> sprawdza od razu. <span class="lbl">Update</span> przy wierszu pobiera tę wersję, <span class="lbl">Update all</span> wszystkie po kolei. Aktualizacja firmware, który właśnie działa, instaluje się w drugim slocie i CrossPad uruchamia się w nowej wersji. Gdy zainstalowana wersja czeka na uruchomienie, zakładka pokazuje klawisz <span class="lbl">Run the new version</span>. Niżej, pod <span class="lbl">THIS FIRMWARE</span>: działająca wersja i wersje jej aplikacji.</td></tr>
 </table>
-<p>Kafelek otwiera kartę wersji z opisem i przyciskami: <span class="lbl">Download</span>, <span class="lbl">Install</span>, <span class="lbl">Install and run</span>, <span class="lbl">Run</span>, <span class="lbl">Pin</span>/<span class="lbl">Unpin</span> (przypięta wersja nie zostanie usunięta przy porządkach), <span class="lbl">Delete from card</span>. Wersje Community pochodzą od społeczności i pokazują ostrzeżenie.</p>
+<p>Kafelek w Store otwiera kartę wersji z opisem, listą aplikacji i klawiszami: <span class="lbl">Download</span>, <span class="lbl">Install and run</span>, <span class="lbl">Run</span>, <span class="lbl">Pin</span>/<span class="lbl">Unpin</span> (przypięta wersja nie zostanie usunięta przy porządkach), <span class="lbl">Delete from card</span>.</p>
 
 <div class="tip"><b>Store i Updates potrzebują Wi-Fi</b>
 Wi-Fi jest domyślnie wyłączone: włącz je w Settings › WiFi › <span class="lbl">WiFi allowed</span> i dodaj sieć (<span class="lbl">Find networks</span> › <span class="lbl">Scan</span>). Przy wczytanym kicie CrossPad może zaproponować restart w trybie sieciowym, bo Wi-Fi potrzebuje pamięci; wybierz wtedy <span class="lbl">Cancel</span>, jeśli nie chcesz restartu. Bez Wi-Fi zakładka Store pokazuje ostatnio pobrany katalog z jego datą.</div>
+
+<h2>Firmware z karty: More</h2>
+<p>To, co jest już w CrossPadzie i na karcie, uruchamiasz z <b>MODE → pad 8 „More”</b>. Pod aplikacjami są kafelki firmware w dwóch grupach: <span class="lbl">ON THIS BOARD</span> (sloty A i B) oraz <span class="lbl">ON THE SD CARD</span> (paczki na karcie).</p>
+<ul>
+  <li><b>Stuknięcie kafelka uruchamia tę wersję.</b> CrossPad przełącza się na slot, w którym ona jest, albo najpierw instaluje ją z karty do wolnego slotu, a potem uruchamia się ponownie. Oficjalny firmware startuje bez pytań.</li>
+  <li><b>Przytrzymanie kafelka</b> otwiera kartę wersji (podpowiedź <span class="lbl">hold a kit: details</span> u góry).</li>
+  <li>Znak ▶ przed numerem wersji oznacza firmware, który właśnie działa. Dopisek <span class="lbl">slot</span> z literą A albo B ma wersja czekająca w drugim slocie, a <span class="lbl">available</span> z numerem to nowsza wersja w Store.</li>
+</ul>
+<p>Na ekranie głównym w układzie siatki albo listy te same kafelki są w aplikacji <span class="lbl">Load App from SD</span>.</p>
 
 <h2>Nowa wersja z karty</h2>
 <p>Tak instalujesz wersję, którą dostaniesz jako paczkę (folder z plikami firmware):</p>
 <ol class="steps">
   <li>Settings › USB › <span class="lbl">SD card as USB drive</span> › <span class="lbl">Start</span>: CrossPad uruchomi się ponownie i karta pojawi się w komputerze jako dysk (rozdział <a href="#komputer">CrossPad i komputer</a>).</li>
   <li>Skopiuj folder paczki do <span class="lbl">crosspad/firmware/</span> na karcie, wysuń dysk w komputerze i na CrossPadzie wybierz <span class="lbl">Exit and restart</span>.</li>
-  <li>Aplikacja Firmware › <span class="lbl">Library</span>: stuknij kafelek nowej wersji i wybierz <span class="lbl">Install</span> albo <span class="lbl">Install and run</span>.</li>
+  <li>MODE → pad 8 „More”: w grupie <span class="lbl">ON THE SD CARD</span> stuknij kafelek nowej wersji. CrossPad zainstaluje ją w wolnym slocie i uruchomi się w niej.</li>
 </ol>
 
 <h2>Bezpieczna aktualizacja</h2>
 <ul>
   <li>Każda wersja firmware ma własne ustawienia.</li>
-  <li>Jeśli nowa wersja nie uruchomi się poprawnie, CrossPad sam wraca do poprzedniego slotu. Jego kafelek mówi wtedy <i>did not start last time</i> i ma przycisk <span class="lbl">Try this slot again</span>.</li>
+  <li>Jeśli nowa wersja nie uruchomi się poprawnie, CrossPad sam wraca do poprzedniego slotu. Jej kafelek w More ma wtedy dopisek <span class="lbl">did not start</span>, a jej karta klawisz <span class="lbl">Try this slot again</span>.</li>
   <li>Przez pierwsze ok. 10 sekund po uruchomieniu nowej wersji nie wyłączaj CrossPada: w tym czasie wersja potwierdza, że działa.</li>
   <li>Aktualizuj z naładowaną baterią albo z podłączoną ładowarką.</li>
 </ul>

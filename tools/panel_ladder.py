@@ -8,7 +8,7 @@ Two jobs, one file:
            SETTINGS_IMPORT), photograph each level, and record what the board itself
            reported. It ends by importing the untouched backup, so the board leaves as it
            was found. --pad holds the pad LEDs low during the sweep, because sixteen
-           WS2812s at 100 % wash the scene out and the camera then rebalances the whole
+           WS2812s at their default level (100 of 255) wash the scene out and the camera then rebalances the whole
            frame.
 
   judge    read those frames back and print the two numbers that survive a webcam's
@@ -265,7 +265,7 @@ def main() -> int:
 
     l = sub.add_parser("ladder", parents=[common], help="drive the level, photograph each one")
     l.add_argument("--levels", default="100,60,40,25,18,12,10,8,5,3,0")
-    l.add_argument("--pad", type=int, default=12, help="hold RGBbrightness here during the sweep")
+    l.add_argument("--pad", type=int, default=12, help="hold RGBbrightness (0-255) here during the sweep")
     l.add_argument("--remote", default="/sdcard/panel-ladder.json",
                    help="where on the board the patched settings go (must be /sdcard/ or /spiflash/)")
     l.add_argument("--hold", type=float, default=2.0, help="seconds of video per frame")

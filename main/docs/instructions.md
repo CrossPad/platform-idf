@@ -4,7 +4,8 @@ Get started
 
 ## Charge
 
-- Charge from the main USB port on the top edge. The second USB port does not charge it.
+- Charge from the main USB port on the top edge.
+- On a rev 2.1 board the second USB port charges it too. On a rev 2.0 board it does not. Settings > Info shows which one you have: PCB revision 21 or 20.
 - The battery icon at the top right shows the level. It turns red when the battery runs low.
 - A bolt beside it means the battery is taking charge. Plugging a charger in shows the level and the charge current for a few seconds; Settings > Info shows them too.
 - A nearly empty battery switches the CrossPad off. It does not switch on again until it is charged: the status light blinks three times instead.
@@ -61,7 +62,7 @@ In an app, tap MODE (four small squares, top left) to bring the map back. Tap MO
 
 ## Volume
 
-- Settings > Audio > Output Volume: the Speakers and Headphones sliders, 0 to 100.
+- Settings > Audio > Output Volume: the Speakers, Phones and Line out sliders, 0 to 100.
 - Speakers (auto on play) off keeps the built-in speakers silent.
 - The Mixer (pad 11), OUT tab: one fader per output.
 
@@ -72,7 +73,17 @@ The main USB port works in one of two modes. Choose it in Settings > USB > Mode.
 - MIDI + Audio (default): USB MIDI and a sound card, Crosspad Audio.
 - MIDI + Serial: USB MIDI and the link for browser updates.
 
-The second USB port is a MIDI port of its own: CrossPad MIDI+Serial.
+## Second USB port
+
+Plugged into a computer, it is a MIDI port of its own: CrossPad MIDI+Serial.
+
+On a rev 2.1 board it also runs a device plugged into it. The device takes its power from the main USB port, so keep a charger or a computer on that one. On battery alone the device stays off.
+
+- Mouse: a cursor on the screen. The left button is your finger, the wheel turns the encoder, the middle button presses it. The right button is the power button: click for back.
+- Keyboard: types into text fields. Elsewhere the arrows turn the encoder, Enter presses it and Esc is back.
+- Keyboard as pads: 1 2 3 4, Q W E R, A S D F and Z X C V play the 16 pads. Z is pad 1, 4 is pad 16.
+- USB MIDI keyboard or controller: plays the CrossPad as a computer would, and gets its clock, Start and Stop.
+- A hub takes a mouse and a keyboard at once. A USB sound card does not work here.
 
 ## Power saving
 
