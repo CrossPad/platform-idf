@@ -4,8 +4,8 @@
   "baseline": {
     "v2": {
       "full": {
-        "pages": 53,
-        "reason": "Sequences (PR #65, 2026-12-13): arrange_seqs 18 kB + core SongEngineSeqs/SongSeqs 10 kB + ASEQS, with crosspad-song removed, cross the 13th constants page by 1532 B (40 code + 13 constants). Launcher with a kit loaded, measured on dev_1ede with it: psram_free 2.97 MB, int_free 62 kB. Before: what CI built from main 3f4fab5 (2026-12-10), 52 pages."
+        "pages": 54,
+        "reason": "Sequencer 0.15 concept D (seq_editor 24.7 kB: GRID/STEP editors, its own transport row), Arrange's songs-first flow, Kit/Slicer edit and the live freeze (core 2.58), with Sampler 0.28 on top of its drum-synth 0.27, cross the 41st code page by 16504 B (41 code + 13 constants), local build 2026-12-20. Launcher psram_free not measured yet with it (board in the audio profile); expected ~2.90 MB from the 2.97 MB measured at 53 pages. Before: 53 pages (Sequences, PR #65, 2026-12-13)."
       }
     }
   }
