@@ -259,6 +259,12 @@ public:
             tapOnlyCh_ = ch;
         }
     }
+    /* A live freeze: the same engine alone on the tap, but heard -- the song
+     * plays on through the pass it records. */
+    void beginRouteListen(uint8_t route) override {
+        if (!tap_) return;
+        tap_->setPadChannels(route == 2 ? tapCh_[1] : tapCh_[0], 0xFF, 0xFF);
+    }
     void endPadsCapture() override {
         if (!tap_) return;
         tap_->setPadChannels(tapCh_[0], tapCh_[1], tapCh_[2]);
