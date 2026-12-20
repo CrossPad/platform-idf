@@ -1,29 +1,60 @@
 <section class="chapter">
-<h1 id="song">Song: utwór ze scen</h1>
-<p><b>MODE → pad 3 „Song”.</b> Song układa sceny Sequencera w kolejności: każdy blok to „Seq n × powtórzenia”. To najszybszy sposób, żeby z kilku pętli zrobić całość: zwrotka, refren, przejście. Song gra nuty, nie nagrania audio; do pracy z audio służy Arrange.</p>
+<h1 id="song">Song: sekwencje i plan utworu</h1>
+<p><b>MODE → pad 3 „Song”.</b> Utwór z Arrange dzieli się na <b>sekwencje</b>: zwrotkę, refren, przejście. Sekwencja to nazwany fragment osi czasu utworu, od 1 do 64 taktów, ze wszystkimi ścieżkami i klipami w tych taktach. Utwór ma do 16 sekwencji, po jednej na pad. Grasz je na żywo z padów albo układasz z nich <b>plan utworu</b> (SONG) z powtórzeniami. Song i Arrange (pad 4) to ten sam utwór: Song otwiera go od strony sekwencji, Arrange pokazuje ścieżki jednej sekwencji (rozdział <a href="#arrange">Arrange</a>).</p>
+<p class="small">Od v1.2.0 Song nie układa już scen Sequencera w bloki: jego miejsce zajęły sekwencje utworu z Arrange. Utwór zapisany przed v1.2.0 otwiera się jako jedna sekwencja <b>SONG</b> obejmująca cały utwór i gra tak jak wcześniej.</p>
 
-<h2>Ekran</h2>
-<figure class="shot"><img src="img/song.png" alt=""><figcaption>Song: pusty utwór</figcaption></figure>
+<h2>Lista utworów</h2>
+<p>Song i Arrange otwierają się na liście <b>Songs</b> utworów z karty. Otwarty utwór jest zaznaczony: kliknięcie go przechodzi do jego sekwencji, kliknięcie innego otwiera tamten, <span class="lbl">+ NEW</span> zaczyna nowy utwór („Song 1”, „Song 2”, …). Przycisk zasilania na liście zamyka aplikację i zatrzymuje to, co gra.</p>
 
+<h2>Ekran SEQS: sekwencje na padach</h2>
 <ul>
-  <li>U góry: „Song” i długość („n bars”, w trakcie gry „bar x / y”) oraz <span class="lbl">LOOP</span>.</li>
-  <li>Oś czasu z blokami i opis zaznaczonego bloku: „Block n - Seq s xr - b bars”.</li>
-  <li>Klawisze: <span class="lbl">+ ADD</span>, <span class="lbl">DUP</span>, <span class="lbl">DEL</span>.</li>
+  <li>Szesnaście kafelków ułożonych jak pady (pad 1 w lewym dolnym rogu). Kafelek pokazuje numer, długość w taktach, nazwę i po kropce za każdą ścieżkę, która ma w tej sekwencji klipy. Grająca sekwencja ma pełny kolor i pasek postępu, czekająca na start bursztynową obwódkę i napis <span class="lbl">NEXT</span>, pusty kafelek tylko cienki kontur.</li>
+  <li>Stuknięcie kafelka zaznacza sekwencję, drugie stuknięcie otwiera ją w ścieżkach. Stuknięcie pustego kafelka tworzy nową sekwencję (<span class="lbl">SEQ n</span>, za ostatnią, o długości ostatnio ustawionej).</li>
+  <li>Klawisze: <span class="lbl">OPEN</span> otwiera zaznaczoną w ścieżkach Arrange, <span class="lbl">EDIT</span> jej ustawienia, <span class="lbl">Q · …</span> zmienia moment startu (<span class="lbl">NOW</span>, <span class="lbl">BEAT</span>, <span class="lbl">1 BAR</span>, <span class="lbl">END</span>), <span class="lbl">SONG</span> przechodzi do planu utworu.</li>
+  <li>Enkoder: obrót wybiera kafelek, kliknięcie to <span class="lbl">OPEN</span>. <span class="lbl">PLAY</span> na pasku transportu gra zaznaczoną sekwencję.</li>
 </ul>
 
-<h2>Sterowanie</h2>
+<h2>Pady</h2>
+<p>Na ekranach SEQS, EDIT i SONG pady są przyciskami: nie grają kitu, działają w chwili puszczenia.</p>
 <ul>
-  <li>Dotknięcie bloku zaznacza go; od niego startuje <span class="lbl">PLAY</span>.</li>
-  <li>Enkoder: kliknięcie na osi wchodzi w edycję, obrót zmienia scenę bloku, kolejne kliknięcie przechodzi do liczby powtórzeń (1–16), następne do kolejnego bloku. Podpowiedź na ekranie: <i>turn = sequence - click = repeats</i>.</li>
-  <li><span class="lbl">+ ADD</span> dodaje za zaznaczonym blok tej samej sceny ×1, <span class="lbl">DUP</span> kopiuje blok, <span class="lbl">DEL</span> go usuwa.</li>
-  <li><span class="lbl">LOOP</span> zapętla cały utwór.</li>
+  <li><b>Pad z sekwencją ją uruchamia.</b> Przy zatrzymanym utworze od razu; w trakcie gry w chwili ustawionej w LAUNCH: <span class="lbl">NOW</span> natychmiast, <span class="lbl">BEAT</span> na następną miarę, <span class="lbl">1 BAR</span> na następny takt, <span class="lbl">END</span> po końcu grającej sekwencji. Ponowne naciśnięcie czekającej sekwencji odwołuje jej start.</li>
+  <li><b>Pusty pad</b> tworzy nową sekwencję, bez grania.</li>
+  <li><b>Przytrzymaj pad A i naciśnij pad B</b>: sekwencja A kopiuje się na B (<span class="lbl">COPIED</span>). Gdy B jest zajęty, CrossPad pyta <span class="lbl">REPLACE?</span> (<span class="lbl">press again</span>): drugie naciśnięcie B go zastępuje.</li>
+  <li>Światła: grająca sekwencja świeci pełnym kolorem, czekająca miga na bursztynowo, pozostałe zajęte są przygaszone, puste ciemne.</li>
 </ul>
+
+<h2>EDIT: ustawienia sekwencji</h2>
+<p>Stuknięcie pola je wybiera, obrót enkodera zmienia wartość, kliknięcie przechodzi do następnego pola. Drugie stuknięcie wybranego pola też zmienia wartość.</p>
+<table>
+<tr><th style="width:22%">Pole</th><th>Co ustawia</th></tr>
+<tr><td><span class="lbl">NAME</span></td><td>Nazwa (do 11 znaków), z klawiatury na ekranie.</td></tr>
+<tr><td><span class="lbl">LENGTH</span></td><td>Długość, 1–64 taktów; stuknięcie przeskakuje 1, 2, 4, 8, 16, 32, 64. Dłuższa sekwencja przesuwa następne dalej. Krótsza chowa klipy za nowym końcem: nie grają, ale zostają i wracają po wydłużeniu.</td></tr>
+<tr><td><span class="lbl">COLOR</span></td><td>Jeden z sześciu kolorów (kafelek i pad).</td></tr>
+<tr><td><span class="lbl">PAD</span></td><td>Przenosi sekwencję na sąsiedni pad, zamieniając ją z tamtą. Klipy zostają na miejscu.</td></tr>
+<tr><td><span class="lbl">LAUNCH</span></td><td>Kiedy startuje uruchomiona w trakcie gry: <span class="lbl">NOW</span>, <span class="lbl">BEAT</span>, <span class="lbl">1 BAR</span>, <span class="lbl">END</span>.</td></tr>
+<tr><td><span class="lbl">THEN</span></td><td>Co po jej końcu: <span class="lbl">LOOP</span> gra ją dalej w kółko, <span class="lbl">NEXT</span> przechodzi do następnej, <span class="lbl">STOP</span> zatrzymuje.</td></tr>
+</table>
+<p>Klawisze pod polami: <span class="lbl">DUP</span> kopiuje sekwencję na pierwszy wolny pad (<span class="lbl">DUPLICATED</span>; przy 16 zajętych <span class="lbl">NO FREE SLOT</span>), <span class="lbl">CLEAR</span> usuwa ją z utworu razem z jej taktami (dwa naciśnięcia w ciągu 2 s: <span class="lbl">CLEAR?</span>, potem <span class="lbl">CLEARED</span>), <span class="lbl">DONE</span> wraca do SEQS. Wpisy usuniętej sekwencji w planie utworu zostają szare i grają ciszę tak długą jak ona.</p>
+
+<h2>SONG: plan utworu</h2>
+<ul>
+  <li>U góry pasek całego planu w skali, z powtórzeniami i miętowym kursorem odtwarzania; stuknięcie w pasek wybiera to miejsce planu.</li>
+  <li>Pod nim wiersze: sekwencja i klawisz liczby powtórzeń (np. <span class="lbl">x2</span>). Stuknięcie klawisza dodaje powtórzenie (1–16, po 16 wraca do 1).</li>
+  <li><b>Pad z sekwencją wstawia ją</b> pod zaznaczony wiersz. Pad sekwencji z zaznaczonego wiersza dodaje jej powtórzenie; świeci wtedy na biało. Pusty wiersz pod ostatnim podpowiada <span class="lbl">+ press a pad</span>.</li>
+  <li>Klawisze: <span class="lbl">▲</span> <span class="lbl">▼</span> przesuwają wiersz, <span class="lbl">DEL</span> go usuwa, <span class="lbl">SEQS</span> wraca do sekwencji.</li>
+  <li>Enkoder: obrót wybiera wiersz, kliknięcie gra plan od niego. <span class="lbl">PLAY</span> na pasku transportu też gra od zaznaczonego wiersza: każda sekwencja tyle razy, ile ma powtórzeń, a na końcu planu utwór się zatrzymuje.</li>
+</ul>
+
+<h2>Sekwencja w ścieżkach</h2>
+<p><span class="lbl">OPEN</span> pokazuje w Arrange tylko otwartą sekwencję: linijka zaczyna się od taktu 1, pętla obejmuje całą sekwencję, a bloku nie da się wyciągnąć poza nią. Pod ścieżkami są klawisze <span class="lbl">◀</span>, nazwa sekwencji z numerem i długością (otwiera jej EDIT), <span class="lbl">▶</span> (sąsiednie sekwencje) i <span class="lbl">SEQS</span>. Gdy sekwencje grają na żywo albo jako plan, OPEN, ◀ i ▶ uruchamiają otwieraną sekwencję, więc ścieżki pokazują to, co słychać. Zaznaczony blok zajmuje ten rząd swoimi klawiszami; przycisk zasilania oddaje go sekwencji.</p>
+<p>Przycisk zasilania cofa o jeden poziom: Sequencer (z CLIP EDIT) → ścieżki → SEQS → lista utworów → wyjście z aplikacji. Wyjście do innej aplikacji (CLIP EDIT, MODE) nie zatrzymuje utworu, a po powrocie Arrange otwiera się tam, gdzie było.</p>
 
 <ol class="steps">
-  <li>Nagraj kilka scen w Sequencerze (Seq 1, Seq 2, …).</li>
-  <li>Otwórz Song i dodawaj bloki przez <span class="lbl">+ ADD</span>.</li>
-  <li>Dla każdego bloku wybierz scenę i liczbę powtórzeń.</li>
-  <li>Naciśnij <span class="lbl">PLAY</span>: sceny zmieniają się na granicy taktu.</li>
+  <li>MODE → pad 3 „Song”, na liście <span class="lbl">+ NEW</span>.</li>
+  <li>Stuknij pusty kafelek: powstaje <span class="lbl">SEQ 1</span>. <span class="lbl">EDIT</span> → <span class="lbl">LENGTH</span>, np. 4 takty.</li>
+  <li><span class="lbl">OPEN</span> i nagraj ścieżki jak w Arrange (<span class="lbl">+ ADD TRACK</span>, <span class="lbl">REC</span>).</li>
+  <li><span class="lbl">SEQS</span>, stuknij kolejny pusty kafelek i nagraj następną część.</li>
+  <li>Graj części z padów na żywo albo <span class="lbl">SONG</span>: naciskaj pady w kolejności utworu i ustaw powtórzenia, potem <span class="lbl">PLAY</span>.</li>
 </ol>
-<p class="small">Limity: do 32 bloków, 1–16 powtórzeń, sceny 1–8.</p>
+<p class="small">Limity: 16 sekwencji, 1–64 taktów każda, do 64 wpisów w planie (<span class="lbl">SONG FULL</span>), 1–16 powtórzeń wpisu. Eksport (<span class="lbl">Export mix to WAV</span>, <span class="lbl">Export to Ableton Live</span>) zapisuje całą oś czasu utworu, nie plan SONG.</p>
 </section>
