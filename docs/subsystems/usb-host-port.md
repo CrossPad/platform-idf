@@ -69,3 +69,11 @@ it comes up; the STM sends an up for every held key when the keyboard goes.
   handler, no mouse needed), `KEY` (count, last code), `KEY code` (a typed key
   through the same handler).
 - `PAD_STATS` counts the pad block's hits under `stm`.
+
+## What the owner is told
+
+The on-device Help (`main/docs/instructions.md`, "Second USB port") lists the
+devices above in the owner's words, and its "Charge" section says which board
+charges from this port (r21 yes, r20 no: STM `charger_stm_port_usable()`). A
+device added or dropped here changes that page too; it reaches a board with
+the assets partition, not with an app OTA.

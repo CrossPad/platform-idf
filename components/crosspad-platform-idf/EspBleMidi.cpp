@@ -21,6 +21,10 @@
 
 static const char *TAG = "BleMidi";
 
+namespace {
+std::atomic<crosspad::EspBleMidi::RealTimeHandler> s_rtHandler{nullptr};
+}
+
 #if CONFIG_BT_NIMBLE_ENABLED
 
 #include <cstdio>
@@ -652,7 +656,10 @@ void EspBleMidi::feedPacket(const uint8_t *p, size_t len)
                 ++i;
                 if (s == 0xF0) { inSysEx = true;  status = 0; continue; }
                 if (s == 0xF7) { inSysEx = false; status = 0; continue; }
-                if (s >= 0xF8) { continue; }              // realtime — ignored
+                if (s >= 0xF8) {                          // realtime: the MIDI clock's, if it listens
+                    if (auto h = s_rtHandler.load(std::memory_order_acquire)) h(s);
+                    continue;
+                }
                 status = s;
                 dataNeeded = midiDataBytes(s);
                 dataIdx = 0;
@@ -975,6 +982,11 @@ void EspBleMidi::sendPitchBend(int16_t value, uint8_t channel)
             (uint8_t)((v >> 7) & 0x7F), 3);
 }
 
+void EspBleMidi::setRealTimeHandler(RealTimeHandler h)
+{
+    s_rtHandler.store(h, std::memory_order_release);
+}
+
 void EspBleMidi::sendRealTime(uint8_t status, int64_t atUs)
 {
     if (status < 0xF8) return;
@@ -1035,6 +1047,7 @@ void EspBleMidi::sendAftertouch(uint8_t, uint8_t, uint8_t) {}
 void EspBleMidi::sendProgramChange(uint8_t, uint8_t) {}
 void EspBleMidi::sendPitchBend(int16_t, uint8_t) {}
 void EspBleMidi::sendRealTime(uint8_t, int64_t) {}
+void EspBleMidi::setRealTimeHandler(RealTimeHandler h) { s_rtHandler.store(h, std::memory_order_release); }
 void EspBleMidi::feedPacket(const uint8_t *, size_t) {}
 void EspBleMidi::dispatchParsed(uint8_t, uint8_t, uint8_t) {}
 void EspBleMidi::notifyConnectionChanged(bool, const BleMidiDevice &) {}

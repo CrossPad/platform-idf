@@ -1037,6 +1037,31 @@ extern "C" void app_main(void)
     NvsSettingsStore::getInstance().init();
     fw_slots_init();
     settings->loadFrom(NvsSettingsStore::getInstance());
+    /* A kit's own home screen ("home" in its profile). NVS is one for every
+     * firmware on the board, so the saved choice is kept only while the same
+     * kit keeps running: the first boot of another kit opens on that kit's
+     * home (core's default where its profile names none) and says so in
+     * "home_kit". A board that has no "home_kit" yet ran the full kit. */
+    {
+        auto kitTag = [](const char* id) {
+            uint8_t h = 0x9D;
+            for (; *id; ++id) h = (uint8_t)((h ^ (uint8_t)*id) * 0x3B);
+            return h ? h : (uint8_t)1;
+        };
+#ifdef CROSSPAD_FW_KIT_ID
+        const uint8_t thisKit = kitTag(CROSSPAD_FW_KIT_ID);
+#else
+        const uint8_t thisKit = kitTag("full");
+#endif
+        auto& store = NvsSettingsStore::getInstance();
+        if (store.readU8("cfg_display", "home_kit", kitTag("full")) != thisKit) {
+            settings->launcherStyle = CROSSPAD_FW_HOME_DEFAULT >= 0
+                ? (crosspad::LauncherStyle)CROSSPAD_FW_HOME_DEFAULT
+                : crosspad::LauncherStyle::Pads;
+            store.saveU8("cfg_display", "home_view", (uint8_t)settings->launcherStyle);
+            store.saveU8("cfg_display", "home_kit", thisKit);
+        }
+    }
 #ifdef BSP_BOARD_CROSSPAD_S3
     {
         /* The core's rate list goes to 96 kHz, the board's I2S and USB audio to

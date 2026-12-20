@@ -624,6 +624,10 @@ void uartLoop(void *pvParameters)
 
 #ifdef CONFIG_IDF_TARGET_ESP32S3
     // Register MIDI callbacks for STM32 interface
+    STM32MIDI.setHandleClock([]() { midi_clock_stm_byte(0xF8); });
+    STM32MIDI.setHandleStart([]() { midi_clock_stm_byte(0xFA); });
+    STM32MIDI.setHandleContinue([]() { midi_clock_stm_byte(0xFB); });
+    STM32MIDI.setHandleStop([]() { midi_clock_stm_byte(0xFC); });
     STM32MIDI.setHandleNoteOn(onNoteOn2Audio);
     STM32MIDI.setHandleNoteOff(onNoteOff2Audio);
     STM32MIDI.setHandleSystemExclusive(handleSysEx);

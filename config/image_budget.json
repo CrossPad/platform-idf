@@ -4,8 +4,8 @@
   "baseline": {
     "v2": {
       "full": {
-        "pages": 52,
-        "reason": "What CI builds from main 3f4fab5 (2026-12-10): 40 code + 12 constants. #70 (Firmware Store) added 10 kB of code over 5 kB of headroom and took the 51st page of #43 before this gate existed; 5628 B less code gives it back."
+        "pages": 54,
+        "reason": "Sequencer 0.15 concept D (seq_editor 24.7 kB: GRID/STEP editors, its own transport row), Arrange's songs-first flow, Kit/Slicer edit and the live freeze (core 2.58), with Sampler 0.28 on top of its drum-synth 0.27, cross the 41st code page by 16504 B (41 code + 13 constants), local build 2026-12-20. Launcher psram_free not measured yet with it (board in the audio profile); expected ~2.90 MB from the 2.97 MB measured at 53 pages. Before: 53 pages (Sequences, PR #65, 2026-12-13)."
       }
     }
   }
