@@ -20,10 +20,12 @@ device.
 A hub works: a mouse and a keyboard at once, MIDI and CDC from the first
 device that has them. HID pipes take the host channels MIDI and CDC leave.
 
-The STM probes its port for a device (Rp on CC) only while a 5 V class
-source is on the ESP port, and since STM 1.29 it first gives the partner
-200 ms to be the source itself (Try.SNK): a phone or a computer plugged in
-there stays the host. The ESP port works the same way round, and there the
+The STM probes its port for a device (Rp on CC) while a source is on the
+ESP port, and since STM 1.29 it first gives the partner 200 ms to be the
+source itself (Try.SNK): a phone or a computer plugged in there stays the
+host. A PD charger holding a contract above 5 V (12 V, say) is asked down
+to its 5 V PDO for as long as a device is plugged in (STM 1.30), and back up
+when it leaves; a source above 5.5 V with no PD contract is left alone. The ESP port works the same way round, and there the
 ESP is the host: [audio-routing.md](audio-routing.md#the-esp-port-as-a-usb-audio-host).
 
 ## A mouse or keyboard on the ESP port
