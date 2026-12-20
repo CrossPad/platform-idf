@@ -20,7 +20,9 @@ IN1/IN2 as MIC/LINE, the capture bus as PADS, no USB). Host tests:
   loop, every next pad cuts where it is heard); SEL/MOVE/+/DEL; ATK, every
   slice's attack; PITCH, the loop transposed; FX, a copy of the loop with
   effects the slices move onto; KIT saves them as a Slice kit (one WAV, a
-  region a pad, one voice).
+  region a pad, one voice). Opened by Arrange's Slicer edit, it holds the
+  track's Slice kit, and KIT saves a new one onto the track
+  ([audio-song](audio-song.md), Slicer edit).
 
 ## In short
 

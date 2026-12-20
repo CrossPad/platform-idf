@@ -406,9 +406,24 @@ every pass (`kTakeRoom` 256 between two). The take ends at STOP or
   every write that leaves a block with fewer notes than it had. That last line
   is the trace of notes going missing.
 - **LOOP over a region**: the take starts at the region and goes round it. Each
-  lap is a pass (`songTakeLaps()`; a note held over the wrap ends there). A REC's
+  lap is a pass (`songTakeLaps()`; a note held over the wrap ends there). A hit
+  quantised forward onto the region's end is the next lap's beat one (core 2.58):
+  kept where it rounded to, it lay a bar past the region and the REC block came
+  out a bar longer than the loop. A REC's
   first pass with notes replaces the region, and every pass after it is dubbed
-  in. Each lands at the wrap, so the next lap plays it.
+  in. Each lands at the wrap, so the next lap plays it: on the worker, a little
+  after the head went past the wrap, so what of the pass the head has passed
+  by then (beat one, always), up to `kPassedStrikeMs` (120 ms) back, is struck
+  late (`PatternSequencer::strikePassed()`, core 2.58) -- it was heard a lap
+  later. A hit made as REC is pressed, while the song still primes (~0.1 s
+  without a count-in), waits in the sequencer's input until it starts and is
+  its beat one (core 2.58; it was lost); before a count-in it is not taken.
+- **A DUB lands as it is played** (core 2.58): hits go into their blocks
+  150 ms after the first of them (`kDubLandUs`, `serviceTake()`), not at the
+  wrap or at STOP, so Arrange and the seq view show them in the same lap. So
+  does a REC once its first pass has replaced the region; that first pass still
+  lands at its wrap, since landing it earlier would cut the notes it replaces
+  before the lap reaches them.
 - **LOOP on, no region** (core 2.26): a take that starts inside a song with
   something in it goes round the whole song as a region's does -- laps, the
   first pass with notes replacing to the bar of its last note (not the rest of
@@ -438,11 +453,19 @@ CLIP EDIT's picked block, or the block under Arrange's playhead (from MODE:
 `songTransport().startBar()`). Its notes are put in the track's scene and looped
 there alone. What changes there goes back as the block's own pattern on the
 screen's next tick; `PatternSequencer::editGeneration()` says whether anything
-did, and a take still recording is handed over when it closes. A block as long as
+did, and a take still recording is handed over when it closes. The other way
+round, a block changed from outside the view (Arrange's REC or DUB landing in
+it -- the view's own DUB too while the song plays, being the song's -- or an
+undo) wins: `syncSeqEdit()` sees the song rebuilt (`snapGen_`) and loads the
+block into the scene instead of writing the scene's older copy over it. A block as long as
 its notes follows x2 and /2, never over the next block. On a bar with no block,
 the first notes made become one there. A block longer than a scene (8 bars, 192
 events) is not opened. Pitch Play on a Pitch track claims the song transport, so
-its REC is Arrange's. Host tests: `[seqedit]`.
+its REC is Arrange's. CLIP EDIT on a song that plays does not stop it: the
+Sequencer leaves the transport with the song (its PLAY / STOP are the song's),
+an edit is heard in the song on the next tick, and BACK finds Arrange still
+playing; stopped, the Sequencer claims the transport and PLAY loops the block.
+Host tests: `[seqedit]`.
 
 ## Kit tracks, a kit each, on one kits' engine
 
@@ -475,13 +498,33 @@ one. Arrange gives the engine to the armed kit track (`live_kit()` in
 `arrange_freeze.cpp`) only once the track it leaves is frozen -- that track's
 kit is the one loaded, so it is frozen first (the song stopped, Arrange up)
 and heard from its freeze right after; then the new kit loads. A new kit track
-stops the song for that; an ARM while it plays waits for the stop; the note
-says which. Not waited for: a holder with nothing to freeze, whose kit is not
+stops the song for that. **ARM's key stops and freezes first** (`arm_key()`,
+arrange 0.44): it stops what plays (a take with it), arms the track and puts a
+window over the lanes -- `ARM - TRACK n`, what it waits for, the freeze's
+progress -- until every seq track ARM is not on is frozen as it is (the kits'
+engine visits each kit track to freeze, as with the player away) and the armed
+kit track's kit is in. Meanwhile the fingers play nothing (pad logic
+`ArrangeArmGate`, buttons only), PLAY, REC and DUB do nothing
+(`SongTransport::setLocked()`, core 2.58), BACK and the screen wait. Each track
+gets a fresh try; one whose freeze fails twice, or 90 s gone, lets the window go
+with a note. Gone to another app meanwhile, the transport is free there and the
+gate carries on once Arrange is back. **The same gate starts by itself**
+(`freeze_gate_check()`, arrange 0.44) the moment, with Arrange up, a seq track
+ARM is not on is not frozen as it is -- a sequence duplicated or copied, a
+block DUP'd, bars pasted or duplicated, a tempo turned, a song opened, ARM moved
+by CLIP EDIT -- not while a window of Arrange is open, a take runs or a finger
+holds a pad (SEQS's hold-and-press copy). Its window is `FREEZE`; what played
+plays on once it is over: the timeline from the bar it stopped in, a live
+sequence launched again from its bar 1, the song from its entry. Measured on
+`ZZ_SEQS`: a DUP on SEQS while INTRO played live, stopped, froze and playing
+again in ~1.5 s; a block DUP'd while the timeline looped, ~1 s. A track the
+gate gave up on (two failures, or the 90 s) holds no further gate until it
+freezes -- the idle visits below still try it -- or another song opens.
+Not waited for: a holder with nothing to freeze, whose kit is not
 in the engine, or whose freeze failed. CLIP EDIT on a kit track arms it and
 hands it the engine at once. With the armed track live and another kit track still to
-freeze (a tempo turned, a kit saved, a song from before), the engine goes to
-that one while the song is stopped, Arrange is up and the player has let the
-board be for `kIdleBakeMs` (no pad, touch or encoder; `player_away()`), it is
+freeze that the gate gave up on, the engine goes to that one while the song
+is stopped, Arrange is up and the player has let the board be for `kIdleBakeMs` (no pad, touch or encoder; `player_away()`), it is
 frozen, and the engine comes back. It stays on the track it went to until that
 track's kit is in (at most 30 s, `kVisitLoadMs`, then the track's retry
 backoff), so the armed track does not take it back before the kit arrives
@@ -698,6 +741,21 @@ Arrange shows a freeze in its processing box (FREEZING TRACK n, render k of N,
 %), as it shows a time stretch. Those blocks name their renders where they are,
 `.freeze/FRZ….wav`, and `AudioSong::load()` keeps such a name
 (`is_song_clip_name()` takes both forms, core 2.30).
+**A live freeze (core 2.58, `ISongEngine::freezeTrackLive()`)** records a
+seq track while the song plays on, for an app that hands one engine between
+two tracks without stopping (Beat Flow, [beatflow](beatflow.md)). Only a
+looping region: the capture starts as the loop wraps and takes one pass of
+`[loopStart, loopEnd)` as it is heard -- that engine alone on the tap
+(`ISongEnginePlatform::beginRouteListen()`, which keeps it on the outputs,
+unlike `beginRouteCapture()`), the track's fader divided out, its pan kept --
+and installs it as the track's freeze (one block over the region, the
+`seqKey()` of that moment) when the pass ends. The worker writes it a few
+chunks a poll between the song's reads (`serviceLiveFreeze()`), so streaming
+never waits on it. Refused unless the song plays a loop region, the track is
+not silenced, its engine plays it (`liveRoute()`) and no bounce runs; a stop,
+PLAY, a take or an open cancels it and the freeze before it stands. A pass
+with a voice from the pass before ringing into it has that tail in the file,
+as a player heard it.
 
 While it is **not armed** and the key still matches -- its bars, blocks and
 notes, its kit or instrument path and the tempo (`seqKey()`) -- `flatten()`
@@ -1047,23 +1105,47 @@ play frame back to the timeline (Arrange's playhead); the top bar shows bars
 into the sequence (live) or the song (song mode).
 
 **Screens** (crosspad-arrange `arrange_seqs.cpp`, Steve's layout under the
-40 px bar). Arrange opens on the sequence last shown in the lanes, limited to
-it: ruler from bar 1, the loop region is the sequence, a block cannot be
-dragged out of it, keys under the lanes ◀ · `n · NAME · bars` (EDIT) · ▶ ·
-SEQS (a block's MOVE / DUP / DEL / CLIP EDIT while one is picked). Opened as
-**Song** (the home map's pad 3), it shows **SEQS**: 4 x 4 tiles in pad order
+40 px bar). Arrange -- and Song, the home map's pad 3 -- opens on the
+**songs** on the card (arrange 0.44: a song is its sequences, so it is picked
+first, not from the lanes): the open one marked, a click on it goes on to its
+**SEQS**, on another opens that one onto SEQS, + NEW starts a "Song N". The
+song's name on the lanes' top bar is now its settings (tempo, name, export,
+delete), no longer the list. A card busy when the list is asked is asked again
+until it answers. The list holds 24 songs at a time (`kSongRows`, a row is a
+few kB of objects): a window round the open one that moves on by 12
+(`kSongStep`) when its edge is reached -- the encoder turned onto the row past
+the last song, or a finger scrolling to the end -- with the song at that edge
+kept where it was on the screen, so it scrolls to the last song on the card
+and back as one list (it used to stop at a "More ..." page).
+OPEN puts the selected sequence in the lanes, limited to it: ruler from bar
+1, the loop region is the sequence, a block cannot be dragged out of it,
+keys under the lanes ◀ · `n · NAME · bars` (EDIT) · ▶ · SEQS (a block's
+MOVE / DUP / DEL / CLIP EDIT while one is picked; BACK gives the row back).
+**BACK** goes up one level: the Sequencer (CLIP EDIT) → the lanes → SEQS →
+the songs → out of the app. Arrange closed from the lanes or SEQS (to an app
+they opened, or by MODE) comes back to them; closed by BACK on the songs it
+stops what plays, and opens on the songs again. SEQS answers BACK before the encoder's edit mode is
+left (`ui_back_push`): its knob is kept in edit mode, which ate the click.
+While the sequences play live or as the song, OPEN (and ◀ ▶) launches the
+sequence opened on its own line, so the lanes show what plays.
+**SEQS**: 4 x 4 tiles in pad order
 (number, length, name, a dot per track with clips; playing full colour with a
 progress line, queued an amber ring and NEXT, empty a 1 px outline); keys
-SONG ▸ · Q (the selected one's LAUNCH) · EDIT · OPEN ▸. **EDIT**: NAME
+OPEN ▸ · EDIT · Q (the selected one's LAUNCH) · SONG ▸. **EDIT**: NAME
 (keyboard), LENGTH, COLOR, PAD, LAUNCH, THEN -- tap to pick, turn to change,
 tap again to step (LENGTH through 1, 2, 4 … 64); DUP · CLEAR (twice in 2 s) ·
-DONE. **SONG**: the strip (every entry to scale, xN, mint playhead; a tap
+DONE. LENGTH takes the loop with it (`seqSetBars()`): round the whole sequence it
+stays round it, on a sequence pushed later it moves, inside it it is cut to
+the new end; while the sequence plays live or in song mode, the pass under
+way already has the new length (`planRelength()`). **SONG**: the strip (every entry to scale, xN, mint playhead; a tap
 jumps), rows of 36 px with an xN key, ▲ ▼ DEL SEQS; a pad inserts its
 sequence below the selected row, the selected row's own pad adds a repeat.
 PLAY on the top bar while SEQS or SONG is up is theirs
 (`SongTransport::setPlayHook`): the selected sequence live, the song from the
 selected row. **Pads** while one of the three is up (pad logic
-`ArrangeSeqs`): act on release; a used slot launches, the queued one again
+`ArrangeSeqs`, buttons only: a finger's press reaches it, the notes the song
+plays go to the kit under it -- taken as presses, a sequence's own notes
+launched, copied and made sequences): act on release; a used slot launches, the queued one again
 cancels, an empty one makes a sequence that does not play; hold A + press B
 copies (a used B asks for a second press). **LEDs**: playing full colour,
 queued amber at 4 Hz, used 20 %, empty off; in the planner the selected row's
@@ -1268,6 +1350,27 @@ Scenario: `crosspad-hil run song_bounce`.
 - **No note editor, the take again**: EDIT on a selected seq block -> Record
   this block again: the region round it, its track armed, REC from its first
   bar, counted in; the first pass replaces it, later ones are dubbed in.
+- **Pad mix** (arrange 0.44, pad-mixer 0.3.1): the armed kit track's menu opens
+  the Pad Mixer on its kit -- the one the pads play -- with the song playing on
+  (`mode_overlay_open_app()`); the mixer's Back, like the power click, comes
+  back to Arrange. Leaving Arrange by BACK stops the song, which is why mixing
+  against it went through here.
+- **Kit edit** (arrange 0.44, sampler 0.27): beside Pad mix, the Sampler's pad
+  editor on the same kit, the song playing on. It refuses while the kit is not
+  in yet. Arrange sets `ArrangeFocus` on the track (seq, Kit), so a kit loaded
+  there is the track's (`SongSounds`), and the Sampler's BACK -- the power
+  click, or the way out after its save question -- goes to the screen that
+  sent it (`AppOrchestrator::historyBack()`) instead of the kit browser; the
+  seq view's EDIT gets the same way back. Leaving Arrange clears the focus.
+- **Slicer edit** (arrange 0.44, slicer 0.8): on an armed track whose kit is a
+  Slice kit (`KitEngine::Slice`), the Slicer on that kit -- its loop
+  (`resolveKitSamplePath()` of the pads' one sample), each pad's region start as
+  a cut, the last end as the loop's end, ATK from the first pad, PITCH from the
+  kit -- with the song playing on and the Slicer's pads auditioning slices over
+  it. KIT asks only the name, the next free one (`HHB 2`, `HHB 3`), saves a new
+  Slice kit through `requestExportKit()` and puts it on the track
+  (`setTrackKit()` + commit: `SongSounds` loads it, Arrange's undo takes it
+  back). The kit it came from is never written; it stays on the card.
 - **Tracks duplicate**: the track menu's Duplicate copies an audio track, or a
   kit track's own-note blocks onto a new kit track with the same kit.
 - **Tracks move**: the track menu's Move up / Move down (`AudioSong::swapTracks()`:
@@ -1338,3 +1441,45 @@ Scenario: `crosspad-hil run song_bounce`.
   in full from the next start, not only after its first wrap.
 - The Sequencer's grid and Arrange's seq lane draw a held note as a bar as long
   as it is held. Host tests: `[length]`.
+
+## The Sequencer screen (concept D: core 2.58, gui 2.21, Sequencer 0.15)
+
+The Sequencer hides the shared transport bar while it is up
+(`transportbar_set_hidden()`, gui 2.21) and draws its own green row over the
+full 320 x 240. MODE still opens the app map. The layout is
+`LVGL PROTO/crosspad-seq-lvgl`: a bar strip, a ruler, and GRID (16 pads by the
+bar on show) or STEP (8 pads a page with mute, volume, pan and 16 steps). It
+is drawn into the layer, with no object per cell. `seq_editor.cpp` is the
+screen; `SequencerApp.cpp` holds the lifecycle, SRC, BOUNCE and the scene
+window.
+
+- **Notes are edited in the engine**, not in a copy:
+  - `ISequencerEngine::sceneNote` / `addSceneNote` / `removeSceneNote` /
+    `setSceneNote`, under `editMutex_`, in ticks (`SequencerLimits::PPQ` = 96).
+  - A moved note drops its open release.
+  - The screen keeps only a snapshot for drawing and hit-testing, rebuilt
+    when `editGen_` moves.
+- **Mute and solo** (`setPadMuted`, `setSoloPad`) silence a pad in the scene
+  (`fireWindow()`) and nowhere else: not song blocks, not the pads under a
+  hand. They are not saved, and `resetScenes()` (a kit change) clears them.
+- **Quantize strength** (`setQuantizeStrength`, 50/75/100) pulls a recorded
+  hit that share of the way to the grid. It is not saved, like the
+  quantization itself.
+- **Swing** takes a subdivision of 1/8, 1/16 or 1/32 (`swingPerBeat` 2/4/8)
+  and a pad mask (`setSwingPads`, ALL PADS or THIS PAD). `sequences.json`
+  writes `swing_pads` only when it is not every pad; older firmware reads
+  that as swinging every pad.
+- **Metronome sound**: CLICK, WOOD or HAT (`transportSetClickSound`,
+  `MetronomeNode::setSound`), kept in NVS `cfg_click/sound`.
+- **The scene window** holds what the screen had before:
+  - the scenes, x2, /2, held ERASE and CLEAR (asked twice);
+  - SRC, SYNC and 16 LEVELS;
+  - PRE (count-in 0/1/2 bars);
+  - BOUNCE, and the way to Arrange and back.
+
+  A tap on either end of the bar strip opens it, and so does POS held for
+  the encoder. In an Arrange track the scene keys are greyed out.
+- **On a block the song plays** (CLIP EDIT with the song holding the
+  transport), the playhead and POS are the song's position in the block
+  (`positionBars() - seqEditBar()`), not the scene's own clock, and REC/DUB
+  show the song take's count-in (`countInBeatsLeft()`, `seqTake()`).
