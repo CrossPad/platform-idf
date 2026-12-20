@@ -67,6 +67,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/../../components/crosspad-core/cmake/crosspad_
 # A single-app kit (CROSSPAD_FW_STANDALONE, from its profile) registers only
 # its own apps, none of the in-tree ones. An app whose crosspad-app.json names
 # "kits" belongs to those kits only: elsewhere its component is empty (DOOM).
+# A kit with "apps_only" keeps the in-tree apps and, of the installed ones,
+# registers those its profile lists.
 set(_registry_kit "full")
 if(DEFINED CROSSPAD_FW_KIT)
     set(_registry_kit "${CROSSPAD_FW_KIT}")
@@ -85,7 +87,7 @@ foreach(_comp_dir ${_registry_components})
         continue()
     endif()
     string(REGEX REPLACE "^crosspad-" "" _comp_id "${_comp_name}")
-    if(CROSSPAD_FW_STANDALONE AND NOT _comp_id IN_LIST CROSSPAD_FW_KIT_APPS)
+    if((CROSSPAD_FW_STANDALONE OR CROSSPAD_FW_APPS_ONLY) AND NOT _comp_id IN_LIST CROSSPAD_FW_KIT_APPS)
         continue()
     endif()
     if(EXISTS "${_comp_dir}/crosspad-app.json")
