@@ -12,6 +12,8 @@
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 
+#include "bsp_sdmmc.h"
+
 #include "crosspad-gui/fw/IFwViewService.h"
 #include "fw_flow_overlay.h"
 #include "fw_gc.h"
@@ -49,6 +51,7 @@ public:
     void scanLibrary() override { fw_view_data_scan_library(); }
     crosspad_gui::FwLibrarySnap* library() override { return fw_view_data_library(); }
     uint32_t libraryGen() override { return fw_view_data_library_gen(); }
+    bool cardPresent() override { return bsp_sdcard_get_handle() != nullptr; }
     void loadStore() override { fw_view_data_load_store(); }
     void dropStore() override { fw_view_data_drop_store(); }
     const crosspad::FwStore* store() override { return fw_view_data_store(); }
