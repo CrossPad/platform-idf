@@ -788,3 +788,81 @@ jobs:
           MATRIX: ${{ needs.matrix.outputs.cells }}
           DISCORD_CI_ALERTS_WEBHOOK: ${{ secrets.DISCORD_CI_ALERTS_WEBHOOK }}
         run: python3 tools/catalog_check.py --repo "$GITHUB_REPOSITORY" --tag "$GITHUB_REF_NAME" --matrix "$MATRIX"
+
+  # The bench board checks every published release (crosspad-hil release_check),
+  # on the bench host itself (USB), no container, no checkout.
+  # RELEASE_SMOKE=check: the catalog and the board's view of it; full: also
+  # install into the other slot, check it there, switch back.
+  # Red means "not checked on hardware" as much as "failed": a missing
+  # crosspad-hil, a board that is not ready (exit 2) or a bench another holder
+  # kept for 30 minutes all fail the job, so a green release_check always ran.
+  # The board is held through the crosspad-hil bench lease for the whole run
+  # (holder ci:<repo>#<run>); people and agent sessions see BENCH_BUSY
+  # meanwhile. The runner's user and the people at the bench share the lease,
+  # the port locks and the hub through CROSSPAD_HIL_SHARED_DIR, a setgid group
+  # directory (crosspad-hil docs/bench.md, "Several accounts at one bench").
+  # Trust model: this job runs a binary on the bench host with the job token
+  # in its environment. CROSSPAD_HIL_BIN is a pinned crosspad-hil in a venv the
+  # runner's user cannot write. The Discord webhook is in the env of the alert
+  # step alone, never in the one that runs that binary.
+  release-smoke:
+    timeout-minutes: 75
+    needs: [catalog-check]
+    if: ${{ !cancelled() && needs.catalog-check.result == 'success' && vars.RELEASE_SMOKE != '' }}
+    runs-on: [self-hosted, crosspad-bench]
+    concurrency:
+      group: crosspad-bench
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - name: release_check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ vars.RELEASE_SMOKE }}
+          CROSSPAD_HIL_BIN: ${{ vars.CROSSPAD_HIL_BIN }}
+          CROSSPAD_HIL_SHARED_DIR: ${{ vars.CROSSPAD_HIL_SHARED_DIR }}
+          BENCH_WAIT_S: "1800"
+          BENCH_POLL_S: "60"
+        run: |
+          set -u
+          not_checked() { echo "::error::release NOT checked on hardware: $1"; exit 1; }
+          hil="${CROSSPAD_HIL_BIN:-}"
+          [ -n "$hil" ] && [ -x "$hil" ] || not_checked "CROSSPAD_HIL_BIN ('$hil') is not an executable crosspad-hil"
+          [ -n "${CROSSPAD_HIL_SHARED_DIR:-}" ] || not_checked "CROSSPAD_HIL_SHARED_DIR is not set; the bench lease would not be shared"
+          export CROSSPAD_BENCH_HOLDER="ci:$GITHUB_REPOSITORY#$GITHUB_RUN_ID"
+          purpose="release_check $GITHUB_REF_NAME ($MODE)"
+          waited=0
+          while :; do
+            rc=0
+            "$hil" bench claim --ttl 75 "$purpose" || rc=$?
+            [ "$rc" -eq 0 ] && break
+            [ "$rc" -eq 1 ] || not_checked "bench claim failed (exit $rc)"
+            [ "$waited" -lt "$BENCH_WAIT_S" ] || not_checked "the bench stayed busy for $((BENCH_WAIT_S / 60)) min"
+            sleep "$BENCH_POLL_S"
+            waited=$((waited + BENCH_POLL_S))
+          done
+          left="unchanged by release_check $GITHUB_REF_NAME"
+          [ "$MODE" = "full" ] && left="start slot; $GITHUB_REF_NAME installed in the other slot by release_check"
+          trap '"$hil" bench release "$left" || echo "::warning::bench release failed; the lease expires on its own"' EXIT
+          flag=""
+          [ "$MODE" = "full" ] && flag="--install"
+          rc=0
+          "$hil" run release_check --tag "$GITHUB_REF_NAME" --catalog-timeout 120 $flag || rc=$?
+          case "$rc" in
+            0) ;;
+            2) not_checked "the bench was not ready (exit 2, see the log above)" ;;
+            *) echo "::error::release_check failed (exit $rc)"; exit 1 ;;
+          esac
+      - name: alert
+        if: ${{ failure() }}
+        shell: bash
+        env:
+          DISCORD_CI_ALERTS_WEBHOOK: ${{ secrets.DISCORD_CI_ALERTS_WEBHOOK }}
+        run: |
+          if [ -n "$DISCORD_CI_ALERTS_WEBHOOK" ]; then
+            ALERT_TAG="$GITHUB_REF_NAME" ALERT_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+              python3 -c 'import json,os; print(json.dumps({"content": "**release_check failed or did not run: %s**\n%s" % (os.environ["ALERT_TAG"], os.environ["ALERT_URL"]), "allowed_mentions": {"parse": []}}))' \
+              | curl -fsS -H 'Content-Type: application/json' -d @- "$DISCORD_CI_ALERTS_WEBHOOK" || true
+          fi
