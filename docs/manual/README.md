@@ -34,7 +34,7 @@ can fail before the edition is complete:
   words (`the <em>Handling</em> chapter`) and leave the link to restore in an
   HTML comment next to it, as `en/02-wstep.html` does.
 - **The version line on the cover and in the tip box**, which is the part of a
-  manual that goes stale first. Both editions say v1.1.9 (15 December 2026).
+  manual that goes stale first. Both editions say v1.2.0 (20 December 2026).
   Bump both at a release, in the same PR as the release notes.
 
 ## The words on the screen are checked
@@ -70,7 +70,7 @@ translate in place:
 | `06-kity.html` | kits and the kit browser |
 | `07-sampler.html` | Sampler: playing a kit |
 | `08-sequencer.html` | Sequencer: rhythms and loops |
-| `09-song.html` | Song: a piece made of scenes |
+| `09-song.html` | Song: sequences and the song planner |
 | `10-arrange.html` | Arrange: a piece on tracks |
 | `11-recorder.html` | Recorder: recording |
 | `12-slicer.html` | Slicer: from a kit loop |

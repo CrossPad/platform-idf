@@ -9,7 +9,6 @@
 <tr><td><b>MIDI + Serial</b></td><td>Urządzenie MIDI i port szeregowy do aktualizacji z przeglądarki i przesyłania plików. W tym trybie nie ma karty dźwiękowej.</td></tr>
 </table>
 <p>Zmiana trybu odłącza i ponownie podłącza CrossPada w komputerze. Gdy komputer sam prosi o tryb szeregowy, a w ustawieniach włączone jest <span class="lbl">Ask before USB serial</span>, CrossPad pyta na ekranie <i>USB serial mode?</i>: <span class="lbl">Allow</span> albo <span class="lbl">Deny</span>. Zgadzaj się tylko przy własnym, zaufanym komputerze.</p>
-<p>Drugie gniazdo USB to osobny port MIDI (w komputerze „CrossPad MIDI+Serial”). Na płytce 2.1 ładuje też baterię, na płytce 2.0 nie (Settings › Info: <span class="lbl">PCB revision</span> 21 albo 20).</p>
 
 <h2>Nagrywanie CrossPada w programie muzycznym</h2>
 <ol class="steps">
@@ -21,6 +20,24 @@
 <div class="tip"><b>Co nagrywa komputer</b>
 Zawsze to, co ustawisz w Mikserze w kolumnie USB. Opcje w Settings › USB pod nagłówkiem <i>Routing (advanced, until restart)</i> zmieniają to tylko do restartu; na co dzień ich nie potrzebujesz.</div>
 <p>Settings › USB host › <span class="lbl">Computer</span> (Auto / macOS / Linux) dostraja dźwięk USB do komputera. Zostaw <b>Auto</b>: CrossPad sam rozpoznaje komputer (wiersz <i>Detected</i>).</p>
+
+<h2>Drugie gniazdo USB</h2>
+<p>Podłączone do komputera, drugie gniazdo USB to osobny port MIDI (w komputerze „CrossPad MIDI+Serial”). Na płytce 2.1 ładuje też baterię, na płytce 2.0 nie (Settings › Info: <span class="lbl">PCB revision</span> 21 albo 20).</p>
+
+<h2>Urządzenia USB podłączone do CrossPada (płytka 2.1)</h2>
+<p>Na płytce 2.1 CrossPad sam obsługuje urządzenie USB, które nie ma własnego zasilania, i zasila je. Prąd dla niego bierze z <b>drugiego</b> gniazda, w którym musi być komputer albo ładowarka 5 V; na samej baterii urządzenie zostaje wyłączone. Potrzebne jest oprogramowanie układu STM32 dostarczane z tą wersją firmware (CrossPad sam proponuje jego instalację, rozdział <a href="#aktualizacje">Aktualizacje</a>).</p>
+<table>
+<tr><th style="width:26%">Gdzie</th><th>Co działa</th></tr>
+<tr><td><b>Drugie gniazdo</b> (zasilanie z głównego)</td><td>Mysz, klawiatura, klawiatura albo kontroler USB MIDI, drugi CrossPad, hub z myszą i klawiaturą naraz. Karta dźwiękowa USB tu nie działa: CrossPad pokazuje <span class="lbl">USB audio is not supported on this port</span>.</td></tr>
+<tr><td><b>Główne gniazdo</b> (zasilanie z drugiego)</td><td>Karta dźwiękowa USB, klawiatura albo kontroler USB MIDI, mysz, klawiatura. Telefon albo komputer w tym gnieździe działa jak zawsze: CrossPad jest dla niego urządzeniem USB.</td></tr>
+</table>
+<ul>
+  <li><b>Mysz:</b> kursor na ekranie. Lewy przycisk działa jak palec, kółko kręci enkoderem, środkowy przycisk go wciska, prawy działa jak przycisk zasilania (wstecz).</li>
+  <li><b>Klawiatura:</b> pisze w polach tekstowych. Poza nimi strzałki kręcą enkoderem, Enter go wciska, Esc to wstecz. Klawisze 1 2 3 4, Q W E R, A S D F i Z X C V grają 16 padów: Z to pad 1, 4 to pad 16.</li>
+  <li><b>Klawiatura albo kontroler USB MIDI:</b> gra na CrossPadzie tak jak komputer. W drugim gnieździe dostaje też zegar MIDI CrossPada, Start i Stop (rozdział <a href="#midi">MIDI</a>).</li>
+  <li><b>Drugi CrossPad</b> w drugim gnieździe idzie za zegarem pierwszego; zmiana tempa i PLAY/STOP na nim trafiają do pierwszego.</li>
+  <li><b>Karta dźwiękowa USB</b> w głównym gnieździe: to, co nagrywa, wchodzi do Miksera jako kanał <b>USB</b>, a to, co Mikser wysyła do kolumny <b>USB</b>, gra na jej wyjściu. Jej port MIDI, jeśli go ma, zastępuje port MIDI CrossPada: pady grają do niej, jej nuty grają na padach. Dopóki urządzenie jest w głównym gnieździe, komputer nie widzi przez to gniazdo CrossPada; po odłączeniu CrossPad wraca do swojego trybu USB bez restartu.</li>
+</ul>
 
 <h2>Karta microSD jako dysk USB</h2>
 <p>Pliki (kity, nagrania, eksporty) przenosisz bez wyjmowania karty:</p>

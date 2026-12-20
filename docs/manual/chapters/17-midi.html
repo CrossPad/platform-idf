@@ -34,16 +34,27 @@ Wczytanie innego kitu porzuca niezapisane zmiany padów w samplach — tak samo 
 </ul>
 
 <h2>Zegar MIDI i tempo</h2>
+<p>CrossPad ma jeden zegar MIDI dla wszystkiego, co jest do niego podłączone. Skąd go bierze, ustawiasz w Settings › MIDI, w sekcji <span class="lbl">MIDI Clock</span>:</p>
+<table>
+<tr><th style="width:26%"><span class="lbl">Clock Source</span></th><th>Za czyim zegarem idzie CrossPad</th></tr>
+<tr><td><span class="lbl">Auto</span> (domyślnie)</td><td>Za zegarem programu na komputerze przez USB, gdy komputer go wysyła; bez niego CrossPad gra na własnym.</td></tr>
+<tr><td><span class="lbl">Internal</span></td><td>Zawsze na własnym zegarze. Zegar z zewnątrz jest pomijany.</td></tr>
+<tr><td><span class="lbl">USB</span></td><td>Tylko za zegarem z USB.</td></tr>
+<tr><td><span class="lbl">MIDI In</span></td><td>Tylko za zegarem z gniazda MIDI IN, a na płytce 2.1 także z urządzenia MIDI podłączonego do drugiego gniazda USB. Wybranie tego źródła włącza przełącznik <span class="lbl">MIDI -&gt; CrossPad</span> (niżej, w <span class="lbl">STM32 Routing</span>); po zmianie źródła zostaje włączony, wyłączasz go tym przełącznikiem.</td></tr>
+<tr><td><span class="lbl">BLE</span></td><td>Tylko za zegarem z Bluetooth LE MIDI.</td></tr>
+</table>
 <ul>
-  <li>Gdy program na komputerze wysyła zegar MIDI przez USB, CrossPad podąża za jego tempem, a Start i Stop z komputera startują i zatrzymują odtwarzanie. Pole BPM jest wtedy niedostępne do edycji.</li>
-  <li>Po sekundzie ciszy z komputera CrossPad sam generuje zegar w swoim tempie (z ostatnim tempem komputera).</li>
-  <li>Zegar CrossPada idzie na Bluetooth i na wyjście MIDI OUT, więc możesz nim synchronizować automat perkusyjny albo syntezator. Do komputera zegar nie wraca.</li>
+  <li>Gdy CrossPad idzie za zegarem z zewnątrz, podąża za jego tempem, a Start i Stop startują i zatrzymują odtwarzanie. Pole BPM jest wtedy niedostępne do edycji.</li>
+  <li><span class="lbl">Clock Fallback</span> mówi, jak długo CrossPad czeka na zegar, który ucichł: <span class="lbl">1 s</span> (domyślnie), <span class="lbl">2 s</span>, <span class="lbl">5 s</span>, <span class="lbl">10 s</span>, <span class="lbl">30 s</span>. Potem sam generuje zegar w ostatnim tempie. Przy <span class="lbl">Never</span> nie przejmuje zegara i czeka, aż źródło wróci.</li>
+  <li>Zmiana źródła w trakcie gry zatrzymuje odtwarzanie i wysyła Stop dalej, żeby nic podłączonego nie grało na zegarze, którego już nie ma.</li>
+  <li>Zegar CrossPada, własny albo przejęty, idzie na Bluetooth, na wyjście MIDI OUT i na płytce 2.1 do urządzenia w drugim gnieździe USB, więc możesz nim synchronizować automat perkusyjny albo syntezator. Nie wraca tam, skąd przyszedł, a do komputera przez USB nie idzie nigdy.</li>
 </ul>
 
 <h2>Ustawienia MIDI w skrócie</h2>
 <ul>
   <li><b>Keypad Routing:</b> czy pady wysyłają na BLE, na USB i czy wysyłają CC.</li>
-  <li><b>Routing gniazd:</b> MIDI IN → przelot na MIDI OUT (Thru), MIDI IN → USB, USB → MIDI OUT, CrossPad → MIDI OUT.</li>
+  <li><b>MIDI Clock:</b> źródło zegara i czas oczekiwania na nie (wyżej).</li>
+  <li><b>Routing gniazd:</b> MIDI IN → przelot na MIDI OUT (Thru), MIDI IN → USB, MIDI IN → CrossPad, USB → MIDI OUT, CrossPad → MIDI OUT.</li>
   <li><b>Pad MIDI Output</b> (Settings › Pads &amp; LEDs) i <b>Motion MIDI</b>: komunikaty MIDI z przechyłu i obrotu CrossPada.</li>
 </ul>
 </section>
