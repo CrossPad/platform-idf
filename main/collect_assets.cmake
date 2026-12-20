@@ -123,9 +123,39 @@ set(DOCS_DIR "${CMAKE_SOURCE_DIR}/main/docs")
 if(EXISTS "${DOCS_DIR}")
     file(MAKE_DIRECTORY "${ASSET_STAGING_DIR}/docs")
     file(GLOB DOCS_FILES "${DOCS_DIR}/*.md")
+    # One Help page for every kit, staged as this kit reads it: a part marked
+    # "<!-- kit: ... -->" stays when the image has what the mark names
+    # (tools/help_for_kit.py) -- the apps it registers, the sample engine, its
+    # home screen. The minimal kit's Help listed the Sampler on pad 1.
+    set(_help_has ${CROSSPAD_FW_IMAGE_APPS})
+    if(NOT CROSSPAD_FW_STANDALONE)
+        file(GLOB _in_tree_apps RELATIVE "${CMAKE_SOURCE_DIR}/main/app" "${CMAKE_SOURCE_DIR}/main/app/*/CMakeLists.txt")
+        foreach(_app ${_in_tree_apps})
+            get_filename_component(_app "${_app}" DIRECTORY)
+            list(APPEND _help_has "${_app}")
+        endforeach()
+    endif()
+    if(CROSSPAD_FW_SAMPLE_ENGINE)
+        list(APPEND _help_has "sample-engine")
+    endif()
+    # In the order of core's LauncherStyle; a kit without "home" opens on the pad map.
+    set(_help_home pads)
+    if(CROSSPAD_FW_HOME_DEFAULT GREATER -1)
+        set(_help_views grid list pads)
+        list(GET _help_views ${CROSSPAD_FW_HOME_DEFAULT} _help_home)
+    endif()
+    list(APPEND _help_has "home-${_help_home}")
+    idf_build_get_property(_python PYTHON)
     foreach(f ${DOCS_FILES})
         get_filename_component(fname ${f} NAME)
-        file(COPY_FILE ${f} "${ASSET_STAGING_DIR}/docs/${fname}")
+        execute_process(
+            COMMAND ${_python} "${CMAKE_SOURCE_DIR}/tools/help_for_kit.py"
+                    "${f}" "${ASSET_STAGING_DIR}/docs/${fname}" --has ${_help_has}
+            RESULT_VARIABLE _help_rc)
+        if(NOT _help_rc EQUAL 0)
+            message(FATAL_ERROR "Assets: ${fname} could not be staged for this kit (see above)")
+        endif()
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${f}")
     endforeach()
     list(LENGTH DOCS_FILES _docs_count)
     math(EXPR TOTAL_EXTRA "${TOTAL_EXTRA} + ${_docs_count}" OUTPUT_FORMAT DECIMAL)
