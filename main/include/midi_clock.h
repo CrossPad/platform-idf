@@ -21,6 +21,9 @@ void midi_clock_host_tick(void);
 void midi_clock_host_start(void);
 void midi_clock_host_continue(void);
 void midi_clock_host_stop(void);
+/* A clock byte (F8/FA/FB/FC) in the STM's stream: TRS MIDI IN, when the STM
+ * routes it to the ESP. Taken only with Clock Source MIDI In. */
+void midi_clock_stm_byte(uint8_t status);
 
 /* uartLoop: sends the tempo and PLAY/STOP requests queued for a leading
  * CrossPad (CROSSPAD_CMD_PEER_TRANSPORT) through send, the USB MIDI writer. */

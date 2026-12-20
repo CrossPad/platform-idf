@@ -42,7 +42,11 @@ alignas(MidiClock) unsigned char s_storage[sizeof(MidiClock)];
 MidiClock *s_clock = nullptr;
 portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 esp_timer_handle_t s_timer = nullptr;
-int64_t s_lastHostReminderUs = 0; // uartLoop only
+std::atomic<int64_t> s_lastHostReminderUs{0};   // uartLoop and the BLE host task
+/* The Clock Source / Clock Fallback settings the clock was last given
+ * (0xFF: not yet). The esp_timer task alone reads and applies them. */
+uint8_t s_appliedMode = 0xFF;
+uint8_t s_appliedFallback = 0xFF;
 
 /* Changes alone would leave a subscriber that arrives while the host already
  * drives (the Sampler opened mid-song) without the state: repeat it once a
@@ -70,15 +74,39 @@ std::atomic<uint8_t>  s_reqTransport{0};        // CROSSPAD_PEER_PLAY / _STOP + 
 
 /* Every clock byte leaves here: BLE when a peer is connected and the router
  * forwards MIDI to it, the STM always (its own routing decides USB / TRS).
- * Both calls queue and return. */
-void fan_out(uint8_t b, int64_t atUs)
+ * Both calls queue and return. A followed clock does not go back where it came
+ * from: a BLE peer's to BLE, and the STM's (TRS MIDI IN) to the STM, whose own
+ * thru carries it on -- sent back, a cable from OUT to IN would double it. */
+void fan_out(uint8_t b, int64_t atUs, int from = -1)
 {
     /* Only with a peer: without one every tick would count as a BLE drop and
      * bury the drops that mean something. */
     auto *cfg = crosspad::CrosspadSettings::getInstance();
     auto &ble = crosspad::getEspBleMidi();
-    if ((!cfg || cfg->esp32Routing.Midi2BLE) && ble.isConnected()) ble.sendRealTime(b, atUs);
-    crosspad::getStm32Transport().send(&b, 1);
+    if (from != (int)MidiClock::Port::Ble && (!cfg || cfg->esp32Routing.Midi2BLE) && ble.isConnected())
+        ble.sendRealTime(b, atUs);
+    if (from != (int)MidiClock::Port::MidiIn) crosspad::getStm32Transport().send(&b, 1);
+}
+
+/* esp_timer task: the Clock Source and Clock Fallback settings, applied when
+ * they change (Settings -> MIDI writes them from the LVGL thread). A transport
+ * the change stopped -- the host's, or the device's own on its way to Waiting
+ * -- gets its Stop out to the followers. */
+void apply_mode(int64_t now)
+{
+    auto *cfg = crosspad::CrosspadSettings::getInstance();
+    if (!cfg) return;
+    const uint8_t mode = cfg->midiClockSource, fb = cfg->midiClockFallback;
+    if (mode == s_appliedMode && fb == s_appliedFallback) return;
+    s_appliedMode = mode;
+    s_appliedFallback = fb;
+    bool stopped;
+    portENTER_CRITICAL(&s_lock);
+    stopped = s_clock->setMode((MidiClock::Mode)mode, MidiClock::fallbackUsAt(fb), now);
+    portEXIT_CRITICAL(&s_lock);
+    if (stopped) fan_out(kStop, now);
+    ESP_LOGI(TAG, "clock source %u, fallback %u%s", (unsigned)mode, (unsigned)fb,
+             stopped ? " (transport stopped)" : "");
 }
 
 void peer_frame(uint8_t *f, uint8_t what, uint16_t value)
@@ -208,6 +236,7 @@ void on_timer(void *)
     bool internal, sendTick = false;
     int64_t next;
 
+    apply_mode(now);
     portENTER_CRITICAL(&s_lock);
     s_clock->poll(now);
     internal = s_clock->source() == MidiClock::Source::Internal;
@@ -260,6 +289,8 @@ void on_click_transport(bool running, void *)
 
 } // namespace
 
+static void ble_byte(uint8_t status);
+
 extern "C" void midi_clock_init(void)
 {
     const int64_t now = esp_timer_get_time();
@@ -277,41 +308,47 @@ extern "C" void midi_clock_init(void)
     }
     ::getMetronome().setTransportHook(on_click_transport, nullptr);
     crosspad::getStm32MessageHandler().setPeerTransportCallback(on_peer);
-    arm(now + 1000, now);
+    crosspad::getEspBleMidi().setRealTimeHandler(ble_byte);
+    arm(now + 1000, now);   // the first run applies the Clock Source setting
     ESP_LOGI(TAG, "MIDI clock up at %.1f BPM", ::getMetronome().bpm());
 }
 
-extern "C" void midi_clock_host_tick(void)
+/* uartLoop (USB host, the STM's stream) or the BLE host task: one clock byte
+ * from an input. The clock decides whether the Clock Source follows that
+ * input; a byte it does not take is neither forwarded nor moves the click. */
+static void host_byte(uint8_t status, MidiClock::Port port)
 {
     if (!s_clock) return;
     const int64_t now = esp_timer_get_time();
+    bool taken = false;
     float bpm;
     portENTER_CRITICAL(&s_lock);
-    s_clock->hostTick(now);
-    s_clock->tickForwarded();
+    switch (status) {
+    case kClock:
+        taken = s_clock->hostTick(now, port);
+        if (taken) s_clock->tickForwarded();
+        break;
+    case kStart:    taken = s_clock->hostStart(now, port);    break;
+    case kContinue: taken = s_clock->hostContinue(now, port); break;
+    case kStop:     taken = s_clock->hostStop(now, port);     break;
+    default: break;
+    }
     bpm = s_clock->bpm();
     portEXIT_CRITICAL(&s_lock);
-    fan_out(kClock, now);
-    /* Re-asserted every tick: a manual edit made while the host drives lasts
-     * one tick at most. */
+    if (!taken) return;
+    fan_out(status, now, (int)port);
     auto &met = ::getMetronome();
-    if (std::fabs(met.bpm() - bpm) > kMetronomeDeltaBpm) met.setBpm(bpm);
-    publish();
-    if (now - s_lastHostReminderUs >= kHostReminderUs) {
-        s_lastHostReminderUs = now;
-        crosspad::getEventBus().postTempoChanged(bpm, crosspad::EventSource::MidiInput);
+    if (status == kClock) {
+        /* Re-asserted every tick: a manual edit made while the host drives
+         * lasts one tick at most. */
+        if (std::fabs(met.bpm() - bpm) > kMetronomeDeltaBpm) met.setBpm(bpm);
+        publish();
+        int64_t last = s_lastHostReminderUs.load(std::memory_order_relaxed);
+        if (now - last >= kHostReminderUs &&
+            s_lastHostReminderUs.compare_exchange_strong(last, now, std::memory_order_relaxed))
+            crosspad::getEventBus().postTempoChanged(bpm, crosspad::EventSource::MidiInput);
+        return;
     }
-}
-
-static void host_transport(uint8_t status, void (MidiClock::*op)(int64_t))
-{
-    if (!s_clock) return;
-    const int64_t now = esp_timer_get_time();
-    portENTER_CRITICAL(&s_lock);
-    (s_clock->*op)(now);
-    portEXIT_CRITICAL(&s_lock);
-    fan_out(status, now);
-    auto &met = ::getMetronome();
     if (status == kStart)         met.start();
     else if (status == kContinue) met.resume();
     else                          met.stop();
@@ -321,6 +358,13 @@ static void host_transport(uint8_t status, void (MidiClock::*op)(int64_t))
     if (s_leaderSeenUs.load(std::memory_order_relaxed))
         lv_async_call_locked(status == kStop ? apply_stop : apply_play, nullptr);
 }
+
+extern "C" void midi_clock_host_tick(void)     { host_byte(kClock, MidiClock::Port::Usb); }
+extern "C" void midi_clock_host_start(void)    { host_byte(kStart, MidiClock::Port::Usb); }
+extern "C" void midi_clock_host_continue(void) { host_byte(kContinue, MidiClock::Port::Usb); }
+extern "C" void midi_clock_host_stop(void)     { host_byte(kStop, MidiClock::Port::Usb); }
+extern "C" void midi_clock_stm_byte(uint8_t status) { host_byte(status, MidiClock::Port::MidiIn); }
+static void ble_byte(uint8_t status) { host_byte(status, MidiClock::Port::Ble); }
 
 extern "C" void midi_clock_peer_pump(void (*send)(const uint8_t *frame, size_t len))
 {
@@ -337,18 +381,20 @@ extern "C" void midi_clock_peer_pump(void (*send)(const uint8_t *frame, size_t l
     }
 }
 
-extern "C" void midi_clock_host_start(void)    { host_transport(kStart, &MidiClock::hostStart); }
-extern "C" void midi_clock_host_continue(void) { host_transport(kContinue, &MidiClock::hostContinue); }
-extern "C" void midi_clock_host_stop(void)     { host_transport(kStop, &MidiClock::hostStop); }
 
 extern "C" int midi_clock_status(char *buf, size_t len, bool reset_stats)
 {
+    static const char *const kModeNames[] = {"auto", "int", "usb", "midiin", "ble"};
+    static const char *const kPortNames[] = {"usb", "midiin", "ble"};
     if (!s_clock) return snprintf(buf, len, "CLOCK: src=- bpm=0 running=0\r\n");
     const bool leader = s_leaderSeenUs.load(std::memory_order_relaxed) != 0;
     /* Scalars only: this runs on the 5 kB main task, and the clock object
      * carries a 97-slot tick window. */
     portENTER_CRITICAL(&s_lock);
-    const bool     host     = s_clock->source() == MidiClock::Source::Host;
+    const MidiClock::Source src = s_clock->source();
+    const unsigned mode     = (unsigned)s_clock->mode();
+    const int64_t  fbUs     = s_clock->fallbackUs();
+    const unsigned port     = (unsigned)s_clock->hostPort();
     const float    bpm      = s_clock->bpm();
     const bool     running  = s_clock->running();
     const uint32_t ticksIn  = s_clock->ticksIn();
@@ -361,8 +407,13 @@ extern "C" int midi_clock_status(char *buf, size_t len, bool reset_stats)
     portEXIT_CRITICAL(&s_lock);
     return snprintf(buf, len,
                     "CLOCK: src=%s bpm=%.2f running=%d ticks_in=%u ticks_out=%u "
-                    "last_gap_us=%d max_jitter_us=%d max_late_us=%d restarts=%u peer_leader=%d\r\n",
-                    host ? "host" : "int", (double)bpm, running ? 1 : 0,
+                    "last_gap_us=%d max_jitter_us=%d max_late_us=%d restarts=%u peer_leader=%d "
+                    "mode=%s fallback_ms=%d port=%s\r\n",
+                    src == MidiClock::Source::Host ? "host" : src == MidiClock::Source::Waiting ? "wait" : "int",
+                    (double)bpm, running ? 1 : 0,
                     (unsigned)ticksIn, (unsigned)ticksOut, (int)gap, (int)jitter, (int)late,
-                    (unsigned)restarts, leader ? 1 : 0);
+                    (unsigned)restarts, leader ? 1 : 0,
+                    mode < 5 ? kModeNames[mode] : "?",
+                    fbUs < 0 ? -1 : (int)(fbUs / 1000),
+                    port < 3 ? kPortNames[port] : "?");
 }
