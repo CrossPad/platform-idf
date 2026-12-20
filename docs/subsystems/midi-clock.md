@@ -22,6 +22,19 @@ it and sends its tempo edits and PLAY/STOP back (Two CrossPads, below).
   off at 174 BPM under ±1 ms of USB jitter; the slope stays under 0.05 %). A gap
   over 250 ms between ticks starts the window over, so stop → new tempo → play
   locks at once.
+- **Source setting** (Settings → MIDI → Clock source, core `midiClockSource` /
+  `midiClockFallback`, kept across firmware switches). AUTO follows the USB host
+  only, as before the setting; INTERNAL ignores every host; USB, MIDI IN and BLE
+  follow that one port. MIDI IN is the STM's UART stream (TRS IN, and the device
+  on the r21 STM port), so choosing it also turns on the STM route
+  `MIDI -> CrossPad` (`Midi2ESP`), which is off by default; BLE is the realtime
+  bytes of the BLE MIDI parser (`EspBleMidi::setRealTimeHandler`). A byte from
+  BLE is not sent back to BLE, a byte from MIDI IN not back to the STM. The
+  fallback (default 1 s, or NEVER) is how long a quiet host is waited for before
+  the generator takes over; with NEVER the clock waits (`src=wait`, not
+  running) until the host returns. A change of source while the transport runs
+  stops it and sends 0xFC, so nothing downstream keeps playing on a clock that
+  is gone. The setting is applied from the clock's own timer, within 20 ms.
 - **Transport drives the click.** 0xFA starts the metronome in phase, 0xFB
   resumes it, 0xFC stops it.
 - **Hands back after 1 s** without anything from the host (tick or transport),
@@ -89,11 +102,14 @@ the jack -- and a CrossPad there reads double the tempo.
 
 ## Interfaces
 
-- Core: `crosspad/midi/MidiClock.hpp` (portable, Catch2 `[midiclock]`).
+- Core: `crosspad/midi/MidiClock.hpp` (portable, Catch2 `[midiclock]`); the
+  setting UI is crosspad-gui's `settings_ui_midi.cpp`.
 - ESP: `main/midi_clock.cpp` (`midi_clock_init()` after `bsp_stm32_init()` — earlier
   the generator wrote to a UART with no driver), handlers in `main/midiCallbacks.cpp`.
-- CDC: `CLOCK_STATUS [RESET]` → `CLOCK: src=host|int bpm running ticks_in
-  ticks_out last_gap_us max_jitter_us max_late_us restarts peer_leader`.
+- CDC: `CLOCK_STATUS [RESET]` → `CLOCK: src=host|wait|int bpm running ticks_in
+  ticks_out last_gap_us max_jitter_us max_late_us restarts peer_leader mode
+  fallback_ms port` (`mode=auto|int|usb|midiin|ble`, `fallback_ms=-1` for NEVER,
+  `port` the last port that drove it).
 - HIL: `crosspad-hil run midi_clock [--bpms 90,120,174 --beats 16]`.
 
 ## Limits
