@@ -73,6 +73,16 @@ if(NOT MSVC)
     target_link_options(kit_pc_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
+# Whose home screen cfg_display/home_view is across the kits on one board
+# (main/include/kit_home.h), header-only for exactly this test.
+add_executable(kit_home_tests test_kit_home.cpp)
+target_include_directories(kit_home_tests PRIVATE ${MAIN_DIR}/include)
+target_link_libraries(kit_home_tests PRIVATE Catch2::Catch2WithMain)
+if(NOT MSVC)
+    target_compile_options(kit_home_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(kit_home_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
 # What a host's Control Change is worth and what one frame of pad colours is
 # (main/include/host_midi_map.h), header-only for exactly this test.
 add_executable(host_midi_tests test_host_midi.cpp)
@@ -124,6 +134,7 @@ catch_discover_tests(lv_async_safe_tests)
 catch_discover_tests(cdc_line_tests)
 catch_discover_tests(kit_pc_tests)
 catch_discover_tests(host_midi_tests)
+catch_discover_tests(kit_home_tests)
 catch_discover_tests(surface_map_tests)
 catch_discover_tests(nvs_write_queue_tests)
 catch_discover_tests(fw_dl_progress_tests)

@@ -14,10 +14,16 @@ Instructions, Settings and the Firmware app, no sample engine
 (`"sample_engine": false`), and `"apps_only": true`, which registers only the
 apps the profile lists whatever else is checked out under `components/`.
 `"home": "list"` makes the app list its home screen (the pad map would be
-mostly empty). NVS is one for every firmware on the board, so a kit's home is
-applied on the first boot after another kit ran (`cfg_display/home_kit` holds
-a tag of the kit that set `home_view`); after that the owner's choice in
-Settings stays. Going back to a kit without `home` opens on the pad map again.
+mostly empty). NVS is one for every firmware on the board and **Settings →
+Display → Home screen** is one key in it (`cfg_display/home_view`), so
+`main/include/kit_home.h` decides at boot whose it is: a kit with `home` opens
+on it the first boot after another kit with a home screen ran (`home_kit`
+holds a tag of the kit `home_view` belongs to) and keeps its owner's pick
+after that; the main firmware gets the pick made in it back (`home_own`, a
+copy kept at its boots, on the switch to the other slot and by the kit that
+puts its own home over it); a single-app kit has no home screen and writes
+none of the three. The copy also brings the pick back after a v1.2.0 kit,
+which wrote the pad map over it. Host test: `main/tests/test_kit_home.cpp`.
 Copy `config/profiles/minimal.json` to start a kit of your own. On a v2 board
 (2026-12-19): 3.10 MB image against the full kit's 3.54 MB, 4.9 MB of PSRAM and
 100 kB of internal RAM free at the home screen.

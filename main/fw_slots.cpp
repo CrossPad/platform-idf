@@ -28,6 +28,7 @@
 #include "include/lv_async_safe.h"
 #include "stm32_hal_init.h"
 #include "engine_handoff.h"
+#include "include/kit_home.h"
 #include "NvsSettingsStore.hpp"
 #include "crosspad/kit/IKitManager.hpp"
 #include "crosspad/platform/PlatformServices.hpp"
@@ -756,6 +757,11 @@ static bool switch_to_other(bool recovery, const char **error)
      * built for another revision would boot on the wrong pinout. */
     if (other.hasDesc && other.boardRev != fw_image_desc_running()->board_rev)
         return refuse("other slot is for another board");
+
+    /* The home screen picked since this boot, for the boot that comes back
+     * here (kit_home.h). */
+    kit_home::beforeSwitch(NvsSettingsStore::getInstance(), kit_home::running(),
+                           (uint8_t)crosspad::CrosspadSettings::getInstance()->launcherStyle);
 
     /* Best-effort: the leaving firmware's own settings ride along in its own
      * package directory. No directory (an unnamed, OTA-flashed slot) means
