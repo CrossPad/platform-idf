@@ -13,6 +13,15 @@ The `minimal` kit is the smallest working CrossPad: the home screen with
 Instructions, Settings and the Firmware app, no sample engine
 (`"sample_engine": false`), and `"apps_only": true`, which registers only the
 apps the profile lists whatever else is checked out under `components/`.
+The kit describes itself: the home list is headed by the profile's
+`display_name` (the loaded kit's name stands there in a firmware with the sample
+engine), Settings → Info and `APP_VERSIONS` list the apps the kit registers and
+not every checkout under `components/`, and Help is staged for the kit:
+`main/docs/instructions.md` is one page, a part marked `<!-- kit: sampler -->`
+(an app id, `sample-engine`, `home-pads|grid|list`, `!tag`; above a `## `
+heading for the section, at the end of a line for the line) stays when the image
+has what the mark names (`tools/help_for_kit.py`, run by
+`main/collect_assets.cmake`).
 `"home": "list"` makes the app list its home screen (the pad map would be
 mostly empty). NVS is one for every firmware on the board, so a kit's home is
 applied on the first boot after another kit ran (`cfg_display/home_kit` holds

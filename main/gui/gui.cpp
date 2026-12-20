@@ -226,6 +226,9 @@ lv_obj_t * LoadMainScreen(lv_obj_t * parent) {
     /* A kit without a top bar (a game, its profile's "top_bar") gives its
      * app the whole panel; the status bar is still built, only not shown. */
     config.transport_bar  = CROSSPAD_FW_TOP_BAR;
+    /* The home list is headed by the loaded sample kit. Without the engine
+     * none ever loads ("No kit" for good): the firmware's own name instead. */
+    config.list_heading   = CROSSPAD_FW_SAMPLE_ENGINE ? nullptr : CROSSPAD_FW_DISPLAY_NAME;
 
     /* Every decoded image the last app left in LVGL's cache -- kit thumbnails
      * above all -- sits between the blocks that app just freed, and PSRAM is
