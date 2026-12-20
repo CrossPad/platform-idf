@@ -295,12 +295,48 @@ inline uint32_t prof_units(uint32_t cycles) { return (cycles + (1u << (kProfShif
 
 inline uint32_t cyc() { return esp_cpu_get_cycle_count(); }
 
+/* Render passes, counted by processMixer(): a codec read in one pass and not
+ * in the one before is a read starting over. */
+uint32_t s_pass = 0;
+uint32_t s_rxLastPass[2] = {UINT32_MAX - 1, UINT32_MAX - 1};
+uint8_t  s_rxWarm[2] = {0, 0};
+
+/* Where a codec's RX queue stands when its reading starts. Nobody reads an
+ * idle codec, so its queue is full (desc_num - 1 = 5 buffers) and stays
+ * there once one block a pass is taken off it: RX and the render run on one
+ * BCLK, so the level never moves by itself. A full queue is the oldest audio
+ * (5 x 1.45 ms of latency for the host and the Recorder) and no slack: a
+ * render one buffer late made the driver drop a whole buffer, a 64-frame
+ * cut in the capture. So a read starting over first empties the queue, then
+ * lets it fill for a few passes to the middle -- a block plus half of what is
+ * left -- and a render late or early by about two buffers costs nothing. */
+inline uint8_t rx_warm_passes(uint32_t frames)
+{
+    const uint32_t n = frames / kBufFrames ? frames / kBufFrames : 1;   // buffers a block
+    const uint32_t slots = kRingBuffers - 1;
+    const uint32_t spare = n < slots ? (slots - n) / 2 : 0;
+    return (uint8_t)(1 + (spare + n - 1) / n);
+}
+
 bool read_codec_block(int c, int16_t* buf, uint32_t frames)
 {
     i2s_chan_handle_t h = bsp_i2s_get_rx_handle(c == 0 ? BSP_I2S_INTERFACE_0
                                                        : BSP_I2S_INTERFACE_1);
     if (!h) return false;
+    const int ci = c ? 1 : 0;
+    const bool restart = s_rxLastPass[ci] + 1 != s_pass && s_rxLastPass[ci] != s_pass;
+    s_rxLastPass[ci] = s_pass;
     size_t got = 0;
+    if (restart) {
+        /* In pieces no bigger than the caller's block: `buf` holds one. */
+        const size_t piece = static_cast<size_t>(frames < kBufFrames ? frames : kBufFrames) * 2 * sizeof(int16_t);
+        while (i2s_channel_read(h, buf, piece, &got, 0) == ESP_OK && got == piece) { }
+        s_rxWarm[ci] = rx_warm_passes(frames);
+    }
+    if (s_rxWarm[ci]) {
+        s_rxWarm[ci]--;
+        return false;
+    }
     const size_t want = static_cast<size_t>(frames) * 2 * sizeof(int16_t);
     if (i2s_channel_read(h, buf, want, &got, 0) != ESP_OK || got != want) {
         s_rxSkips.fetch_add(1, std::memory_order_relaxed);
@@ -489,6 +525,7 @@ void IdfAudioModule::processMixer() {
     const uint32_t samples = frames * 2;
 
     s_blockFrames.store(frames, std::memory_order_relaxed);
+    s_pass++;
     pace_before_render(frames);
     lat_trace_pass_begin((uint32_t)esp_timer_get_time());
 

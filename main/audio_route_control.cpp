@@ -210,7 +210,7 @@ bool audio_route_set_capture_codec(uint8_t codec)
 {
     /* 0 / 1 pick a codec; AUDIO_ROUTE_CAPTURE_MIX sums both in the bridge;
      * AUDIO_ROUTE_CAPTURE_SAMPLER taps the pads-only mixer bus instead. */
-    if (codec > AUDIO_ROUTE_CAPTURE_SAMPLER) return false;
+    if (codec > AUDIO_ROUTE_CAPTURE_LOOPBACK) return false;
     return usb_audio_bridge_set_capture_codec(codec) == ESP_OK;
 }
 

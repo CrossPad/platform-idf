@@ -33,6 +33,26 @@ extern std::atomic<uint32_t> g_rt_gap_max_us;   /* audio_task.cpp */
 
 static usb_mode_t s_current_mode = USB_MODE_DEFAULT;
 static bool s_initialized = false;
+/* The host role holds the controller (usb_config_manager_release_port). A
+ * profile asked for meanwhile -- the boot's own switch to the saved profile
+ * among them, which can come after the STM's host notice -- is only noted:
+ * reclaim installs it. */
+static bool s_released = false;
+
+/* A profile switch, the host role's release and its reclaim run from different
+ * tasks (main at boot, the MIDI task): one at a time. */
+namespace {
+struct PortLock {
+    static SemaphoreHandle_t get()
+    {
+        static StaticSemaphore_t buf;
+        static SemaphoreHandle_t h = xSemaphoreCreateMutexStatic(&buf);
+        return h;
+    }
+    PortLock() { xSemaphoreTake(get(), portMAX_DELAY); }
+    ~PortLock() { xSemaphoreGive(get()); }
+};
+} // namespace
 
 // Forward declaration — CDC callbacks are defined in main.cpp
 extern "C" void tinyusb_cdc_rx_callback(int itf, cdcacm_event_t *event);
@@ -322,6 +342,14 @@ esp_err_t usb_config_manager_set_mode(usb_mode_t mode)
         return ESP_ERR_INVALID_STATE;
     }
 
+    PortLock lock;
+    if (s_released) {
+        ESP_LOGI(TAG, "The host role holds the port: %s once it gives it back",
+                 usb_config_manager_get_mode_name(mode));
+        s_current_mode = mode;
+        return ESP_OK;
+    }
+
     if (mode == s_current_mode) {
         ESP_LOGI(TAG, "Already in mode: %s", usb_config_manager_get_mode_name(mode));
         return ESP_OK;
@@ -438,6 +466,42 @@ esp_err_t usb_config_manager_set_mode(usb_mode_t mode)
              usb_config_manager_get_mode_name(s_current_mode),
              (unsigned long)g_rt_gap_max_us.load(std::memory_order_relaxed));
     return ESP_OK;
+}
+
+esp_err_t usb_config_manager_release_port(void)
+{
+    // The same teardown as a profile switch, without the reinstall: the
+    // controller and its PHY are left free for the host role.
+    PortLock lock;
+    midi::EspTinyUsbMidiTransport::setTxBlocked(true);
+    vTaskDelay(pdMS_TO_TICKS(10));
+#ifdef BSP_BOARD_CROSSPAD_S3
+    tinyusb_stop_delivery();
+    if (s_current_mode == USB_MODE_AUDIO) {
+        uac_device_deinit();
+        usb_audio_bridge_deinit();
+        crosspad::IdfI2sInput::setSuppressed(false);
+    }
+#endif
+    if (s_current_mode == USB_MODE_DEFAULT) {
+        tusb_cdc_acm_deinit(TINYUSB_CDC_ACM_0);
+    }
+    const esp_err_t ret = tinyusb_driver_uninstall();
+    s_released = ret == ESP_OK;
+    return ret;
+}
+
+esp_err_t usb_config_manager_reclaim_port(void)
+{
+    PortLock lock;
+    s_released = false;
+#ifdef BSP_BOARD_CROSSPAD_S3
+    const esp_err_t ret = s_current_mode == USB_MODE_AUDIO ? install_tinyusb_audio() : install_tinyusb_default();
+#else
+    const esp_err_t ret = install_tinyusb_default();
+#endif
+    midi::EspTinyUsbMidiTransport::setTxBlocked(false);
+    return ret;
 }
 
 usb_mode_t usb_config_manager_get_mode(void)

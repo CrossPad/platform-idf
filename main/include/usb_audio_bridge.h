@@ -48,6 +48,8 @@ void usb_audio_bridge_report(void);
 #define USB_AUDIO_CAPTURE_MIX 2
 /* Pads-only mixer bus, fed digitally by the render loop instead of an ADC. */
 #define USB_AUDIO_CAPTURE_SAMPLER 3
+/* The host's own stream sent back verbatim (usb_audio_port.h). */
+#define USB_AUDIO_CAPTURE_LOOPBACK 4
 
 /**
  * @brief Select which codec feeds the USB mic path (default 0)

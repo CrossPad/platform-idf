@@ -65,12 +65,16 @@ if(IDF_TARGET STREQUAL "esp32s3")
         "midi_loop_test.cpp"
         "usb_audio_bridge.c"
         "usb_descriptors_audio.c"
+        "usb_host_audio.cpp"
+        "usb_host_midi.cpp"
+        "usb_host_hid.cpp"
     )
     set(MAIN_S3_REQUIRES
         stm32_hal
         perfmon
         usb_device_uac
         esp_wifi
+        usb
     )
 else()
     set(MAIN_S3_SRCS "")
@@ -283,7 +287,7 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
 
 
 # Ensure tinyusb include directory is added
-idf_component_get_property(tusb_lib espressif__tinyusb COMPONENT_LIB)
+idf_component_get_property(tusb_lib tinyusb COMPONENT_LIB)
 target_include_directories(${tusb_lib} PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
 
 # CONFIG_TINYUSB_MSC_ENABLED is on for the USB transfer profile, and that also
@@ -331,7 +335,7 @@ file(GLOB _lvgl_cold "${_lvgl_dir}/src/themes/*/*.c" "${_lvgl_dir}/src/others/ob
      "${_lvgl_dir}/src/libs/lodepng/*.c")
 set_source_files_properties(${_lvgl_cold} DIRECTORY ${_lvgl_dir} PROPERTIES COMPILE_OPTIONS -Os)
 foreach(_hot crosspad-mixer crosspad-platform-idf usb_device_uac
-             espressif__tinyusb espressif__esp_tinyusb)
+             tinyusb espressif__esp_tinyusb)
     idf_component_get_property(_hot_lib ${_hot} COMPONENT_LIB)
     target_compile_options(${_hot_lib} PRIVATE ${_hot_flags})
 endforeach()
@@ -447,6 +451,23 @@ if(IDF_TARGET STREQUAL "esp32s3")
         CFG_TUD_AUDIO_FUNC_1_CTRL_BUF_SZ=64
         CFG_TUD_AUDIO_FUNC_1_DESC_LEN=245
     )
+    # The ESP port can also host an audio interface (usb_host_audio.cpp): the
+    # role is picked at run time on the one controller. DMA, because the S3's
+    # DWC2 host in slave mode stops issuing ISO IN tokens. One hub, so a
+    # keyboard and a mouse (or an audio interface) can share the port.
+    target_compile_definitions(${tusb_lib} PUBLIC
+        CFG_TUH_ENABLED=1
+        CFG_TUH_MAX_SPEED=OPT_MODE_FULL_SPEED
+        CFG_TUH_DEVICE_MAX=4
+        CFG_TUH_HUB=1
+        CFG_TUH_ENUMERATION_BUFSIZE=512
+        CFG_TUH_DWC2_DMA_ENABLE=1
+        CFG_TUH_AUDIO=1
+        "CFG_TUH_AUDIO_PROTOCOLS=(TUH_AUDIO_PROTOCOL_UAC1|TUH_AUDIO_PROTOCOL_UAC2)"
+        CFG_TUH_AUDIO_STREAM_BUFSIZE=2048
+        CFG_TUH_MIDI=1
+        CFG_TUH_HID=8
+    )
 
     # Full-speed feedback must go out as 10.14, not 16.16. The conversion lives in
     # TinyUSB's audio_device.c, which sees only tusb_config.h and the definitions
@@ -460,14 +481,24 @@ if(IDF_TARGET STREQUAL "esp32s3")
         target_compile_definitions(${tusb_lib} PUBLIC
             CFG_TUD_AUDIO_ENABLE_FEEDBACK_FORMAT_CORRECTION=1)
         # A TinyUSB without the switch ignores the definition without a word --
-        # 0.21 removed it and macOS lost the stream again. Fail here instead.
-        idf_component_get_property(tusb_dir espressif__tinyusb COMPONENT_DIR)
+        # upstream removed it and macOS lost the stream. The vendored copy carries
+        # it back as a patch; a re-copy that loses the patch fails here.
+        idf_component_get_property(tusb_dir tinyusb COMPONENT_DIR)
         file(STRINGS "${tusb_dir}/src/class/audio/audio_device.c" tusb_fc REGEX "FEEDBACK_FORMAT_CORRECTION")
         if(NOT tusb_fc)
             message(FATAL_ERROR "TinyUSB at ${tusb_dir} has no CFG_TUD_AUDIO_ENABLE_FEEDBACK_FORMAT_CORRECTION: "
                     "full-speed UAC2 feedback would go out as 4-byte 16.16 and macOS drops the stream "
-                    "(babble on EP 0x82). Keep espressif/tinyusb at ~0.19 in main/idf_component.yml.")
+                    "(babble on EP 0x82). The CrossPad patch is missing from components/tinyusb (see its README.md).")
         endif()
+    endif()
+    # esp_tinyusb takes a missing tusb_teardown() as a no-op, so a USB profile
+    # switch left the stack standing and the board dropped off the bus for good.
+    idf_component_get_property(tusb_dir tinyusb COMPONENT_DIR)
+    file(STRINGS "${tusb_dir}/src/tusb.h" tusb_td REGEX "define tusb_teardown\\(\\)")
+    if(NOT tusb_td)
+        message(FATAL_ERROR "TinyUSB at ${tusb_dir} has no tusb_teardown(): a USB profile switch "
+                "would leave the stack initialised and the board off the bus. "
+                "The CrossPad patch is missing from components/tinyusb (see its README.md).")
     endif()
 endif()
 
