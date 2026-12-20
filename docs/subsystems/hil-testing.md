@@ -641,3 +641,23 @@ with no CDC.
   resyncs and TX underruns, and runs of silence in the host's stream as
   received and as played -- short enough for one companion SysEx frame; read
   twice for the rates (audio-routing.md).
+
+## Releases checked on the bench in CI
+
+Every published release is checked on the bench board by the `release-smoke`
+job of `main.yml` (`crosspad-hil run release_check`, after `catalog-check`),
+on a self-hosted runner labelled `crosspad-bench` on the bench host. It runs
+only while the repository variable `RELEASE_SMOKE` is `check` or `full`
+(`full` adds `--install`: the release goes into the other slot, is checked
+there, the board switches back) and needs two more variables:
+`CROSSPAD_HIL_BIN`, a pinned crosspad-hil in a venv the runner's user cannot
+write, and `CROSSPAD_HIL_SHARED_DIR`, the directory where the runner's user and
+the people at the bench share the bench lease, the port locks and the hub
+(crosspad-hil `docs/bench.md`, "Several accounts at one bench").
+
+The job claims the board through the bench lease as `ci:<repo>#<run>`, waits
+up to 30 min while someone else holds it, and releases it saying what it left
+on the board. A red job means the release failed **or was not checked**: no
+crosspad-hil, no shared dir, a board that was not ready (exit 2) or a bench
+busy for 30 min all fail it, so a green `release-smoke` always ran on the
+board. A failure posts to the CI alerts channel.
