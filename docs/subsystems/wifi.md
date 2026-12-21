@@ -614,7 +614,13 @@ Remote management, on by default) are set. **BLE is off for as long as it
 runs** (the lease stops it, as for any lease); switching the toggle off, an
 unpair or `WIFI_ENABLE 0` releases it. Transfer-mode and network-mode boots
 never start it (`cp_remote_init(false)`, `REMOTE_STATUS` says `off`,
-`reason=boot_mode`).
+`reason=boot_mode`). It also lets the radio go while the card's kit list is
+being read -- the boot scan, before the card was first probed, or the rescan
+of a card mounted later (`g_kit_scan_done` / `g_sd_probed`): that walk never
+runs beside the radio, and the rescan waits for it to stop, so a held lease
+left a late card with no kits at all. `REMOTE_STATUS` says `off`,
+`reason=kits`, until the list is read; the rescan starts once the radio's 30 s
+linger ends, and the lease is taken again on the next pass.
 
 **BLE switch.** The radios are exclusive and remote management would keep WiFi
 up indefinitely, so the two switches settle it this way: turning **BLE MIDI on**
@@ -635,7 +641,7 @@ busy=<n> uri=<uri|->`:
 
 | state | meaning |
 |---|---|
-| `off` | WiFi or Remote management is off, or the board was never paired (`reason=not_paired`) |
+| `off` | WiFi or Remote management is off, or the board was never paired (`reason=not_paired`), or the kit list is being read (`reason=kits`) |
 | `unlinked` | the pairing was revoked by the server (the broker refused the token: see below), "link again" is pending |
 | `waiting` | lease taken, the link is not up yet |
 | `no_wifi` | the lease was refused or the link failed (including a link lost after it was up); `reason` is the `wifiFailName` token (`no_mem` with a Sampler kit, `no_network`, `auth`, `lost`...). Link-failure backoff below |
