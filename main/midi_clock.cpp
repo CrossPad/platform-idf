@@ -1,5 +1,7 @@
 #include "midi_clock.h"
 
+#include "esp_attr.h"
+
 #include "crosspad/midi/MidiClock.hpp"
 #include "crosspad/sequencer/MetronomeNode.hpp"
 #include "crosspad/event/IEventBus.hpp"
@@ -38,7 +40,8 @@ constexpr uint16_t kTransportTempoMax10 = (uint16_t)(crosspad::kTransportTempoMa
 /* While the host drives, the timer only watches for its silence. */
 constexpr int64_t kPollUs = 20000;
 
-alignas(MidiClock) unsigned char s_storage[sizeof(MidiClock)];
+/* Task-side only (the esp_timer task, MIDI input): PSRAM, internal RAM is the WiFi radio's. */
+EXT_RAM_BSS_ATTR alignas(MidiClock) unsigned char s_storage[sizeof(MidiClock)];
 MidiClock *s_clock = nullptr;
 portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 esp_timer_handle_t s_timer = nullptr;

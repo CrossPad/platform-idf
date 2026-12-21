@@ -194,7 +194,7 @@ std::atomic<uint32_t> s_releases{0};
 constexpr int kSurfRing = 8;
 /* The layout is the shared one in surface_map.h, not a local twin: the SysEx handler
  * fills it in on the MIDI task and this file reads it on the worker. */
-crosspad::surface::Action s_surf_ring[kSurfRing];
+EXT_RAM_BSS_ATTR crosspad::surface::Action s_surf_ring[kSurfRing];
 std::atomic<uint32_t> s_surf_head{0};
 std::atomic<uint32_t> s_surf_tail{0};
 
