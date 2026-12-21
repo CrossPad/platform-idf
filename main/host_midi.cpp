@@ -33,6 +33,7 @@
  * template does anyway -- and `MIDI_CC MAP` shows what a board answers to.
  */
 
+#include "esp_attr.h"
 #include "host_midi.h"
 
 #include <atomic>
@@ -149,7 +150,7 @@ std::atomic<uint32_t> s_frames{0};
  * and when the map itself is cleared. Pad levels are not in this: the engine's pad
  * mix has no getter to read the board's own value from, so there is nothing to
  * give back. */
-crosspad::hostmidi::Control s_ctrl[crosspad::hostmidi::kMaxRules];
+EXT_RAM_BSS_ATTR crosspad::hostmidi::Control s_ctrl[crosspad::hostmidi::kMaxRules];
 std::atomic<bool> s_give_levels{false};
 std::atomic<uint32_t> s_heldNow{0};
 std::atomic<uint32_t> s_gives{0};
@@ -224,7 +225,7 @@ struct SurfLevel {
     int32_t wrote;      ///< scaled: level x1000, pan (pan+1)x1000, hardware percent
     int32_t before;
 };
-SurfLevel s_surf_lvl[4][16];         ///< ChVolume, ChPan, OutVolume, HwLevel
+EXT_RAM_BSS_ATTR SurfLevel s_surf_lvl[4][16];   ///< ChVolume, ChPan, OutVolume, HwLevel
 
 std::atomic<uint32_t> s_surf_writes{0};      ///< blocks applied
 std::atomic<uint32_t> s_surf_values{0};      ///< individual values that landed

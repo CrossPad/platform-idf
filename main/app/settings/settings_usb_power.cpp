@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "bsp_worker.h"
+#include "esp_attr.h"
 #include "crosspad-gui/components/settings_ui.h"
 #include "crosspad-gui/components/ui_toast.h"
 #include "stm32_reg_map.h"
@@ -70,7 +71,7 @@ uint8_t s_window = 1;
 uint8_t s_otg;
 uint8_t s_source;
 
-usb_power_t s_ring[kRing];
+EXT_RAM_BSS_ATTR usb_power_t s_ring[kRing];
 std::atomic<uint32_t> s_head;
 std::atomic<bool> s_failed;
 uint32_t s_tail;

@@ -109,6 +109,10 @@
   #include "host/usbh_pvt.h"
   #include "audio_host.h"
 
+#ifdef ESP_PLATFORM
+  #include "esp_attr.h"
+#endif
+
   // Driver-specific log level; defaults to the host-stack log level.
   #ifndef CFG_TUH_AUDIO_LOG_LEVEL
     #define CFG_TUH_AUDIO_LOG_LEVEL CFG_TUH_LOG_LEVEL
@@ -306,6 +310,12 @@ typedef struct {
   TUH_EPBUF_DEF(epout, CFG_TUH_AUDIO_EPOUT_BUFSIZE);
 } audioh_epbuf_t;
 
+// Class state (stream FIFOs included): only tuh_task and the application touch it, never
+// DMA (that is _audioh_epbuf below), so on the ESP32-S3 it lives in PSRAM and leaves
+// internal RAM to the WiFi radio. The DWC2 interrupt is not an IRAM one and never reads it.
+#ifdef ESP_PLATFORM
+EXT_RAM_BSS_ATTR
+#endif
 static audioh_interface_t _audioh_itf[CFG_TUH_AUDIO];
 
 CFG_TUH_MEM_SECTION static audioh_epbuf_t _audioh_epbuf[CFG_TUH_AUDIO];
