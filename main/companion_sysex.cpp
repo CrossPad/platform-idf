@@ -14,7 +14,7 @@
 #include "BleControlMailbox.hpp"
 #include "hil_control.h"
 #include "motion_stream.h"
-#include "twin_mirror.h"
+#include "crosspad-gui/twin/twin_mirror.h"
 #include "crosspad/protocol/SysExProtocol.h"
 #include <atomic>
 #include <cstring>

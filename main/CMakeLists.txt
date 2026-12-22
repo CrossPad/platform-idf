@@ -162,7 +162,6 @@ idf_component_register(
         "touch_trace.cpp"
         "usb_mouse.cpp"
         "usb_keyboard.cpp"
-        "twin_mirror.cpp"
         "motion_stream.cpp"
         "lv_async_safe.cpp"
         "lvgl_mem_psram.c"

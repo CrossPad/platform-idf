@@ -1442,16 +1442,30 @@ Scenario: `crosspad-hil run song_bounce`.
 - The Sequencer's grid and Arrange's seq lane draw a held note as a bar as long
   as it is held. Host tests: `[length]`.
 
-## The Sequencer screen (concept D: core 2.58, gui 2.21, Sequencer 0.15)
+## The Sequencer screen (concept D: core 2.61, gui 2.21, Sequencer 0.16)
 
-The Sequencer hides the shared transport bar while it is up
-(`transportbar_set_hidden()`, gui 2.21) and draws its own green row over the
-full 320 x 240. MODE still opens the app map. The layout is
-`LVGL PROTO/crosspad-seq-lvgl`: a bar strip, a ruler, and GRID (16 pads by the
-bar on show) or STEP (8 pads a page with mute, volume, pan and 16 steps). It
-is drawn into the layer, with no object per cell. `seq_editor.cpp` is the
-screen; `SequencerApp.cpp` holds the lifecycle, SRC, BOUNCE and the scene
-window.
+The Sequencer keeps the shared transport bar and draws its own green row in
+the 320 x 200 under it, with only what the shared bar has not: SEQ/EDIT,
+LOOP (the loop's length; it opens the Tempo window), GRID, SWING, POS, REP,
+mute and solo. PLAY, REC, DUB and the tempo are the shared bar's. MODE still opens the app map. The layout is
+`LVGL PROTO/crosspad-seq-lvgl`: a bar strip, a ruler, and one of three views,
+drawn into the layer with no object per cell:
+
+- GRID: 16 pads by the bar on show, at 1/8, 1/8T, 1/16, 1/16T or 1/32.
+- STEP: 8 pads a page with mute, volume, pan and 16 steps.
+- PAD, for the encoder: one pad's steps of the bar in two big rows, the note
+  under the cursor, and every pad over the whole loop in small. A turn moves
+  a step and on into the next bar; a click puts a note in or takes it out
+  (selects it in EDIT). A tap in the overview picks a bar and a pad.
+
+A hit on a pad (`PadManager::lastPlayerPress()`, polled by the screen's
+tick: a hand's, under whatever pad logic, not a note the pattern or an app
+plays; `PadPressed` is posted only with no pad logic active) selects its lane in every view and puts the cursor
+on its note in the bar on show nearest the playhead (the hit a take just
+recorded) or, stopped, nearest the cursor; EDIT's keys then change it. The view switch left
+of the ruler is in the encoder's group: a click is the next view.
+`seq_editor.cpp` is the screen; `SequencerApp.cpp` holds the lifecycle, SRC,
+BOUNCE and the scene window.
 
 - **Notes are edited in the engine**, not in a copy:
   - `ISequencerEngine::sceneNote` / `addSceneNote` / `removeSceneNote` /
@@ -1462,6 +1476,8 @@ window.
 - **Mute and solo** (`setPadMuted`, `setSoloPad`) silence a pad in the scene
   (`fireWindow()`) and nowhere else: not song blocks, not the pads under a
   hand. They are not saved, and `resetScenes()` (a kit change) clears them.
+- **Record quantize** in the Tempo window: OFF, 1/4, 1/8, 1/8T, 1/16, 1/16T,
+  1/32, as the screen before concept D cycled them.
 - **Quantize strength** (`setQuantizeStrength`, 50/75/100) pulls a recorded
   hit that share of the way to the grid. It is not saved, like the
   quantization itself.

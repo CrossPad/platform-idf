@@ -1,10 +1,14 @@
-# The board ↔ host protocol for the browser twin and the live stage
+# The board ↔ host protocol for the twins and the live stage
 
-The CrossPad mirrors what it does to a page on the host over USB MIDI SysEx:
+The CrossPad mirrors what it does to a program on the host over USB MIDI SysEx:
 
 - the **web twin** ([crosspad-web-twin](https://github.com/CrossPad/crosspad-web-twin)):
   this firmware compiled to WebAssembly, fed the board's inputs in lockstep, so
   the page shows the board's screen without sending a pixel;
+- the **desktop view** (`CrossPad --follow`,
+  [crosspad-pc](https://github.com/CrossPad/crosspad-pc) `src/twin/`): the same
+  in a window or on the whole monitor, on the simulator's own build of the
+  shared code;
 - **mucha's live stage** ([mucha](https://github.com/CrossPad/mucha)): a 3D
   CrossPad with a fly, driven by the same inputs plus the IMU.
 
@@ -13,12 +17,12 @@ where they disagree. Fix this page in the same commit.
 
 | Side | Code |
 |---|---|
-| Board | `main/twin_mirror.cpp`, `main/motion_stream.cpp`, `main/companion_sysex.cpp`, the `TWIN_*` verbs in `main/hil_control.cpp`, `main/include/twin_state.h` |
-| Host | crosspad-web-twin `web/boardlink.js`, crosspad-pc `src/wasm/wasm_bridge.cpp`, mucha `stage/live.js` |
+| Board | crosspad-gui `twin/` (`twin_mirror`, `twin_state`, `app_feed`), `main/motion_stream.cpp`, `main/companion_sysex.cpp`, the `TWIN_*` verbs in `main/hil_control.cpp` |
+| Host | crosspad-web-twin `web/boardlink.js`, crosspad-pc `src/twin/` (`Lockstep.cpp` in both twins, `BoardLink.cpp` on the desktop), mucha `stage/live.js` |
 
 ## In short
 
-The board mirrors its LVGL inputs (`main/twin_mirror.cpp`, SysEx `0x1F 09`) and
+The board mirrors its LVGL inputs (crosspad-gui `twin/twin_mirror.h`, SysEx `0x1F 09`) and
 its IMU (`main/motion_stream.cpp`, `0x1F 0A`) to a host page while one keeps
 asking (`TWIN 1` / `MOTION 1` notifies): the web twin (this firmware in
 WebAssembly, crosspad-web-twin) and mucha's live stage. **A twin is only right
@@ -29,9 +33,9 @@ Changing `twin_state.h` means a reflash and a twin rebuild; a new `TWIN_STATE`
 field goes at the end, within the 470-byte line.
 
 **Nothing is held while no twin is attached.** The mirror's ring (256 events),
-the host bytes and the frame buffers are one 7.9 kB PSRAM block, allocated by
+the host's and the apps' bytes and the frame buffers are one 12 kB PSRAM block, allocated by
 the first `TWIN 1` and freed by the MIDI task's pump once the keepalive has
-lapsed (6 s without `TWIN 1`; the log says `twin detached, N B freed`). Until
+lapsed (6 s without `TWIN 1`). Until
 then each input and each pump turn costs one `esp_timer_get_time()`.
 
 ## Versions: `TWIN_HELLO`
@@ -39,7 +43,7 @@ then each input and each pump turn costs one `esp_timer_get_time()`.
 The twin is only right when it runs the sources the board was flashed from.
 Two numbers say whether it does.
 
-- **`proto`**: `twin_state::kProtocol` in `main/include/twin_state.h`. It goes
+- **`proto`**: `twin_state::kProtocol` in crosspad-gui `twin/twin_state.h`. It goes
   up when a frame or a verb changes shape, so that the old reading is wrong.
   Additions do not count.
 - **`src`**: the *source id*, 12 hex digits. It is a hash of the files that
@@ -51,7 +55,6 @@ Two numbers say whether it does.
   What goes into the hash:
   - the `crosspad-*` components, except `crosspad-platform-idf`;
   - `main/app/settings` and `main/app/update`;
-  - `twin_state.h`;
   - the fonts;
   - the LVGL version;
   - `apps.json`.
@@ -95,6 +98,7 @@ id, 1F the companion channel.
 | `05` | board → host | touch (legacy mirror, before lockstep): `st x_hi x_lo y_hi y_lo` |
 | `06` | board → host | power button (legacy): `1` pressed, `0` released |
 | `09` | board → host | lockstep frames (below) |
+| `0B` | board → host | `01`: "show me on the computer"; sent once, without a keepalive. A running desktop CrossPad opens its view |
 | `0A` | board → host | motion: IMU, its events, OTA progress (below) |
 
 **Replies carry no id.** A host matches a reply to its request by sending one
@@ -134,6 +138,14 @@ F0 7D 1F 09 <kind> <t3 t2 t1 t0> <payload> F7      t = lv_tick_get(), 4 x 7 bit
 | 6 | lost | the board's ring (256 events) overflowed, or an input it will not mirror (below): resync |
 | 8 | status | what the status bar and the host rows show that no input decides (`twin_mirror.h`) |
 
+| 9 | an app's state | the number of pieces still to come, then bytes in 7-bit groups as in kind 4: in the first piece the app's name and a NUL, then the app's own format (crosspad-gui `twin/app_feed.h`) |
+
+Kind 9 is for an app whose screen its inputs do not give: REPS judges hits by
+the audio clock and reads its progress from the card, and a host may come in
+the middle of a run. A feed with a piece missing is dropped whole; the app
+sends its state again within a second. A host that does not know the kind skips
+it. While an app's feed comes, the safety net leaves that app's widgets alone.
+
 The twin never runs its LVGL past a tick the board has vouched for. Every
 time-dependent decision (a long press, the kit list's acceleration) therefore
 comes out the same.
@@ -144,7 +156,7 @@ safety net below.
 **A text prompt's keyboard is never mirrored.** A touch that starts while
 the keyboard (the WiFi password) is up, and every encoder step or press on
 it, goes out as a `6` lost frame instead of its coordinates or diff; the twin
-resyncs from `TWIN_STATE`, which carries no text. `touch_trace_text_entry_open()`
+resyncs from `TWIN_STATE`, which carries no text. `twin_mirror_text_entry_open()`
 is the one check the touch mirror and the twin mirror share.
 
 The pad frames are also the exact pad and velocity for the live stage. Note
@@ -190,7 +202,7 @@ one runs it answers `ERR TWIN_FW busy`.
 Every second, and at once when a `09` status frame arrives, the twin asks
 `TWIN_STATE` and compares it with its own line (`wasm_twin_state()`). Both
 sides build the screen part of the line with the same code
-(`twin_state.h describe()`):
+(`twin_state.h state_line()`):
 
 - the object tree under the LCD root: classes, the hidden flag, child counts,
   never text;
