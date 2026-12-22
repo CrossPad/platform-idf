@@ -182,9 +182,8 @@ A refusal at either is `failed(no_mem)` before the driver allocates anything;
 `WIFI_STATUS` then shows `low == init` for all three heaps.
 
 The first start asks for 64996 B of internal RAM in all (48128 + 6188 +
-10680). What keeps the launcher above it: task-only statics in PSRAM and the
-kernel's and the ring buffer's functions out of IRAM (`sdkconfig.defaults`,
-held by `config/sdkconfig_invariants.json`; "A static that only a task
+10680). What keeps the launcher above it: task-only statics in PSRAM and
+cold code out of IRAM (`sdkconfig.defaults`; "A static that only a task
 touches" in [build-and-memory.md](build-and-memory.md)). crosspad-hil's `smoke`
 measures what is left and fails under 8 kB.
 

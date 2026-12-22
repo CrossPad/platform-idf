@@ -78,7 +78,7 @@ constexpr int kPadCount = 16;         /* the board's sixteen pads */
 constexpr int kCcRing = 16;           /* CCs parked between two applies */
 
 /* ── the map ───────────────────────────────────────────────────────────── */
-Rule s_rules[crosspad::hostmidi::kMaxRules];
+Rule *const s_rules = new Rule[crosspad::hostmidi::kMaxRules]; /* allocated: 1.7 kB in PSRAM, not internal RAM */
 size_t s_rule_count = 0;
 
 /* ── parking: MIDI task in, worker out ─────────────────────────────────── */
