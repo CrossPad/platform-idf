@@ -19,6 +19,10 @@ CONFIG_SPIRAM_SPEED_80M=y
 # (ESP-IDF's own default). At 64 every short std::string of the kit list, the
 # kit browser and Pitch Play's lists landed in internal RAM: docs/subsystems/build-and-memory.md.
 CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16
+# What an interrupt does not call runs from PSRAM, as ESP-IDF 6 has it by
+# default: about 11 kB of internal RAM for the WiFi radio (docs/subsystems/wifi.md).
+CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y
 
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 # The board has 16 MB of flash (partitions_16mb.csv); sdkconfig.v1/v2 and
