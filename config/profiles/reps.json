@@ -11,6 +11,6 @@
   "sample_engine": false,
   "radio": false,
   "apps": {
-    "reps": { "track": "pinned", "commit": "404c4c360bbf6f44ed527290bc43b4366b31afd1" }
+    "reps": { "track": "pinned", "commit": "a30aac4424ca87d764f2c8ead1f288452725a7f3" }
   }
 }
