@@ -13,6 +13,8 @@
  */
 
 #include "EspBleMidi.hpp"
+
+#include "esp_attr.h"
 #include "BleCompanion.hpp"
 #include "BleControlMailbox.hpp"
 
@@ -274,7 +276,7 @@ int controlAccess(uint16_t, uint16_t, struct ble_gatt_access_ctxt *ctxt, void *)
         return 0;
     }
     if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
-        static uint8_t reply[481];  // NimBLE host task only
+        EXT_RAM_BSS_ATTR static uint8_t reply[481];  // NimBLE host task only
         const size_t length = controlMailbox.read(reply);
         return os_mbuf_append(ctxt->om, reply, length) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
     }
@@ -1000,7 +1002,7 @@ void bleCompanionPoll(void (*handler)(const char *, char *, size_t)) {
     // 673 bytes on top of a HIL handler's own frame (STM_FW_INFO reads a
     // file) overflowed it. Only the main loop calls this.
     static char command[192];
-    static char reply[481];
+    EXT_RAM_BSS_ATTR static char reply[481];
     uint32_t generation;
     if (!controlMailbox.take(command, generation)) return;
     reply[0] = 0;

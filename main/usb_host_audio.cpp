@@ -9,6 +9,7 @@
 #include "audio/audio_task.h"
 #include "stm32_i2c.h"
 #include "stm32_reg_map.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_private/usb_phy.h"
 #include "freertos/FreeRTOS.h"
@@ -58,7 +59,8 @@ TickType_t s_mountAt;
 Stream s_in;    // device -> board (the device's capture stream)
 Stream s_out;   // board -> device (its playback stream)
 uint32_t s_packetFrames;   // the most frames one playback packet takes
-int16_t s_buf[kFifoFrames * 2];
+/* A copy buffer of the pump task, no DMA: PSRAM, internal RAM is the WiFi radio's. */
+EXT_RAM_BSS_ATTR int16_t s_buf[kFifoFrames * 2];
 
 /* Written by the host task, read by the log task. Totals, so that the reader
  * takes differences and resets nothing the writer owns; the peaks alone are

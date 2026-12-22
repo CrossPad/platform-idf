@@ -19,6 +19,14 @@ CONFIG_SPIRAM_SPEED_80M=y
 # (ESP-IDF's own default). At 64 every short std::string of the kit list, the
 # kit browser and Pitch Play's lists landed in internal RAM: docs/subsystems/build-and-memory.md.
 CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16
+# Internal RAM for the WiFi radio (docs/subsystems/wifi.md): the ring buffer's
+# task functions and light sleep's (never used here) run from PSRAM. Not
+# FreeRTOS's own: the render and the UI get 5-8 % slower.
+CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_PM_SLEEP_FUNC_IN_IRAM=n
+CONFIG_PM_SLP_IRAM_OPT=n
+# The driver of octal flash chips: the board's flash is quad.
+CONFIG_SPI_FLASH_SUPPORT_MXIC_OPI_CHIP=n
 
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 # The board has 16 MB of flash (partitions_16mb.csv); sdkconfig.v1/v2 and

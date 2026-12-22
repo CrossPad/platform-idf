@@ -8,6 +8,8 @@
  */
 #include "fw_updater.h"
 
+#include "esp_attr.h"
+
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -41,7 +43,7 @@ static constexpr size_t kCfgArgsMax = 64;
  * goes on down into fw_slots_get(). The WiFi lease is the job's: FW_CHECK and
  * FW_DOWNLOAD answer OK before it is asked for, and a refused one is
  * state=failed err=<why> in FW_UPD_STATUS. */
-static char s_line[kCatalogLineMax + 1];
+EXT_RAM_BSS_ATTR static char s_line[kCatalogLineMax + 1];
 static_assert(kStatusLineMax <= sizeof s_line, "the FWUPD line is built in s_line");
 
 static constexpr char kErrPrefix[] = "ERR ";
@@ -136,7 +138,7 @@ static bool add_row(const FwCatalogEntry* e, void* ctx) {
 }
 
 static void reply_catalog(const char* kit, void (*reply)(const char*)) {
-    static RowSink sink;   // main task only, see s_line
+    EXT_RAM_BSS_ATTR static RowSink sink;   // main task only, see s_line
     sink = RowSink{};
     sink.kit = kit;
     fw_updater_catalog_each(add_row, &sink);
