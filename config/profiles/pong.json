@@ -10,6 +10,6 @@
   "top_bar": false,
   "sample_engine": false,
   "apps": {
-    "pong": { "track": "pinned", "commit": "3148d9ddbd88ff5a7d96a9a3db1508e19647286e" }
+    "pong": { "track": "pinned", "commit": "3710f5222fdb2b34c08b7fbcf791944fc029f969" }
   }
 }
