@@ -926,8 +926,8 @@ bool MidiInterface<Transport, Settings, Platform>::parseByte(byte extracted)
                 mPendingMessageExpectedLength = 3;
                 break;
 
+            // CrossPad: an F7 with no SysEx before it opens nothing (below)
             case SystemExclusiveStart:
-            case SystemExclusiveEnd:
                 // The message can be any length
                 // between 3 and MidiMessage::sSysExMaxSize bytes
                 mPendingMessageExpectedLength = MidiMessage::sSysExMaxSize;
@@ -936,6 +936,7 @@ bool MidiInterface<Transport, Settings, Platform>::parseByte(byte extracted)
                 break;
 
             case InvalidType:
+            case SystemExclusiveEnd:
             default:
                 // This is obviously wrong. Let's get the hell out'a here.
                 mLastError |= 1UL << ErrorParse; // set the ErrorParse bit
@@ -1004,7 +1005,6 @@ bool MidiInterface<Transport, Settings, Platform>::parseByte(byte extracted)
                     return true;
 
                     // Exclusive
-                case SystemExclusiveStart:
                 case SystemExclusiveEnd:
                     if ((mMessage.sysexArray[0] == SystemExclusiveStart)
                     ||  (mMessage.sysexArray[0] == SystemExclusiveEnd))
@@ -1037,7 +1037,9 @@ bool MidiInterface<Transport, Settings, Platform>::parseByte(byte extracted)
                 // CrossPad: any other status byte ends the message or SysEx
                 // it interrupts (MIDI 1.0) and starts its own. Upstream
                 // stored it as data: one corrupted byte reading F0 swallowed
-                // every message after it until an F7 came.
+                // every message after it until an F7 came. An F0 is such a byte
+                // too: upstream ended the pending SysEx with it, so one lost F7
+                // turned starts into ends, and no SysEx was ever heard again.
                 default:
                     resetInput();
                     return parseByte(extracted);
