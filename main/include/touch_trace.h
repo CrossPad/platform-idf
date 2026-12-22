@@ -43,11 +43,6 @@ void touch_trace_clear(void);
  * A contact that starts while a text prompt is open is not mirrored. */
 void touch_mirror_pump(void (*send)(const uint8_t *frame, size_t len));
 
-/* True while a text prompt (crosspad-gui ui_text_prompt: title, field,
- * keyboard) is up: the one place a tap or the encoder types something, a WiFi
- * password included, so no mirror sends what they do there. LVGL task only. */
-bool touch_trace_text_entry_open(void);
-
 /* Number of samples held, and one sample by index (0 = oldest). */
 unsigned touch_trace_count(void);
 bool touch_trace_get(unsigned idx, unsigned *t_ms, int *x, int *y, unsigned *pressed);

@@ -8,7 +8,7 @@
 #include "companion_sysex.h"
 #include "touch_trace.h"
 #include "power_button.h"
-#include "twin_mirror.h"
+#include "crosspad-gui/twin/twin_mirror.h"
 #include "motion_stream.h"
 #include "midi_clock.h"
 #include "usb_serial_prompt.h"
@@ -24,6 +24,7 @@
 #include "host_midi.h"   /* a host's Bank Select + Program Change can pick the kit */
 #include "SamplerEnginePort.hpp"
 #include "driver/gpio.h"
+#include "tusb.h"
 #include "crosspad/stm32/Stm32NoteMap.hpp"
 #include "crosspad/protocol/SysExProtocol.h"
 #include "crosspad/settings/CrosspadSettings.hpp"
@@ -804,8 +805,9 @@ void uartLoop(void *pvParameters)
             touch_mirror_pump([](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); });
         // Power button mirror — press / release as SysEx (power_button.h)
         power_button_mirror_pump([](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); });
-        // Browser twin input lockstep (twin_mirror.h)
-        twin_mirror_pump([](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); });
+        // Input lockstep and the apps' states for a computer that shows this CrossPad (twin_mirror.h)
+        twin_mirror_pump(tud_mounted() ? +[](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); }
+                                       : nullptr);
         // The board's motion for a host page (motion_stream.h)
         motion_stream_pump([](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); });
 #endif

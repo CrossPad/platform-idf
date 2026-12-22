@@ -1032,10 +1032,9 @@ static void swap_pad(const TakePadSpec& ps, uint8_t p, const TakeSpec* plan)
     KitPad next;
     const uint16_t layers = build_pad(s_source, s_store, ps.kitPath, ps.pad, ps.layers, p, s_headBytes, next);
     const KitPad old = s_kit.pad[p];
-    /* The swap itself, one copy. A note that reads the pad halfway through
-     * may mix the two and play a sample of either; both are loaded, and no
-     * old one goes back while a note is in flight. */
-    s_kit.pad[p] = next;
+    /* A note meanwhile plays the pad of either kit, whole: both are loaded,
+     * and no old sample goes back while a voice reads it. */
+    s_node.engine.replacePad(s_kit, p, next, [] { vTaskDelay(1); });
 
     for (uint8_t i = 0; i < next.layerCount; ++i) {
         if (next.layers[i].slot < SampleStore::kMaxSlots) s_retired &= ~(1ull << next.layers[i].slot);
@@ -1682,8 +1681,6 @@ extern "C" bool native_sampler_pad_ready(uint8_t pad)
     if (!native_sampler_active() || pad >= SamplerKit::kPads) return false;
     IKitManager* km = getKitManager();
     if (!km || km->getCurrentKitId() != s_kitId.load(std::memory_order_acquire)) return false;
-    /* One byte of the pad swap_pad() copies whole: mid-copy it reads as the
-     * old pad's count or the new one's, never torn. */
     return s_kit.pad[pad].playable();
 }
 

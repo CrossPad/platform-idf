@@ -14,7 +14,7 @@
 # tools, hidden dirs (a stray review file must not make a twin "wrong"). What goes in:
 #   * every components/crosspad-* with a CMakeLists.txt, except crosspad-platform-idf
 #     (the board's own layer, not in the twin);
-#   * main/app/settings, main/app/update (built into the twin), main/include/twin_state.h,
+#   * main/app/settings, main/app/update (built into the twin),
 #     main/idf_component.yml (the LVGL version); the fonts are crosspad-gui's;
 #   * apps.json (which apps the build registers).
 # Board-only code (drivers, the mirror itself) is not in it: a change there needs no new
@@ -34,7 +34,7 @@ foreach(_d ${_dirs})
     list(APPEND _roots "${_r}")
   endif()
 endforeach()
-list(APPEND _roots main/app/settings main/app/update main/include/twin_state.h
+list(APPEND _roots main/app/settings main/app/update
                    main/idf_component.yml apps.json)
 list(SORT _roots)
 

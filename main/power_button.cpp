@@ -4,7 +4,7 @@
 
 #include "esp_log.h"
 #include "include/lv_async_safe.h"
-#include "include/twin_mirror.h"
+#include "crosspad-gui/twin/twin_mirror.h"
 
 #include "crosspad-gui/components/power_button_classifier.h"
 #include "crosspad-gui/components/power_gesture.h"

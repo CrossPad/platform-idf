@@ -27,7 +27,7 @@ bool requestKeepAlive = true;
 #include "fw_view_service.h"
 #include "crosspad-gui/platform/touchpad_interaction.h"  // gui_touchpad_event_cb — touch -> STM idle timer
 #include "touch_trace.h"                            // raw touch sampling below the object layer
-#include "twin_mirror.h"                            // input lockstep for the browser twin
+#include "crosspad-gui/twin/twin_mirror.h"                            // input lockstep for the browser twin
 #include "usb_transfer.h"                           // transfer mode replaces the launcher
 #include "usb_transfer_screen.h"
 #include "net_mode.h"                               // network mode replaces it too
