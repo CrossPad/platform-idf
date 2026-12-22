@@ -7,14 +7,14 @@
   "platform": "esp-idf",
   "features": {},
   "apps": {
-    "instructions": { "track": "pinned", "commit": "d4f620fb77155b0830471d15bb84cc296ef36ee0" },
-    "sampler": { "track": "pinned", "commit": "266d5b48457699ea4c588737b7f56ee7ba947aa7" },
-    "mixer": { "track": "pinned", "commit": "b70958a0d11426272d6b20d6c00531f27861a05b" },
-    "dawcontrol": { "track": "pinned", "commit": "4a84ec5d81ed05cf9ce72d54df84036a0fca5190" },
-    "arrange": { "track": "pinned", "commit": "4d2797fa4184fe38197dbab0a05b389f92937eb6" },
-    "pad-mixer": { "track": "pinned", "commit": "1733cb4c6c83d5f85770d3158f564566c74080db" },
-    "sequencer": { "track": "pinned", "commit": "23d78402e7837f326366ce173da059ed71fd7fe5" },
-    "recorder": { "track": "pinned", "commit": "6670f3c65d8414dc8461276869f36e02b581e5ea" },
-    "slicer": { "track": "pinned", "commit": "bcfa52a4af8a396718bbba36aa566ceb26bfa053" }
+    "instructions": { "track": "pinned", "commit": "90e099e3196d82a33f86ae06192a9e6873f33aea" },
+    "sampler": { "track": "pinned", "commit": "a7333ef6e79dcd601f95c435b4c8c65d0933588d" },
+    "mixer": { "track": "pinned", "commit": "1278d5e12601a6f6500b97fbd2d170f4e3e05d3c" },
+    "dawcontrol": { "track": "pinned", "commit": "4103a3e9186336a8716a8d14983b1561547d035f" },
+    "arrange": { "track": "pinned", "commit": "a1daf8f13c1c0b5233aa9bafc36caabd16c1b72a" },
+    "pad-mixer": { "track": "pinned", "commit": "30592c4d30b54196b92498fe8bef6e993f3b7c28" },
+    "sequencer": { "track": "pinned", "commit": "9265a2b019118532d99275b2625b0d3118d0f3c4" },
+    "recorder": { "track": "pinned", "commit": "cf3ef685d3cabba5128de4d1fcfa79227578d4ef" },
+    "slicer": { "track": "pinned", "commit": "402d1cf5379a7df57db62e4bb4c85dba746b845b" }
   }
 }
