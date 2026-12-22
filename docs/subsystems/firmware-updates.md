@@ -278,6 +278,10 @@ already answered `OK`).
   one boot in five). The idle job starts it as for a trial boot; a kit load still
   running is waited out, not taken for a player. Measured: held at ~5.0 s,
   `Discovered 205 kits` at ~7.7 s, lease at ~8.6 s; 27 boots, no abort.
+  The open song asks for its kit a moment after the scan, and that load waits
+  for a check already running, so the hold covers it too (`song_sounds_pending()`,
+  for 30 s after the boot at most): the kit was ready at 14.6 s, now at 8.4 s with
+  the lease at 9.0 s, 5 boots of 5 (2026-12-22).
 - **Held for a card that mounts late, and never beside a rescan** (2026-10-30):
   a boot that mounted no card holds the boot check until the SD hotplug probe
   has tried once more (`g_sd_probed`, ~1 s after `All systems operational`).

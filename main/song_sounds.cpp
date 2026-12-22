@@ -108,6 +108,8 @@ void song_sounds_start()
     sounds().start();
 }
 
+bool song_sounds_pending() { return sounds().pending(); }
+
 void song_sounds_kit_loaded() { sounds().kitLoaded(); }
 
 void song_sounds_keep_instrument(const crosspad::KitInfo& spec,

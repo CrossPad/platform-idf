@@ -40,6 +40,7 @@
 #include "fw_store_files.h"
 #include "host_info.h"
 #include "net_mode.h"
+#include "song_sounds.h"
 #include "usb_transfer.h"
 #include "wifi_link.h"
 
@@ -757,9 +758,14 @@ static bool launcher_in_front() {
 
 /* A kit scan -- the boot's, or the rescan of a card mounted later -- or the
  * boot kit load after it is running, or a card-less boot has not probed the
- * card again yet: no background check takes the radio now. */
+ * card again yet: no background check takes the radio now. Nor between the
+ * scan and that load, which the open song asks for a moment later and which
+ * waits for a check already running (song_sounds.cpp): the kit came 6 s late.
+ * Bounded, for a song whose sounds never load. */
+constexpr int64_t kBootSoundsWaitUs = 30 * 1000 * 1000;
 static bool kits_settling() {
-    return !g_kit_scan_done.load() || !g_sd_probed.load() || crosspad_sampler::kit_load_task_is_loading();
+    return !g_kit_scan_done.load() || !g_sd_probed.load() || crosspad_sampler::kit_load_task_is_loading() ||
+           (CROSSPAD_FW_SAMPLE_ENGINE && song_sounds_pending() && esp_timer_get_time() < kBootSoundsWaitUs);
 }
 
 static bool start_background_check() {
