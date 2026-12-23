@@ -1943,7 +1943,7 @@ static bool twin_verb(const char *cmd)
      * what the screen is built from (twin_state.h kProtocol, tools/twin_source_id.cmake). */
     if (strcmp(cmd, "TWIN_HELLO") == 0) {
         char reply[160];
-        snprintf(reply, sizeof reply, "TWIN_HELLO proto=%d src=%s ver=%s\r\n", twin_state::kProtocol, twin_source_id,
+        snprintf(reply, sizeof reply, "TWIN_HELLO proto=%d src=%s ver=%s caps=state\r\n", twin_state::kProtocol, twin_source_id,
                  esp_app_get_description()->version);
         cdc_reply(reply);
         return true;

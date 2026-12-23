@@ -111,6 +111,7 @@ idf_component_register(
         "${CMAKE_BINARY_DIR}/generated/twin_source_id.c"
         "audio_route_control.cpp"
         "companion_sysex.cpp"
+        "live_feed.cpp"
         "crosspad_deps.cpp"
         "lvgl_stats.cpp"
         "file_transfer.cpp"

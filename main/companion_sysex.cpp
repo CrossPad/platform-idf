@@ -14,6 +14,7 @@
 #include "BleControlMailbox.hpp"
 #include "hil_control.h"
 #include "motion_stream.h"
+#include "crosspad-gui/twin/state_feed.h"
 #include "crosspad-gui/twin/twin_mirror.h"
 #include "crosspad/protocol/SysExProtocol.h"
 #include <atomic>
@@ -77,6 +78,7 @@ void companion_sysex_receive(const uint8_t *args, unsigned len)
      * page opened, every time. */
     if (quiet && n == 8 && std::memcmp(args + 1, "MOTION ", 7) == 0) { motion_stream_enable(args[8] == '1'); return; }
     if (quiet && n == 6 && std::memcmp(args + 1, "TWIN ", 5) == 0) { twin_mirror_enable(args[6] == '1'); return; }
+    if (quiet && n == 5 && std::memcmp(args + 1, "STATE", 5) == 0) { crosspad_gui::state_feed::again(); return; }
     if (n > kMaxRequest) { if (!quiet) send_reply("ERR request_too_long\r\n"); return; }
     uint8_t line[kMaxRequest + 1];
     std::memcpy(line, args + 1, n);

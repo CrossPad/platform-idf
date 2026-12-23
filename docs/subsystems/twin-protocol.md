@@ -17,7 +17,7 @@ where they disagree. Fix this page in the same commit.
 
 | Side | Code |
 |---|---|
-| Board | crosspad-gui `twin/` (`twin_mirror`, `twin_state`, `app_feed`), `main/motion_stream.cpp`, `main/companion_sysex.cpp`, the `TWIN_*` verbs in `main/hil_control.cpp` |
+| Board | crosspad-gui `twin/` (`twin_mirror`, `twin_state`, `app_feed`, `state_feed`), crosspad-core `crosspad/live/`, `main/live_feed.cpp`, `main/motion_stream.cpp`, `main/companion_sysex.cpp`, the `TWIN_*` verbs in `main/hil_control.cpp` |
 | Host | crosspad-web-twin `web/boardlink.js`, crosspad-pc `src/twin/` (`Lockstep.cpp` in both twins, `BoardLink.cpp` on the desktop), mucha `stage/live.js` |
 
 ## In short
@@ -67,8 +67,12 @@ Two numbers say whether it does.
 `TWIN_HELLO` (request) answers:
 
 ```
-TWIN_HELLO proto=1 src=9984cd8cab64 ver=v1.1.0-rc1-63-g98ec582-dirty
+TWIN_HELLO proto=1 src=9984cd8cab64 ver=v1.1.0-rc1-63-g98ec582-dirty caps=state
 ```
+
+`caps` names what this firmware can do beyond the inputs, separated by commas:
+`state` = it sends the state sections (`0C`, below). A firmware from before
+them has no `caps`; the desktop view then says what it cannot show.
 
 The twin carries the same pair (`wasm_twin_hello()`: `proto=1 src=…`). On
 every lock, `boardlink.js` compares the two: on the first one, after a reboot
@@ -100,6 +104,7 @@ id, 1F the companion channel.
 | `09` | board → host | lockstep frames (below) |
 | `0B` | board → host | `01`: "show me on the computer"; sent once, without a keepalive. A running desktop CrossPad opens its view |
 | `0A` | board → host | motion: IMU, its events, OTA progress (below) |
+| `0C` | board → host | state sections: what no input decides (below) |
 
 **Replies carry no id.** A host matches a reply to its request by sending one
 request at a time, which `boardlink.request()` does.
@@ -120,6 +125,9 @@ request at a time, which `boardlink.request()` does.
 | `MOTION 1` / `MOTION 0` | the board sends `0A` motion frames | 6 s after the last `MOTION 1` |
 
 The host repeats them every 2 s. `0` stops at once. No host means no cost.
+
+`STATE` (notify, handled on the MIDI task like the keepalives) asks for every
+state section again. The host sends it when it missed one.
 
 ## `09`: lockstep frames
 
@@ -162,6 +170,39 @@ is the one check the touch mirror and the twin mirror share.
 The pad frames are also the exact pad and velocity for the live stage. Note
 numbers depend on the kit's note map.
 
+## `0C`: state sections
+
+```
+F0 7D 1F 0C <section> <s1 s0> <t3 t2 t1 t0> <packed> F7
+```
+
+The inputs give the screen; they do not give where the song is, what the pads'
+LEDs show or how far a freeze has got. Those come as **sections**, sent between
+the lockstep frames while the `TWIN` keepalive lasts. A section is a whole
+value, never a difference: the newest one is always enough.
+
+| section | What | Sent |
+|---|---|---|
+| 1 | transport: the pattern's and the song's | when it changes other than by running on |
+| 2 | the song: its name, its state, a revision | on a change |
+| 3 | the kit: path, name, how far it is loaded | on a change |
+| 4 | work: bounce, freeze per track, edits, the recorder | on a change |
+| 5 | the 16 pad LEDs, as driven | on a change |
+| 6 | meters: voices, CPU, levels, the status bar's columns | on a change |
+| 7 | the device: firmware kit, versions, USB profile, card | on a change |
+
+- `s1 s0`: a counter over all sections, 2 × 7 bit. One missing, and the host
+  asks for everything again (`STATE`).
+- `packed`: bytes in 7-bit groups as in `09` kind 4. The first is the
+  section's own version, numbers are little endian. The layouts are
+  crosspad-core `src/live/LiveState.cpp`, compiled by both sides.
+- A new field goes at the end of its section; a reader takes what it knows.
+- The pace of each section is in crosspad-core `src/live/StateFeed.cpp`.
+- Paths start at the card's root. The file's content is not sent.
+
+Nothing is held while no computer follows: the feed's 2 kB are in PSRAM and go
+with the keepalive.
+
 ## `0A`: motion
 
 | kind | Frame | What |
@@ -188,7 +229,7 @@ one runs it answers `ERR TWIN_FW busy`.
 
 | Verb | Reply |
 |---|---|
-| `TWIN_HELLO` | `TWIN_HELLO proto=<n> src=<id> ver=<app version>` (above) |
+| `TWIN_HELLO` | `TWIN_HELLO proto=<n> src=<id> ver=<app version> caps=<list>` (above) |
 | `TWIN_STATE` | `TWIN_STATE tick=… app=… cfg=… hash=… geo=… ovl=… focus=… scroll=… lvl=… st=… ar=… sc=… host=… fwl=… song=… set=… ble=… imu=…`: the safety net (below) |
 | `TWIN_SETTINGS <offset>` | `TWIN_SETTINGS <total> <offset> <text>`: the settings as NVS holds them, 400 bytes at a time |
 | `TWIN_INFO P` / `C` / `<i>` | Settings → Info's board-only rows: the platform, the STM32 firmware, then row i of n |

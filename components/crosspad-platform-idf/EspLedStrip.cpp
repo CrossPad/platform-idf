@@ -58,6 +58,7 @@ void EspLedStrip::begin() {
 
 void EspLedStrip::setPixel(uint16_t idx, RgbColor color) {
     if (!strip_) return;
+    if (idx < kKept) shown_[idx] = color;
 
     // Apply pad->LED remap if configured
     uint16_t physIdx = idx;
@@ -81,6 +82,10 @@ void EspLedStrip::refresh() {
     // several ms that everyone else waiting for the strip would sit through.
     if (led_strip_refresh(strip_) == ESP_OK) return;
     if (led_strip_refresh(strip_) != ESP_OK) ++refreshFailures_;
+}
+
+RgbColor EspLedStrip::getPixel(uint16_t idx) const {
+    return idx < kKept ? shown_[idx] : RgbColor{};
 }
 
 uint16_t EspLedStrip::getPixelCount() const {
