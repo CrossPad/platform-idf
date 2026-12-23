@@ -67,12 +67,13 @@ Two numbers say whether it does.
 `TWIN_HELLO` (request) answers:
 
 ```
-TWIN_HELLO proto=1 src=9984cd8cab64 ver=v1.1.0-rc1-63-g98ec582-dirty caps=state
+TWIN_HELLO proto=1 src=9984cd8cab64 ver=v1.1.0-rc1-63-g98ec582-dirty caps=state,files
 ```
 
 `caps` names what this firmware can do beyond the inputs, separated by commas:
-`state` = it sends the state sections (`0C`, below). A firmware from before
-them has no `caps`; the desktop view then says what it cannot show.
+`state` = it sends the state sections (`0C`, below), `files` = it answers for
+its card (`0E`, below). A firmware from before them has no `caps`; the desktop
+view then says what it cannot show.
 
 The twin carries the same pair (`wasm_twin_hello()`: `proto=1 src=…`). On
 every lock, `boardlink.js` compares the two: on the first one, after a reboot
@@ -105,6 +106,7 @@ id, 1F the companion channel.
 | `0B` | board → host | `01`: "show me on the computer"; sent once, without a keepalive. A running desktop CrossPad opens its view |
 | `0A` | board → host | motion: IMU, its events, OTA progress (below) |
 | `0C` | board → host | state sections: what no input decides (below) |
+| `0E` | both ways | the card: its files listed, read, and every change told (below) |
 
 **Replies carry no id.** A host matches a reply to its request by sending one
 request at a time, which `boardlink.request()` does.
@@ -128,6 +130,10 @@ The host repeats them every 2 s. `0` stops at once. No host means no cost.
 
 `STATE` (notify, handled on the MIDI task like the keepalives) asks for every
 state section again. The host sends it when it missed one.
+
+`DRAFT` (notify) asks for the edits of the open kit that are in no file yet. The
+board writes them to `/crosspad/.live/kit.json`, which the host then sees on the
+`0E` channel like any other file. Nothing happens for a kit without edits.
 
 ## `09`: lockstep frames
 
@@ -185,7 +191,7 @@ value, never a difference: the newest one is always enough.
 |---|---|---|
 | 1 | transport: the pattern's and the song's | when it changes other than by running on |
 | 2 | the song: its name, its state, a revision | on a change |
-| 3 | the kit: path, name, how far it is loaded | on a change |
+| 3 | the kit: path, name, whether it has edits not saved, how far it is loaded | on a change |
 | 4 | work: bounce, freeze per track, edits, the recorder | on a change |
 | 5 | the 16 pad LEDs, as driven | on a change |
 | 6 | meters: voices, CPU, levels, the status bar's columns | on a change |
@@ -198,10 +204,60 @@ value, never a difference: the newest one is always enough.
   crosspad-core `src/live/LiveState.cpp`, compiled by both sides.
 - A new field goes at the end of its section; a reader takes what it knows.
 - The pace of each section is in crosspad-core `src/live/StateFeed.cpp`.
-- Paths start at the card's root. The file's content is not sent.
+- Paths start at the card's root. What is in the files comes over `0E`.
 
 Nothing is held while no computer follows: the feed's 2 kB are in PSRAM and go
 with the keepalive.
+
+## `0E`: the card
+
+```
+F0 7D 1F 0E <message> <id: 2 x 7 bit> <packed> F7
+```
+
+A computer that shows the board needs its kits, songs and samples. It reads them
+here, and is told of every file written, renamed or removed, so that a kit made
+on the board is in the computer's list in under a second. Nothing here writes to
+the card: there is no message for it.
+
+| message | From | Payload |
+|---|---|---|
+| `01` List | host | a folder, or nothing for the whole card. Answered with `11` ..., `13` |
+| `02` Get | host | offset, length, path. Answered with `12` ..., `13` |
+| `03` Check | host | a path. Answered with `13`: the size and CRC-32 of the whole file, so that a sample the computer has anyway is not sent |
+| `11` Entries | board | a folder's path, then its files with size and time |
+| `12` Data | board | an offset, then up to 206 bytes |
+| `13` Done | board | status, size and time of the file, CRC-32 of the bytes sent |
+| `14` Changed | board | written, removed, a folder came, or too many to tell; id 0 |
+
+- The mirrored folders are `/SONGS` and `/crosspad`, without firmware packages,
+  `Backup`, `.freeze`, `.bake`, `screen.bmp` and files half written (`.part`,
+  `.tmp`, `.bak`). Any other path is refused.
+- The layouts are crosspad-core `live/CardWire.hpp`; the board's side is
+  `live/CardServer.hpp`, on the port in `main/card_feed.cpp`.
+- **Changes are seen at FatFs** (`f_open`, `f_close`, `f_rename`, `f_unlink`
+  wrapped at link time), so an app that writes a file has nothing to do for it.
+  FatFs does not replace a file on a rename: the old one goes first. A host waits
+  a moment before it believes a removal.
+- **Order on the port.** The MIDI task sends files last, for at most 500 us a
+  pass, as ready USB packets, and leaves 128 bytes of the FIFO free. The card is
+  read by a task below everything that plays and draws.
+- It works only while the `TWIN` keepalive lasts. Its 50 kB are in PSRAM and go
+  with it; at rest there is the MIDI FIFO (1 kB) and the names of the files open
+  for writing (PSRAM).
+
+Measured on a board (PCB 2.1, 5555 files), view on Linux:
+
+| | Stopped | A song plays |
+|---|---|---|
+| kit made in the Slicer, in the computer's list | 0.2-0.3 s | |
+| recording of 490 kB, whole on the computer | 1.6 s | 1.8 s |
+| rate, MIDI + CDC | 375 kB/s | |
+| rate, MIDI + Audio while it records the USB sound | | 170 kB/s, small files among them |
+| MIDI echo then, median / 95 % (without: 1.1 / 1.8 ms) | | 1.5 / 2.9 ms |
+
+No underrun and no frame lost or damaged in any of it. The list of the whole
+card takes 6 s; what is open on the board is fetched before it.
 
 ## `0A`: motion
 
