@@ -229,7 +229,7 @@ nothing by itself: the board does what it was told, its mirror sends that back
 | `04` Power | host | a: 0 click, 1 hold |
 | `05` Pad | host | a: pad; b: velocity, 0 lets go |
 | `06` Pressure | host | a: pad; b: 0..255 |
-| `11` Refused | board | a: 1 a question for a hand on the board, 2 switched off in Settings |
+| `11` Refused | board | a: 1 a question or a text for a hand on the board (told every second while it is up), 2 switched off in Settings |
 
 - **What a hand on the board may do, the computer may do**, with two exceptions:
   it cannot answer the USB serial prompt, and it does nothing while a text field
