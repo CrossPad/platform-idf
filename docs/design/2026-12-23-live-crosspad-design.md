@@ -1,6 +1,6 @@
 # Live CrossPad: the computer shows and drives the connected board
 
-Date: 2026-12-23. Status: proposed.
+Date: 2026-12-23. Status: approved by the owner, 2026-12-23.
 Repositories: platform-idf, crosspad-core, crosspad-gui, crosspad-pc, the apps.
 
 ## Intent
