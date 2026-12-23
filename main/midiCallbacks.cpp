@@ -5,6 +5,7 @@
 #include "usb_host_audio.h"
 #include "usb_host_hid.h"
 #include "audio_route_control.h"
+#include "card_feed.h"
 #include "companion_sysex.h"
 #include "touch_trace.h"
 #include "power_button.h"
@@ -810,6 +811,8 @@ void uartLoop(void *pvParameters)
                                        : nullptr);
         // The board's motion for a host page (motion_stream.h)
         motion_stream_pump([](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); });
+        // The card's files for that computer, in what room is left (card_feed.h)
+        card_feed_pump();
 #endif
 
         // Bytes from the STM wake this at once (EspStm32MidiTransport

@@ -50,9 +50,15 @@ Master's driver was rewritten, holds both directions, and ships `audio_host`
   44.1 lost its low values, the host kept the last high one and sent 44160
   frames a second to a device measuring 44100, whose ring overflowed.
 
+- **The MIDI device's TX FIFO** (`src/class/midi/midi_device.c`): 1024 bytes
+  instead of the 64 that `esp_tinyusb`'s `tusb_config.h` hard-codes, and
+  `tud_midi_n_write_available()` says how much of it is free. The card channel
+  (`main/card_feed.cpp`) fills it with ready USB packets: 418 kB/s, 49 with 64
+  bytes. 4096 was no faster and delayed the notes behind it.
+
 ## Moving the pin
 
-1. Copy upstream `src/` over `src/`, prune it as above, re-apply the four patches.
+1. Copy upstream `src/` over `src/`, prune it as above, re-apply the patches.
 2. Update the commit here and the source list in `CMakeLists.txt`.
 3. Prove the device profiles again on Linux, macOS and Windows (smoke,
    `usb_mode_cycle`, `audio_loopback`, `latency`, a long UAC stream), and the
