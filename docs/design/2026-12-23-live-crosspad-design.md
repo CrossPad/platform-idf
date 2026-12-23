@@ -45,11 +45,10 @@ Figures to meet, measured on a board:
 | Mouse on the computer to the picture on the computer | 100 ms or less, 95th percentile |
 | Transport position, view against board | within 30 ms |
 | Kit or song saved on the board to its name in the computer's list | 1 s or less |
-| One-shot of 500 kB saved to its waveform | 3 s or less, while the song is stopped |
+| One-shot of 500 kB saved to its waveform | 3 s or less, also while a song plays |
 | Audio on the board | no underrun and no late note more than with no computer attached |
 
-The two file figures depend on what USB MIDI carries, which nobody has measured.
-Stage 0 measures it.
+The two file figures rest on the measurement in "What stage 0 found".
 
 ## Non-goals
 
@@ -192,7 +191,8 @@ File data is sent in pieces that hold the pipe for no more than 2 ms. While the
 board plays or records, background WAVs wait and card reads for step 2 and 3 are
 made below the streamer's priority.
 
-**The first time.** A full card is about 500 MB, which is too long over MIDI. The
+**The first time.** The official card is about 500 MB and a used one was 2.1 GB in
+5643 files: more than an hour over MIDI. The
 computer first looks for each file in a local copy of the official card, which a
 person picks once in Settings. A file is taken from there when its size and CRC32
 match; the board computes the CRC of large files on request, when idle. Folder
@@ -202,9 +202,10 @@ says `Author - Kit`. What is not found is fetched when it is first shown.
 **Where it is kept:** `<profile>/boards/<card id>/`. Two cards never mix.
 
 **The screens follow.** A change in the mirror calls the same rescan the board
-runs after a card is put back, limited to what changed. The board needs the same:
-today a new kit folder appears in its own list only after a restart or a card
-reinsert, so the rescan goes into crosspad-core and both sides use it.
+runs after a card is put back, limited to what changed. The board has part
+of it: a kit exported on the board appears in its own list at once, one copied to
+the card from outside only after a restart or a card reinsert. The rescan goes
+into crosspad-core and both sides use it.
 
 ### 4. Input channel (`0D`, computer to board)
 
@@ -316,15 +317,57 @@ Each stage is useful alone and ends with a trial firmware.
 
 | Stage | Contents | Done when |
 |---|---|---|
-| 0. Measure | throwaway firmware: bytes/s over USB MIDI in both profiles, idle and while a full song plays; the FAT hook seen to catch every writer | figures written into this document; the file targets kept or changed |
+| 0. Measure (done) | throwaway firmware: bytes/s over USB MIDI in both profiles, idle and while a full song plays; the FAT hook seen to catch every writer | figures written into this document; the file targets kept or changed |
 | 1. State | channel `0C`, the passive view, the device look with LEDs, the strip | play, record and freeze on the board show the same on the computer; a kit change shows the right name, and its pads too when the kit is in the view's card folder (copied by hand in this stage); the view writes nothing to that folder |
 | 2. Files | journal, channel `0E`, the mirror, drafts, local copy, rescan | a view started in the middle of an unsaved edit shows it; a kit and a recorded sample made on the board appear by themselves within the targets |
 | 3. Control | channel `0D`, `--auto`, the mode button | a pattern is made, saved and played from the computer only; the guard prompt cannot be answered from there |
 | 4. Studio apps | the table above, walked and fixed, at all sizes | every Studio app passes the comparison |
 | 5. REPS and synths | ACID, GRAIN and Drift added to the program, feeds for these and FX Pad | each passes the comparison on its own firmware kit |
 
-If stage 0 finds less than 100 kB/s, samples get a small overview of the waveform
-sent before the WAV, computed on the board when it saves the sample.
+### What stage 0 found
+
+Measured 2026-12-23 on a PCB 2.1 board, firmware of `main` at v1.2.2-rc1 plus a
+throwaway sender, a Linux computer. File bytes a second, after the 7-bit packing;
+no frame was lost or damaged in any run. The FIFO sizes were limits set in software
+on a 4 kB FIFO.
+
+| Sender | MIDI + CDC, stopped |
+|---|---|
+| as today: `sendSysEx()`, a byte at a time, 64-byte FIFO | 49 kB/s |
+| whole frames through `tud_midi_stream_write()`, FIFO 1 kB or more | 165 kB/s, limited by the CPU |
+| ready USB packets through `tud_midi_n_packet_write_n()`, FIFO 400 B | 184 kB/s |
+| the same, FIFO 1 kB | **418 kB/s** |
+| the same, FIFO 4 kB | 421 kB/s, but the MIDI echo rises from 1.3 to 5.8 ms |
+
+A file read from the card, with the packet sender and 1 kB of FIFO:
+
+| | Stopped | A song plays | MIDI echo while it plays, median / 95 % |
+|---|---|---|---|
+| MIDI + CDC | 418 kB/s | 339-358 kB/s | 1.6 / 2.4 ms |
+| MIDI + Audio, sound both ways | 285 kB/s | **216 kB/s** | 2.6 / 4.3 ms |
+
+- **The sound is untouched.** The board's own output was recorded over USB while a
+  song streamed from the same card: every hit before and during the transfer is
+  the same sample for sample, the spacing of the hits is the same with and without
+  it, and the underrun counters stayed at 0.
+- The sender costs about 13 % of one core while it sends.
+- 500 kB therefore takes 1.2 s at best and 2.3 s at worst: the target stays, and
+  no separate overview of a waveform is needed.
+- **The FAT hook works.** `f_open`, `f_close`, `f_rename`, `f_unlink` and `f_mkdir`
+  wrapped at link time saw all 7 files that a new song, a recording, a kit made in
+  the Slicer, a saved loop and a settings export wrote, and all 11 deletions; a
+  listing of the whole card before and after agreed. Not tried: a kit saved in the
+  Sampler, the Mixer's state, REPS, `FS_PUT`, freezes.
+- A listing of all 5643 files took 4 to 9 s over CDC.
+
+What follows for the build:
+
+- File data goes out as ready USB packets, never through `sendSysEx()`.
+- The MIDI FIFO grows from 64 B to 1 kB. That is nearly all of the internal RAM
+  allowed below, so everything else lives in PSRAM.
+- The card is read with `read()` in 16 kB pieces. `fread()` on an unbuffered file
+  gave 33 kB/s.
+- At most 500 us of sending in one pass of the MIDI task.
 
 ## How it is checked
 
