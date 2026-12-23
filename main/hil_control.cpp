@@ -2548,6 +2548,10 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         /* Calls since boot of every linker wrap (wrap_stats.h): a zero after
          * a normal boot is a wrap an IDF, TinyUSB or LVGL update took out of
          * the path. A snapshot first: the counts move while the line is built. */
+        /* A boot that renames and deletes nothing says nothing about these
+         * two: asked for a file that is not there, they write nothing. */
+        if (!g_wrap_calls[WRAP_f_rename]) rename("/sdcard/.none", "/sdcard/.none2");
+        if (!g_wrap_calls[WRAP_f_unlink]) unlink("/sdcard/.none");
         uint32_t calls[WRAP_STATS_COUNT];
         memcpy(calls, g_wrap_calls, sizeof(calls));
         char out[kHilWrapLineChars];
