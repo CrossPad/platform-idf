@@ -27,6 +27,7 @@ using crosspad::live::kCardFrame;
 namespace {
 
 constexpr char     kRoot[] = "/sdcard";
+constexpr char     kHelp[] = "/assets/docs/instructions.md";
 constexpr size_t   kPackets = (kCardFrame + 2) / 3 * 4;    // a frame as USB MIDI event packets
 constexpr size_t   kForOthers = 128;                       // of the port's FIFO: a note behind a file does not wait
 constexpr int64_t  kPassUs = 500;                          // of the MIDI task's millisecond
@@ -34,7 +35,7 @@ constexpr uint32_t kStack = 6144;
 
 CardServer &server()
 {
-    static CardServer s(kRoot, [] { vTaskDelay(1); });
+    static CardServer s(kRoot, [] { vTaskDelay(1); }, kHelp);
     return s;
 }
 

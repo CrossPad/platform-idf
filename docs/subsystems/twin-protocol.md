@@ -196,7 +196,10 @@ value, never a difference: the newest one is always enough.
 | 4 | work: bounce, freeze per track, edits, the recorder | on a change |
 | 5 | the 16 pad LEDs, as driven | on a change |
 | 6 | meters: voices, CPU, levels, the status bar's columns | on a change |
-| 7 | the device: firmware kit, versions, USB profile, card | on a change |
+| 7 | the device: firmware kit, versions, whether it has a top bar, USB profile, card | on a change |
+| 8 | the place: the app in front, the page of the top bar and up to 170 bytes of the app's own (crosspad-gui `twin/place.h`) | on a change |
+| 9 | the sockets: outputs with level and mute, inputs with source and gain, the microphone pairs | on a change |
+| 10 | the apps the home screens and the MODE map offer, by commas | on a change |
 
 - `s1 s0`: a counter over all sections, 2 × 7 bit. One missing, and the host
   asks for everything again (`STATE`).
@@ -206,6 +209,15 @@ value, never a difference: the newest one is always enough.
 - A new field goes at the end of its section; a reader takes what it knows.
 - The pace of each section is in crosspad-core `src/live/StateFeed.cpp`.
 - Paths start at the card's root. What is in the files comes over `0E`.
+
+**The place** is what a hand decided and the screen needs (a tab, a tool, the
+song open), never what moves by itself. A host whose copy of the app is
+elsewhere for a moment goes there; one that saw every input is there already.
+What an app shows and neither inputs nor places give (the synths' sequencers,
+the Mixer's and the Pad mixer's levels, REPS) is its own **feed**: a `09` frame
+of kind 9 with the app's name and its bytes (crosspad-gui `twin/app_feed.h`),
+decoded by the same app on the host, which refuses a message with one field out
+of range.
 
 Nothing is held while no computer follows: the feed's 2 kB are in PSRAM and go
 with the keepalive.
@@ -297,6 +309,9 @@ Measured on a board (PCB 2.1, 5555 files), view on Linux:
 No underrun and no frame lost or damaged in any of it. The list of the whole
 card takes 6 s; what is open on the board is fetched before it.
 
+`/crosspad/help.md` is listed though it is not on the card: the Help text of
+this firmware, which differs from the computer's.
+
 ## `0A`: motion
 
 | kind | Frame | What |
@@ -324,7 +339,7 @@ one runs it answers `ERR TWIN_FW busy`.
 | Verb | Reply |
 |---|---|
 | `TWIN_HELLO` | `TWIN_HELLO proto=<n> src=<id> ver=<app version> caps=<list>` (above) |
-| `TWIN_STATE` | `TWIN_STATE tick=… app=… cfg=… hash=… geo=… ovl=… focus=… scroll=… lvl=… st=… ar=… sc=… host=… fwl=… song=… set=… ble=… imu=…`: the safety net (below) |
+| `TWIN_STATE` | `TWIN_STATE tick=… app=… cfg=… hash=… geo=… ovl=… focus=… scroll=… lvl=… st=… ar=… sc=… host=… fwl=… song=… set=… ble=… imu=… ring=…`: the safety net (below) |
 | `TWIN_SETTINGS <offset>` | `TWIN_SETTINGS <total> <offset> <text>`: the settings as NVS holds them, 400 bytes at a time |
 | `TWIN_INFO P` / `C` / `<i>` | Settings → Info's board-only rows: the platform, the STM32 firmware, then row i of n |
 | `TWIN_FW M` / `S 0` / `S 1` / `L <i>` | the Firmware app: mode, the two slots, row i of the card's library. `L 0` scans the card first, which takes up to 5 s |
@@ -354,6 +369,7 @@ The fields:
 | `ovl` | the overlay layer |
 | `cfg` | the settings the screen is drawn from |
 | `set` | a hash of all settings |
+| `ring` | whether the focused object shows its ring (the encoder was used last, not a finger) |
 | the rest | state that no input decides: levels, telemetry, audio route, the song open |
 
 A difference that holds over two still checks with no input in between is put

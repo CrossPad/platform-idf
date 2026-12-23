@@ -237,3 +237,7 @@ CONFIG_HEAP_TRACING_STACK_DEPTH=4
 CONFIG_ULP_COPROC_ENABLED=y
 CONFIG_ULP_COPROC_TYPE_RISCV=y
 CONFIG_ULP_COPROC_RESERVE_MEM=4096
+
+# No IPv6: with autoconfiguration off and no call for a link-local address the
+# board never had one, and the code was 14 kB of the app slot.
+# CONFIG_LWIP_IPV6 is not set
