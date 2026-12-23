@@ -27,6 +27,7 @@ bool requestKeepAlive = true;
 #include "fw_view_service.h"
 #include "crosspad-gui/platform/touchpad_interaction.h"  // gui_touchpad_event_cb — touch -> STM idle timer
 #include "touch_trace.h"                            // raw touch sampling below the object layer
+#include "crosspad-gui/twin/remote_input.h"
 #include "crosspad-gui/twin/twin_mirror.h"                            // input lockstep for the browser twin
 #include "usb_transfer.h"                           // transfer mode replaces the launcher
 #include "usb_transfer_screen.h"
@@ -202,6 +203,9 @@ void setupLVGL()
         lv_indev_add_event_cb(indev_touchpad, crosspad_gui::gui_touchpad_event_cb,
                               LV_EVENT_ALL, NULL);
         touch_trace_init(indev_touchpad);
+        /* A computer's pointer joins the finger here (remote_input.h): the twin
+         * replays both, in one order. */
+        crosspad_gui::remote_input::attach(indev_touchpad);
         /* The twin replays what LVGL read, below the recogniser as well: it
          * runs the same recogniser over the same samples. */
         twin_mirror_attach(indev_touchpad);
@@ -216,6 +220,7 @@ void setupLVGL()
     indev_encoderTop = lv_indev_create();
     lv_indev_set_type(indev_encoderTop, LV_INDEV_TYPE_ENCODER);
     lv_indev_set_read_cb(indev_encoderTop, encoderTop_read);
+    crosspad_gui::remote_input::attach(indev_encoderTop);
     twin_mirror_attach(indev_encoderTop);
     encoderTop_group = lv_group_create();
     lv_indev_set_group(indev_encoderTop, encoderTop_group);

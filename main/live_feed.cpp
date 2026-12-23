@@ -1,17 +1,22 @@
 /* What the computer that follows this CrossPad cannot learn from its inputs
- * (crosspad-gui twin/state_feed.h): here only what the firmware alone knows. */
+ * (crosspad-gui twin/state_feed.h), and what that computer does to it
+ * (twin/remote_input.h): here only what the firmware alone knows. */
 #ifdef USE_LVGL
 
 #include "live_feed.h"
 
 #include "crosspad-gui/CrosspadGuiVersion.hpp"
+#include "crosspad-gui/twin/remote_input.h"
 #include "crosspad-gui/twin/state_feed.h"
 #include "crosspad-sampler/logic/kit_load_task.hpp"
 #include "crosspad/CrosspadCoreVersion.hpp"
 
 #include "bsp_sdmmc.h"
 #include "esp_app_desc.h"
+#include "hil_control.h"
+#include "power_button.h"
 #include "usb_config_manager.h"
+#include "usb_serial_prompt.h"
 
 void live_feed_start(void)
 {
@@ -44,6 +49,13 @@ void live_feed_start(void)
         d.cardId = card ? (uint32_t)card->cid.serial : 0;
     };
     crosspad_gui::state_feed::start(source);
+
+    crosspad_gui::remote_input::Source hands;
+    hands.onDeviceOnly = usb_serial_prompt_active;
+    // Both mirror what they do themselves, as from the bench.
+    hands.pad = [](crosspad::control::PadInput kind, uint8_t pad, uint8_t value) { hil_pad_inject(kind, pad, value); };
+    hands.power = power_button_inject;
+    crosspad_gui::remote_input::start(hands);
 }
 
 #endif // USE_LVGL

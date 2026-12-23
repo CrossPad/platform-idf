@@ -67,12 +67,12 @@ Two numbers say whether it does.
 `TWIN_HELLO` (request) answers:
 
 ```
-TWIN_HELLO proto=1 src=9984cd8cab64 ver=v1.1.0-rc1-63-g98ec582-dirty caps=state,files
+TWIN_HELLO proto=1 src=9984cd8cab64 ver=v1.1.0-rc1-63-g98ec582-dirty caps=state,files,input
 ```
 
 `caps` names what this firmware can do beyond the inputs, separated by commas:
 `state` = it sends the state sections (`0C`, below), `files` = it answers for
-its card (`0E`, below). A firmware from before them has no `caps`; the desktop
+its card (`0E`, below), `input` = that computer may operate it (`0D`, below). A firmware from before them has no `caps`; the desktop
 view then says what it cannot show.
 
 The twin carries the same pair (`wasm_twin_hello()`: `proto=1 src=…`). On
@@ -106,6 +106,7 @@ id, 1F the companion channel.
 | `0B` | board → host | `01`: "show me on the computer"; sent once, without a keepalive. A running desktop CrossPad opens its view |
 | `0A` | board → host | motion: IMU, its events, OTA progress (below) |
 | `0C` | board → host | state sections: what no input decides (below) |
+| `0D` | both ways | the computer's pointer, encoder, power button and pads; a refusal (below) |
 | `0E` | both ways | the card: its files listed, read, and every change told (below) |
 
 **Replies carry no id.** A host matches a reply to its request by sending one
@@ -208,6 +209,43 @@ value, never a difference: the newest one is always enough.
 
 Nothing is held while no computer follows: the feed's 2 kB are in PSRAM and go
 with the keepalive.
+
+## `0D`: operated from the computer
+
+```
+F0 7D 1F 0D <kind> <a> <b: 2 x 7 bit> <c: 2 x 7 bit> F7
+```
+
+One input a frame, 11 bytes, in the order they were made. The computer draws
+nothing by itself: the board does what it was told, its mirror sends that back
+(`09`), and the view replays it like a hand's.
+
+| kind | From | a, b, c |
+|---|---|---|
+| `00` Alive | host | nothing new; what is held is still held |
+| `01` Pointer | host | a: 0 up, 1 down, 2 move; b, c: x, y on the panel |
+| `02` Turn | host | a: 64 + detents |
+| `03` Push | host | a: the encoder's button, 1 down |
+| `04` Power | host | a: 0 click, 1 hold |
+| `05` Pad | host | a: pad; b: velocity, 0 lets go |
+| `06` Pressure | host | a: pad; b: 0..255 |
+| `11` Refused | board | a: 1 a question for a hand on the board, 2 switched off in Settings |
+
+- **What a hand on the board may do, the computer may do**, with two exceptions:
+  it cannot answer the USB serial prompt, and it does nothing while a text field
+  is open. Settings -> *Control from computer* turns all of it off. All three are
+  one gate, `remote_input::refusal()` in crosspad-gui.
+- **Nothing stays held.** While something is, the computer sends a frame at least
+  every 150 ms; 500 ms without one, and the board lets go of it, without a click.
+  It does so at the gate, too.
+- A finger on the panel wins over the computer's pointer. Turns add up.
+- Taken from USB alone, and only while the `TWIN` keepalive lasts. BLE has no way
+  to it.
+- A computer that may do this can also open Settings and change them, "Ask before
+  USB serial" among them, as it could with the `ENC_*` verbs.
+- The layout is crosspad-core `live/InputWire.hpp`; the board's side is
+  crosspad-gui `twin/remote_input.h`, started in `main/live_feed.cpp`. Pads go
+  through `hil_pad_inject()`, the power button through `power_button_inject()`.
 
 ## `0E`: the card
 

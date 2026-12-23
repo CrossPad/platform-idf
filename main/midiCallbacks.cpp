@@ -9,6 +9,7 @@
 #include "companion_sysex.h"
 #include "touch_trace.h"
 #include "power_button.h"
+#include "crosspad-gui/twin/remote_input.h"
 #include "crosspad-gui/twin/twin_mirror.h"
 #include "motion_stream.h"
 #include "midi_clock.h"
@@ -809,6 +810,9 @@ void uartLoop(void *pvParameters)
         // Input lockstep and the apps' states for a computer that shows this CrossPad (twin_mirror.h)
         twin_mirror_pump(tud_mounted() ? +[](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); }
                                        : nullptr);
+        // Why it did not take what that computer did (remote_input.h)
+        crosspad_gui::remote_input::pump(tud_mounted() ? +[](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); }
+                                                       : nullptr);
         // The board's motion for a host page (motion_stream.h)
         motion_stream_pump([](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); });
         // The card's files for that computer, in what room is left (card_feed.h)

@@ -15,9 +15,11 @@
 #include "card_feed.h"
 #include "hil_control.h"
 #include "motion_stream.h"
+#include "crosspad-gui/twin/remote_input.h"
 #include "crosspad-gui/twin/state_feed.h"
 #include "crosspad-gui/twin/twin_mirror.h"
 #include "crosspad/live/CardWire.hpp"
+#include "crosspad/live/InputWire.hpp"
 #include "crosspad/protocol/SysExProtocol.h"
 #include <atomic>
 #include <cstring>
@@ -71,6 +73,7 @@ void companion_sysex_receive(const uint8_t *args, unsigned len)
 {
     // The message handler hands over the inside of the frame; the card channel's parser wants it whole.
     if (args[0] == crosspad::live::kCardSub) { card_feed_receive(args - 3, len + 4); return; }
+    if (args[0] == crosspad::live::kInputSub) { crosspad_gui::remote_input::receive(args - 3, len + 4); return; }
     if (!s_send || len < 2 || (args[0] != kSubRequest && args[0] != kSubNotify)) return;
     // A notify is never answered, not even with an error: a busy mailbox drops it.
     const bool quiet = args[0] == kSubNotify;
