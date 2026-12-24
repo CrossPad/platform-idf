@@ -33,9 +33,19 @@ constexpr size_t   kForOthers = 128;                       // of the port's FIFO
 constexpr int64_t  kPassUs = 500;                          // of the MIDI task's millisecond
 constexpr uint32_t kStack = 6144;
 
+CardServer &server();
+
+/* The worker waits here for the port to send what it read. A computer that left takes
+ * nothing more: without the stop() that wait has no end, with the file open. */
+void wait_for_port()
+{
+    if (!twin_mirror_active()) server().stop();
+    vTaskDelay(1);
+}
+
 CardServer &server()
 {
-    static CardServer s(kRoot, [] { vTaskDelay(1); }, kHelp);
+    static CardServer s(kRoot, wait_for_port, kHelp);
     return s;
 }
 
