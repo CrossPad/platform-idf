@@ -70,7 +70,7 @@ constexpr int64_t kLeaderEveryUs = 1000000;
 constexpr int64_t kLeaderLostUs  = 2500000;
 int64_t s_lastLeaderUs = 0;                     // esp_timer task only
 std::atomic<int64_t> s_leaderSeenUs{0};         // 0 = no leader
-/* Requests waiting for the uartLoop, the only USB MIDI writer: the last tempo
+/* Requests waiting for the uartLoop, which sends to USB MIDI: the last tempo
  * asked for (BPM x 10, 0 = none) and the last PLAY/STOP. */
 std::atomic<uint16_t> s_reqTempo10{0};
 std::atomic<uint8_t>  s_reqTransport{0};        // CROSSPAD_PEER_PLAY / _STOP + 1, 0 = none

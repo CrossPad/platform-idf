@@ -46,6 +46,7 @@ crosspad::PatternSequencer& getSequencer();
 #include "EspTinyUsbMidiTransport.h"
 #include "EspBleMidi.hpp"
 #include "crosspad/midi/BleMidiOffsets.hpp"
+#include "crosspad/midi/WholeMessageMidiOutput.hpp"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -90,79 +91,28 @@ extern CrosspadStatus status;
 //////   Transport wrappers (platform-specific, handle channel +1 conversion)   //////
 
 #ifdef CONFIG_IDF_TARGET_ESP32S3
-class Stm32MidiOutput : public crosspad::IMidiOutput {
-public:
-    void sendNoteOn(uint8_t note, uint8_t channel) override {
-        STM32MIDI.sendNoteOn(note, 127, static_cast<uint8_t>(channel + 1));
-    }
-    void sendNoteOff(uint8_t note, uint8_t channel) override {
-        STM32MIDI.sendNoteOff(note, 0, static_cast<uint8_t>(channel + 1));
-    }
-    void sendNoteOn(uint8_t note, uint8_t velocity, uint8_t channel) override {
-        STM32MIDI.sendNoteOn(note, velocity, static_cast<uint8_t>(channel + 1));
-    }
-    void sendNoteOff(uint8_t note, uint8_t velocity, uint8_t channel) override {
-        STM32MIDI.sendNoteOff(note, velocity, static_cast<uint8_t>(channel + 1));
-    }
-    void sendControlChange(uint8_t controller, uint8_t value, uint8_t channel) override {
-        STM32MIDI.sendControlChange(controller, value, static_cast<uint8_t>(channel + 1));
-    }
-    void sendAftertouch(uint8_t note, uint8_t pressure, uint8_t channel) override {
-        STM32MIDI.sendAfterTouch(note, pressure, static_cast<uint8_t>(channel + 1));
-    }
-    void sendProgramChange(uint8_t program, uint8_t channel) override {
-        STM32MIDI.sendProgramChange(program, static_cast<uint8_t>(channel + 1));
-    }
-    void sendPitchBend(int16_t value, uint8_t channel) override {
-        STM32MIDI.sendPitchBend(value, static_cast<uint8_t>(channel + 1));
+/* Several tasks play notes out: each message leaves in one call, and neither
+ * wire lets another's bytes into it -- the UART driver takes a write whole,
+ * the USB transport a message. */
+class Stm32MidiOutput : public crosspad::WholeMessageMidiOutput {
+    void write(const uint8_t* message, size_t len) override {
+        crosspad::getStm32Transport().send(message, len);
     }
 };
 static Stm32MidiOutput s_stm32Output;
 #endif
 
-class UsbMidiOutput : public crosspad::IMidiOutput {
-public:
-    void sendNoteOn(uint8_t note, uint8_t channel) override {
-        if (!begun()) return;
-        USB_MIDI.sendNoteOn(note, 127, static_cast<uint8_t>(channel + 1));
-    }
-    void sendNoteOff(uint8_t note, uint8_t channel) override {
-        if (!begun()) return;
-        USB_MIDI.sendNoteOff(note, 0, static_cast<uint8_t>(channel + 1));
-    }
-    /* Output only. The engine is fed exactly once, by SamplerPadLogic through
-     * the SamplePlayback event — a second call from here (a pre-sampler
-     * leftover) made every pad also fire pad N-4. */
-    void sendNoteOn(uint8_t note, uint8_t velocity, uint8_t channel) override {
-        if (!begun()) return;
-        USB_MIDI.sendNoteOn(note, velocity, static_cast<uint8_t>(channel + 1));
-    }
-    void sendNoteOff(uint8_t note, uint8_t velocity, uint8_t channel) override {
-        if (!begun()) return;
-        USB_MIDI.sendNoteOff(note, velocity, static_cast<uint8_t>(channel + 1));
-    }
-    void sendControlChange(uint8_t controller, uint8_t value, uint8_t channel) override {
-        if (!begun()) return;
-        USB_MIDI.sendControlChange(controller, value, static_cast<uint8_t>(channel + 1));
-    }
-    void sendAftertouch(uint8_t note, uint8_t pressure, uint8_t channel) override {
-        if (!begun()) return;
-        USB_MIDI.sendAfterTouch(note, pressure, static_cast<uint8_t>(channel + 1));
-    }
-    void sendProgramChange(uint8_t program, uint8_t channel) override {
-        if (!begun()) return;
-        USB_MIDI.sendProgramChange(program, static_cast<uint8_t>(channel + 1));
-    }
-    void sendPitchBend(int16_t value, uint8_t channel) override {
-        if (!begun()) return;
-        USB_MIDI.sendPitchBend(value, static_cast<uint8_t>(channel + 1));
-    }
-    void sendSysEx(const uint8_t* frame, size_t len) override {
-        if (!begun()) return;
-        USB_MIDI.sendSysEx((unsigned)len, frame, true);
-    }
-private:
-    static bool begun() { return s_usbMidiBegun.load(std::memory_order_acquire); }
+static void usb_send(const uint8_t* message, size_t len)
+{
+    if (s_usbMidiBegun.load(std::memory_order_acquire)) MIDI_NAMESPACE::EspTinyUsbMidiTransport::send(message, len);
+}
+
+/* Output only. The engine is fed exactly once, by SamplerPadLogic through
+ * the SamplePlayback event — a second call from here (a pre-sampler
+ * leftover) made every pad also fire pad N-4. */
+class UsbMidiOutput : public crosspad::WholeMessageMidiOutput {
+    void write(const uint8_t* message, size_t len) override { usb_send(message, len); }
+    void sendSysEx(const uint8_t* frame, size_t len) override { usb_send(frame, len); }
 };
 
 static UsbMidiOutput s_usbOutput;
@@ -334,18 +284,14 @@ void midiCallbacks_init()
 
     // Companion control over SysEx (0x1F): the same verb set the BLE front
     // answers, for the USB-audio profile which has no CDC. Replies leave from
-    // uartLoop (companion_sysex_pump), the only USB MIDI writer.
+    // uartLoop (companion_sysex_pump), one after another.
     crosspad::getStm32MessageHandler().setCompanionCallback(companion_sysex_receive);
-    companion_sysex_init([](const uint8_t *frame, size_t len) {
-        USB_MIDI.sendSysEx((unsigned)len, frame, true);
-    });
+    companion_sysex_init(usb_send);
 
     // Audio routing (SysEx 0x1D + CDC AUDIO_*). Replies go over USB MIDI,
     // which exists in both USB modes.
     audio_route_control_init();
-    audio_route_control_set_reply_sender([](const uint8_t *frame, size_t len) {
-        USB_MIDI.sendSysEx((unsigned)len, frame, true);
-    });
+    audio_route_control_set_reply_sender(usb_send);
 #endif
 }
 
@@ -746,7 +692,7 @@ void uartLoop(void *pvParameters)
             // A frame longer than SysExMaxSize arrives as unframed pieces;
             // re-sending those would put bare data bytes on the wire.
             if (array[0] == CROSSPAD_SYSEX_START && array[size - 1] == CROSSPAD_SYSEX_END) {
-                USB_MIDI.sendSysEx(size, array, true);
+                usb_send(array, size);
             }
             return;
         }
@@ -828,7 +774,7 @@ void uartLoop(void *pvParameters)
         // request over it.
         companion_sysex_pump();
 #endif
-        midi_clock_peer_pump([](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); });
+        midi_clock_peer_pump(usb_send);
         // Poll USB MIDI for new data.
         USB_MIDI_transport.poll();
         // read() parses one byte per call and returns false mid-SysEx, so
@@ -890,17 +836,17 @@ void uartLoop(void *pvParameters)
         // tap, the on-screen keyboard's too (a WiFi password), would go to any program
         // that opens the MIDI port.
         if (twin_mirror_active())
-            touch_mirror_pump([](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); });
+            touch_mirror_pump(usb_send);
         // Power button mirror — press / release as SysEx (power_button.h)
-        power_button_mirror_pump([](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); });
+        power_button_mirror_pump(usb_send);
         // Input lockstep and the apps' states for a computer that shows this CrossPad (twin_mirror.h)
-        twin_mirror_pump(tud_mounted() ? +[](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); }
+        twin_mirror_pump(tud_mounted() ? usb_send
                                        : nullptr);
         // Why it did not take what that computer did (remote_input.h)
-        crosspad_gui::remote_input::pump(tud_mounted() ? +[](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); }
+        crosspad_gui::remote_input::pump(tud_mounted() ? usb_send
                                                        : nullptr);
         // The board's motion for a host page (motion_stream.h)
-        motion_stream_pump([](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); });
+        motion_stream_pump(usb_send);
         // The card's files for that computer, in what room is left (card_feed.h)
         card_feed_pump();
 #endif

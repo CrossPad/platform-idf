@@ -365,11 +365,9 @@ esp_err_t usb_config_manager_set_mode(usb_mode_t mode)
     // inside osal_mutex_lock — and a pad hit landing in that window (over the
     // STM32 UART, which keeps running throughout) took the board down.
     midi::EspTinyUsbMidiTransport::setTxBlocked(true);
-    // Nor any write already past that flag. With a host that does not read
-    // MIDI IN, sendMidiPacket() retries a full FIFO after vTaskDelay(1), up to
-    // three times, without looking at the flag again, and a retry landing
-    // after tud_deinit() is that same assert. The render used to be parked
-    // here for 10 ms, which covered it; it runs on now, so the wait stays.
+    // A write already past that flag is over when setTxBlocked() returns, and
+    // one waiting for room looks at the flag again. What this wait gives is
+    // time for the last messages to leave; the render runs on through it.
     vTaskDelay(pdMS_TO_TICKS(10));
 
 #ifdef BSP_BOARD_CROSSPAD_S3

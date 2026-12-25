@@ -5,6 +5,7 @@
 #include "esp_lvgl_port.h"
 #include "freertos/idf_additions.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "lvgl.h"
 
 #include <chrono>
@@ -68,6 +69,23 @@ UBaseType_t uxQueueMessagesWaiting(QueueHandle_t q) {
     std::lock_guard<std::mutex> lock(q->m);
     return static_cast<UBaseType_t>(q->items.size());
 }
+
+UBaseType_t uxQueueSpacesAvailable(QueueHandle_t q) {
+    std::lock_guard<std::mutex> lock(q->m);
+    return static_cast<UBaseType_t>(q->length - q->items.size());
+}
+
+SemaphoreHandle_t xSemaphoreCreateMutexStatic(StaticSemaphore_t *) { return new std::timed_mutex; }
+
+BaseType_t xSemaphoreTake(SemaphoreHandle_t m, TickType_t ticks) {
+    if (ticks == portMAX_DELAY) { m->lock(); return pdTRUE; }
+    return m->try_lock_for(std::chrono::milliseconds(ticks)) ? pdTRUE : pdFALSE;
+}
+
+BaseType_t xSemaphoreGive(SemaphoreHandle_t m) { m->unlock(); return pdTRUE; }
+
+thread_local int fake_delays = 0;
+void vTaskDelay(TickType_t ticks) { ++fake_delays; std::this_thread::sleep_for(std::chrono::milliseconds(ticks)); }
 
 TickType_t xTaskGetTickCount(void) {
     using namespace std::chrono;
