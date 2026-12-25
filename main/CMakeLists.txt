@@ -82,6 +82,7 @@ if(IDF_TARGET STREQUAL "esp32s3")
         "usb_host_hid.cpp"
     )
     set(MAIN_S3_REQUIRES
+        boot_handover
         power_gate
         stm32_hal
         perfmon

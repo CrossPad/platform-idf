@@ -58,6 +58,9 @@
 #include "include/power_button.h"
 #ifdef BSP_BOARD_CROSSPAD_S3
 #include "power_gate.h"
+#if CROSSPAD_LAUNCHER_HANDOVER
+#include "boot_handover.h"
+#endif
 #endif
 #include "include/lv_async_safe.h"
 #include "include/file_transfer.h"
@@ -237,7 +240,11 @@ static void force_pad_strip_dark()
  * firmware's pads and settings. */
 static const PowerGateHooks kPowerGateHooks = {
     .flushSettings = [] { NvsSettingsStore::queueFlushWait("soft-off", 400); },
+#if CROSSPAD_LAUNCHER_HANDOVER
+    .afterMarker = boot_handover_slot_power_off,
+#else
     .afterMarker = nullptr,
+#endif
     .beforeSleep = nullptr,
     .padsDark = [] {
         crosspad::getPadAnimator().stopAll();
@@ -410,6 +417,9 @@ static void app_pwr_state_cb(uint8_t state, void *user_data)
                 crosspad::getStm32CommandSender().sendBrightness(0);
                 force_pad_strip_dark();
                 vTaskDelay(pdMS_TO_TICKS(50));
+#if CROSSPAD_LAUNCHER_HANDOVER
+                boot_handover_to_launcher(boot_handover::Cause::None, 0);   // back only without a launcher
+#endif
                 esp_restart();
             }
             charge_overlay_stop();      // leaving charge-idle (user woke the device)
@@ -738,6 +748,11 @@ extern "C" void app_main(void)
 
     NvsSettingsStore::getInstance().init();
     fw_slots_init();
+#if CROSSPAD_LAUNCHER_HANDOVER
+    // After fw_slots_init(): it notes a rollback, and the hand-over erases the
+    // otadata entry that tells of it.
+    boot_handover_slot_start(power_gate_is_armed(), fw_rollback_untold_slot());
+#endif
     settings->loadFrom(NvsSettingsStore::getInstance());
     /* A kit's own home screen ("home" in its profile). NVS is one for every
      * firmware on the board, so the saved choice is kept only while the same
@@ -1051,6 +1066,9 @@ extern "C" void app_main(void)
         fw_confirm_set_timer(confirmTimer);
         esp_timer_start_periodic(confirmTimer, (uint64_t)kConfirmDelayMs * 1000);
     }
+#if CROSSPAD_LAUNCHER_HANDOVER
+    boot_handover_slot_running();
+#endif
 
     if (!transferMode && !netMode && !chargeMode) {
         /* Before BLE takes its block and before the first preload reads. */

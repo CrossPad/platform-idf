@@ -1066,6 +1066,14 @@ bool fw_rollback_supported(void)
     return desc.version >= kMinRollbackBootloaderVer;
 }
 
+#if CROSSPAD_LAUNCHER_HANDOVER
+uint8_t fw_rollback_untold_slot(void)
+{
+    if (!s_rollbackToastPending) return 0xFF;
+    return partition_label(esp_ota_get_running_partition()) == 'A' ? 1 : 0;   // never the running one
+}
+#endif
+
 bool fw_rollback_toast_pending(char *failedPkg, size_t failedLen, char *runningPkg, size_t runningLen)
 {
     if (!s_rollbackToastPending) return false;

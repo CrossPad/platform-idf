@@ -181,6 +181,12 @@ void fw_trial_watchdog_feed(void);
  * stack. */
 bool fw_running_on_trial(void);
 
+#if CROSSPAD_LAUNCHER_HANDOVER
+/** The slot fw_rollback_toast_pending() will tell about, 0 = A, 1 = B, 0xFF
+ *  for none: the launcher tells it when this firmware hands the board over. */
+uint8_t fw_rollback_untold_slot(void);
+#endif
+
 /** True once, right after fw_slots_init() found the other slot rolled back
  * on its own (state newly set to RolledBack) — never twice for the same
  * event. On true, copies the failed slot's package name into failedPkg and
