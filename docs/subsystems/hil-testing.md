@@ -502,6 +502,15 @@ pads), never from the drain loop — a hit waits on the card while a kit loads,
 and in the loop that would hold every reply behind it. `ERR busy` is a full queue
 (32 deep; `PAD_STATS inj_drop` counts them).
 
+An injected hit goes through the active pad logic like a finger, so it plays
+the kit only where a finger would. `TOPBAR` ends with `pads=<logic>`: under
+`ArrangeSeqs` (Arrange's songs and SEQS screens, where it opens) a pad makes,
+launches or copies a sequence, under `ArrangeArmGate` (the track ARM left is
+still freezing) and `ModeOverlay` it plays nothing. A script that records a
+take reads `pads=` first and opens a sequence in the lanes (its pad, then
+OPEN) -- `tools/hil_torture_song.py` does, and fails a take that ends without
+a note.
+
 Opening the STM32 bridge VCP with DTR or RTS asserted **reboots the ESP** — the
 bridge emulates esptool's auto-reset — and the CDC control port then takes
 several seconds to re-enumerate. Deassert both when you only want to read the
