@@ -110,6 +110,12 @@ defaults is a cell connected afresh (or a board with no battery). Both start
 normally. A power-up keeps the backlight at 0 until the ESP sets a level, and
 the ESP keeps the pads black until the boot splash draws on them.
 
+**The wake gate and the soft-off are `components/power_gate`.** The gate holds
+the boot until the button hold is long enough, and the soft-off writes the
+marker that keeps the ESP dark (deep sleep) while USB still powers it. It knows
+no pads and no settings: `kPowerGateHooks` in `main.cpp` holds what this
+firmware does with them.
+
 **A charge-screen boot starts nothing else.** The ESP learns it at the wake
 gate (`PWR_STATE_CHARGE`, `charge_boot_active()` in `main.cpp`) and then skips
 the launcher and the apps (the screen is black under the charge overlay before

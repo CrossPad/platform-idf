@@ -22,7 +22,7 @@
 // (esp_task_stack_is_sane_cache_disabled). The worker's stack is in PSRAM, so
 // its job only asks for the write; the write runs on a short-lived task that has
 // the stack for it — the same shape main.cpp's soft-off gate uses (see its
-// comment over app_arm_softoff_boot_gate).
+// comment over power_gate_arm).
 
 #include "NvsSettingsStore.hpp"
 #include "NvsWriteQueue.hpp"
