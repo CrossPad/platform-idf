@@ -75,6 +75,11 @@ void services_menu_up()
     fw_updater_launcher_ready();
 }
 
+bool services_downloading()
+{
+    return fw_updater_busy() && !fw_updater_background_busy() && fw_updater_state() != FWU_CHECKING;
+}
+
 void services_stop()
 {
     status.isGuiInitialised = false;

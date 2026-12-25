@@ -62,6 +62,14 @@ static void start(uint8_t slot, StartBy by)
     const char *why = nullptr;
     /* A charge start changes nothing the user has, and has no card to save to. */
     if (by != StartBy::Charge) {
+        /* Everything that can refuse comes before the first write. A download
+         * runs its install itself: a restart would leave a slot half written. */
+        if (slot == boot_handover_self()) why = "that slot holds the launcher";
+        else if (services_downloading()) why = "an update is being downloaded or installed";
+        if (why) {
+            printf("LAUNCHER: slot %c refused: %s\n", slot_letter(slot), why);
+            return;
+        }
         if (by == StartBy::Person) fw_slot_clear_rollback(slot_letter(slot));   // asked for: tried again
         if (!fw_switch_prepare(s_settingsOf < 2 ? slot_letter(s_settingsOf) : 0, slot_letter(slot), &why)) {
             printf("LAUNCHER: slot %c refused: %s\n", slot_letter(slot), why);
@@ -72,7 +80,9 @@ static void start(uint8_t slot, StartBy by)
     printf("LAUNCHER: starting slot %c (%s)\n", slot_letter(slot), by == StartBy::Countdown ? "countdown" : "asked");
     fflush(stdout);
     vTaskDelay(pdMS_TO_TICKS(20));
-    if (!boot_handover_start_slot(slot, by)) printf("LAUNCHER: slot %c not started\n", slot_letter(slot));
+    if (boot_handover_start_slot(slot, by)) return;
+    printf("LAUNCHER: slot %c not started\n", slot_letter(slot));
+    if (by != StartBy::Charge) services_menu_up();   // the menu goes on, and with it the update checks
 }
 
 static void print_status()
