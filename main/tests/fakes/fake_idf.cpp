@@ -12,6 +12,7 @@
 #include <condition_variable>
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -85,7 +86,8 @@ BaseType_t xSemaphoreTake(SemaphoreHandle_t m, TickType_t ticks) {
 BaseType_t xSemaphoreGive(SemaphoreHandle_t m) { m->unlock(); return pdTRUE; }
 
 thread_local int fake_delays = 0;
-void vTaskDelay(TickType_t ticks) { ++fake_delays; std::this_thread::sleep_for(std::chrono::milliseconds(ticks)); }
+thread_local std::function<void()> fake_on_delay;
+void vTaskDelay(TickType_t ticks) { ++fake_delays; if (fake_on_delay) fake_on_delay(); std::this_thread::sleep_for(std::chrono::milliseconds(ticks)); }
 
 TickType_t xTaskGetTickCount(void) {
     using namespace std::chrono;

@@ -43,7 +43,7 @@ TEST_CASE("event bus: a post that had to wait is counted, and lost it is not", "
     CHECK(g_event_bus_wait_max_us == 0);
 
     std::thread bus_task([] {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
         int32_t id;
         xQueueReceive(s_queue, &id, 0);
     });

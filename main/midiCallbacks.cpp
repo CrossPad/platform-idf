@@ -145,6 +145,7 @@ static void stm_pad_press(uint8_t pad, uint8_t velocity)
     bsp_imu_mute_taps_for(kPadTapMuteMs);
     if (pad == 0xFF) return;
     twin_mirror_pad(pad, velocity);
+    crosspad::getMidiInputHandler().beginPadPress(pad);
     crosspad::getPadManager().handlePadPress(pad, velocity);
 }
 
@@ -403,12 +404,11 @@ static void stm_pressure(midi::Channel channel, uint8_t note, uint8_t pressure)
 
 /* Bytes from the STM were lost, maybe the note-offs of pads that are down:
  * every held pad is let go. A finger still on one plays it with its next hit.
- * After the parser has taken all there is, so nothing from before the loss
- * presses a pad again. */
-static void stm_release_after_loss()
+ * @p losses was read before the parser took all there was, so nothing from
+ * before the loss presses a pad again. */
+static void stm_release_after_loss(uint32_t losses)
 {
     static uint32_t s_seen;
-    const uint32_t losses = stm32_uart_rx_losses();
     if (losses == s_seen) return;
     s_seen = losses;
     const auto held = s_stmPads.takeHeld();
@@ -416,6 +416,7 @@ static void stm_release_after_loss()
     for (uint8_t pad = 0; pad < 16; ++pad) {
         if (held.fingers >> pad & 1) stm_pad_release(pad);
         if (held.outside >> pad & 1) {
+            const MidiPortScope handling(MidiPort::Stm32);
             twin_mirror_pad(pad, 0);
             outside_release(pad);
         }
@@ -785,8 +786,9 @@ void uartLoop(void *pvParameters)
         }
 
 #ifdef CONFIG_IDF_TARGET_ESP32S3
+        const uint32_t losses = stm32_uart_rx_losses();
         while (STM32MIDI_transport.available()) { STM32MIDI.read(); }
-        stm_release_after_loss();
+        stm_release_after_loss(losses);
 
         // Deferred USB mode switch, outside the USB callback context.
         if (s_pending_usb_host) {

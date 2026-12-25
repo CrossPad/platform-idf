@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <deque>
+#include <future>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -175,12 +176,18 @@ TEST_CASE("usb midi out: a note does not wait behind a SysEx that waits for room
     fresh(200);
     const Bytes note = {0x90, 60, 100}, big = frame(0x11, 148);   // 50 packets, the whole port
     REQUIRE(Usb::send(note.data(), 3));
-    std::thread waits([&] { Usb::send(big.data(), big.size()); });
-    std::this_thread::sleep_for(1ms);
-    fake_delays = 0;
-    CHECK(Usb::send(note.data(), 3));
-    CHECK(fake_delays == 0);
-    waits.join();
+    std::future<bool> other;
+    bool during = false;
+    fake_on_delay = [&] {                    // the SysEx waits: another task plays
+        if (other.valid()) return;
+        other = std::async(std::launch::async, [&] { return Usb::send(note.data(), 3); });
+        during = other.wait_for(2s) == std::future_status::ready;
+    };
+    Usb::send(big.data(), big.size());
+    fake_on_delay = nullptr;
+    REQUIRE(other.valid());
+    CHECK(during);
+    CHECK(other.get());
 }
 
 TEST_CASE("usb midi out: nothing is written once the port is closed", "[usb-midi]") {
