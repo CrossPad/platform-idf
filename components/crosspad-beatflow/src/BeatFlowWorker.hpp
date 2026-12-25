@@ -2,8 +2,8 @@
 #pragma once
 
 /* Everything Beat Flow does with the card, on a task of its own: the lists
- * (kits, Pitch Play's instruments, the Slicer's kits, takes, beats), the sounds read whole into PSRAM
- * and handed to the sampler, the sample's cuts, a beat saved and opened, the
+ * (kits, Pitch Play's instruments, the Slicer's kits, takes, beats), the sounds' heads read into PSRAM
+ * and handed to the sampler (what comes after a head the voice streams, CardSound.hpp), the sample's cuts, a beat saved and opened, the
  * export. The screen asks (latest wins per kind) and reads a snapshot; it
  * never waits for the card.
  *
@@ -13,6 +13,7 @@
 
 #include "beatflow/BeatFile.hpp"
 #include "beatflow/BeatPlayer.hpp"
+#include "beatflow/Chop.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -31,10 +32,13 @@ public:
     /// Starts the task; @p player is the live one the sets go to.
     bool start(BeatPlayer& player);
 
+    /// A pass of the live voices' streaming, where no audio_bg makes it (a host).
+    static void stream();
+
     // ── requests (the LVGL thread) ───────────────────────────────────────
     void scanLists();
     void loadKit(int index);
-    /// A sound of its own on drum pad @p pad; @p take: just recorded, so trimmed.
+    /// A sound of its own on drum pad @p pad, none with an empty @p path; @p take: just recorded, so trimmed.
     void loadPad(uint8_t pad, const std::string& path, bool take);
     /// @p track: kBass (from View::basses) or kPitch (from View::pitches).
     void loadInstrument(uint8_t track, int index);
@@ -106,6 +110,7 @@ private:
     void doSetCuts(const Slices& cuts);
     struct PadJob { uint8_t pad; std::string path; bool take; };
     bool doLoadPad(const PadJob& job, const std::string& name);
+    void doEmptyPad(uint8_t pad);
     void publishDrums(int next);
     void doClearSample();
     void doSave(const BeatMeta& meta, bool quiet);
@@ -117,6 +122,9 @@ private:
     void detach(uint8_t track);
     void attach(uint8_t track, const SoundSet* set);
     void publishSlices();
+    bool holdCuts(const Slices& cuts);
+    void dropSample();
+    bool readPeaks(const WavFile& f, Peaks& out, uint32_t hop);
     void setBusy(const char* what);
     void done(const std::string& message);
     void touch();
@@ -141,13 +149,18 @@ private:
     static constexpr int kMaxRetired = 8;
     const FrozenAudio* retired_[kMaxRetired] = {};
     // Sounds (the worker's own).
-    std::unique_ptr<SampleBuf> drumBuf_[SoundSet::kSounds];
+    struct CardSound { WavFile file; SampleBuf buf; };   ///< buf.file is the one beside it
+    std::unique_ptr<CardSound> drumBuf_[SoundSet::kSounds];
     SoundSet  drums_[2];                ///< the one the render has, and the next
     int       drumsAt_ = 0;
     std::string padFrom_[SoundSet::kSounds];   ///< an own pad's file, once it is in the beat's folder
-    SampleBuf noteBuf_[2][SoundSet::kSounds];   ///< 808, PITCH
+    CardSound noteBuf_[2][SoundSet::kSounds];   ///< 808, PITCH
     SoundSet  notes_[2];
-    SampleBuf sampleBuf_;
+    std::unique_ptr<WavFile> sampleFile_;    ///< SLICER's
+    uint32_t  sampleRate_ = 44100;           ///< what it is played as: a Slicer kit's PITCH is in it
+    Peaks     peaks_;
+    SampleBuf sampleBuf_;                    ///< all of it, when it is short
+    std::vector<std::shared_ptr<SampleBuf>> cutHeads_, nextHeads_;   ///< else a head for every cut
     SoundSet  slices_[2];
     int       slicesAt_ = 0;
     std::string kitPath_, notePath_[2], sampleFrom_;

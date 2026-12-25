@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "beatflow/RamSampler.hpp"
+#include "beatflow/CardSound.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -41,10 +41,57 @@ void RamSampler::takeSets() {
         const SoundSet* w = want_[t].load(std::memory_order_acquire);
         if (w == set_[t]) continue;
         for (auto& v : voices_)
-            if (v.on && v.track == t && !holds(w, v.data)) v.on = false;
+            if (v.on && v.track == t && !holds(w, v.data)) stop(v);
         set_[t] = w;
         acked_[t].store(w, std::memory_order_release);
     }
+}
+
+void RamSampler::stop(Voice& v) {
+    v.on = false;
+    if (v.stream < 0) return;
+    Stream& st = streams_[v.stream];
+    st.ended.store(st.started.load(std::memory_order_relaxed), std::memory_order_release);
+    v.stream = -1;
+}
+
+int8_t RamSampler::claimStream(const SampleBuf& b, uint32_t end) {
+    if (!pool_ || !read_) return -1;
+    for (int i = 0; i < kStreams; ++i) {
+        Stream& st = streams_[i];
+        const uint32_t n = st.started.load(std::memory_order_relaxed);
+        if (st.closed.load(std::memory_order_acquire) != n) continue;
+        st.file = *b.file;
+        st.from = b.heldEnd() - 1;     // the head's last frame again: a step across the seam finds both its ends
+        st.end = end;
+        st.play.store(b.at, std::memory_order_relaxed);
+        st.started.store(n + 1, std::memory_order_release);
+        return (int8_t)i;
+    }
+    return -1;
+}
+
+bool RamSampler::serviceStreams() {
+    if (!pool_ || !read_) return false;
+    bool busy = false;
+    for (Stream& st : streams_) {
+        const uint32_t n = st.started.load(std::memory_order_acquire);
+        if (n == st.closed.load(std::memory_order_relaxed)) continue;
+        if (st.ended.load(std::memory_order_acquire) == n) {
+            if (st.ring.isOpen()) st.ring.close(*pool_);
+            st.closed.store(n, std::memory_order_release);
+            continue;
+        }
+        if (!st.ring.isOpen() && !st.ring.open(*pool_, st.file.path, st.file.channels, st.from, st.end, kRingBlocks)) continue;
+        WavSource src(st.file, read_);
+        busy |= st.ring.service(src, st.play.load(std::memory_order_relaxed), 3) > 0;
+    }
+    return busy;
+}
+
+void RamSampler::closeStreams() {
+    stopAll();
+    serviceStreams();
 }
 
 RamSampler::Voice* RamSampler::claim() {
@@ -80,14 +127,19 @@ void RamSampler::trigger(uint8_t track, uint8_t id, uint8_t vel, uint32_t offset
         s = id == SoundSet::kWhole ? &set.whole : &set.pad[id];
     }
     if (!s->buf || !s->buf->data || !s->buf->frames) return;
-    const uint32_t end = s->end && s->end <= s->buf->frames ? s->end : s->buf->frames;
-    if (s->start >= end) return;
+    uint32_t end = s->end && s->end <= s->buf->frames ? s->end : s->buf->frames;
+    const uint32_t held = s->buf->heldEnd();
+    if (s->start >= end || s->start < s->buf->at || s->start + 1 >= held) return;
     if (s->choke) {
         for (auto& v : voices_)
             if (v.on && v.track == track && v.choke == s->choke && v.fadeStep == 0.0f) v.fadeStep = 1.0f / kCutFrames;
     }
     Voice* v = claim();
-    v->on = false;   // stolen: cut where it is, not faded -- its slot is wanted now
+    stop(*v);   // stolen: cut where it is, not faded -- its slot is wanted now
+    if (end > held) {
+        v->stream = claimStream(*s->buf, end);
+        if (v->stream < 0) end = held;   // no ring left: as much as is in memory
+    }
     float g = s->gain * (float)vel / 127.0f / 32768.0f, pan = s->pan;
     if (track == kDrums) {
         g *= (float)padLevel_[id].load(std::memory_order_relaxed) / 100.0f;
@@ -102,10 +154,12 @@ void RamSampler::trigger(uint8_t track, uint8_t id, uint8_t vel, uint32_t offset
     v->id = id;
     v->choke = s->choke;
     v->data = s->buf->data;
+    v->at = s->buf->at;
+    v->heldEnd = held;
     v->ch = s->buf->channels == 2 ? 2 : 1;
     v->pos = (uint64_t)s->start << 32;
     v->end = end;
-    const bool loops = set.pitched && s->loopEnd > s->loopStart && s->loopEnd <= end;
+    const bool loops = set.pitched && s->loopEnd > s->loopStart && s->loopEnd <= end && s->loopEnd < held;
     v->loopStart = loops ? s->loopStart : 0;
     v->loopEnd = loops ? s->loopEnd : 0;
     v->inc = (uint64_t)(ratio * (double)kOne);
@@ -137,8 +191,27 @@ void RamSampler::render(float* out, uint32_t frames, const float gain[kTracks]) 
         if (!v.on) continue;
         const float tg = gain[v.track];
         const float gl = v.gl * tg, gr = v.gr * tg;
-        const int16_t* d = v.data;
         const uint8_t ch = v.ch;
+        /* The run the voice is in: d is frame lo of [lo, hi). */
+        const int16_t* d = v.data;
+        uint32_t lo = v.at, hi = v.heldEnd;
+        Stream* st = v.stream >= 0 ? &streams_[v.stream] : nullptr;
+        int16_t seam[4];
+        bool late = false;
+        auto fetch = [&](uint32_t f) {
+            if (f + 1 < v.heldEnd || !st) { d = v.data; lo = v.at; hi = v.heldEnd; return true; }
+            uint32_t first = 0, last = 0;
+            const int16_t* p = st->ring.run(f, first, last);
+            if (p && f + 1 < last) { d = p; lo = f; hi = last; return true; }
+            /* Two runs meet here: the pair by itself. */
+            const int16_t* q = p ? st->ring.frame(f + 1) : nullptr;
+            if (!q) return false;
+            for (uint8_t c = 0; c < ch; ++c) { seam[c] = p[c]; seam[ch + c] = q[c]; }
+            d = seam;
+            lo = f;
+            hi = f + 2;
+            return true;
+        };
         uint32_t i = std::min(v.delay, frames);
         v.delay -= i;
         float env = v.env, fade = v.fade;
@@ -158,7 +231,13 @@ void RamSampler::render(float* out, uint32_t frames, const float gain[kTracks]) 
                 pos -= (uint64_t)(v.loopEnd - v.loopStart) << 32;
                 at = (uint32_t)(pos >> 32);
             }
-            if (at + 1 >= v.end) { v.on = false; break; }
+            if (at + 1 >= v.end) { stop(v); break; }
+            if ((at < lo || at + 1 >= hi) && !fetch(at)) {   // the card is late: silence, in time
+                late = true;
+                pos += v.inc;
+                continue;
+            }
+            at -= lo;
             float l, r;
             if (v.inc == kOne) {
                 l = d[at * ch];
@@ -177,7 +256,7 @@ void RamSampler::render(float* out, uint32_t frames, const float gain[kTracks]) 
             if (env < 1.0f) { env += v.envStep; if (env > 1.0f) env = 1.0f; }
             if (v.fadeStep > 0.0f) {
                 fade -= v.fadeStep;
-                if (fade <= 0.0f) { v.on = false; break; }
+                if (fade <= 0.0f) { stop(v); break; }
             }
             const float e = env * fade;
             out[2 * i]     += l * gl * e;
@@ -185,6 +264,8 @@ void RamSampler::render(float* out, uint32_t frames, const float gain[kTracks]) 
             pos += v.inc;
         }
         v.pos = pos;
+        if (st) st->play.store((uint32_t)(pos >> 32), std::memory_order_relaxed);
+        if (late) starved_.store(starved_.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
         v.env = env;
         v.fade = fade;
         if (v.on) ++n;
@@ -195,7 +276,7 @@ void RamSampler::render(float* out, uint32_t frames, const float gain[kTracks]) 
 }
 
 void RamSampler::stopAll() {
-    for (auto& v : voices_) v.on = false;
+    for (auto& v : voices_) stop(v);
     active_.store(0, std::memory_order_relaxed);
 }
 

@@ -63,6 +63,29 @@ TNIJ RĘKĄ in SLICER plays the sample whole; each pad hit cuts where it is
 heard, GOTOWE or the end of the sample keeps the cuts (the power button does
 not). CIĘCIE at the top right moves the chosen slice's start.
 
+## CLEAR
+
+The four pads' tabs end with two keys. CLEAR PAD takes the chosen pad's notes
+(a slice's, a note's) out of the sequence. CLEAR ALL opens a list: the track's
+notes, all of the sequence's, the pad's sound (BĘBNY; an emptied pad is saved
+as such), the whole beat -- which is saved first, as with NOWY BEAT.
+
+## Memory: heads and rings
+
+Every sound keeps its first frames in PSRAM and the rest on the card, as in
+[the sampler engine](sampler-engine.md) and with its parts (core `BlockPool`,
+`StreamWindow`, `HeadPlan`): a hit plays its head at once, and `audio_bg`, the
+engine's own streaming task, fills the voice's ring -- six 16 kB blocks -- ahead
+of it. Ten rings (960 kB) are taken at the start. A head is 128 kB, halved
+until the kit fits its share: drums 1300 kB, SLICER 1300 kB, each instrument
+500 kB. A short sound is held whole and needs no ring; so is SLICER's sample when
+all of it fits, else every cut has a head of its own (a moved cut reads one).
+A looped zone is held to its loop's end and the release after it.
+
+The picture of the sample and AUTO's cuts come from its level (`Peaks`), read
+through once, piece by piece, while the sample can already be played.
+A block the card was late for is silence in time, counted (`starved()`).
+
 ## MIX
 
 - ŚCIEŻKI: level, mute, solo a track; ZAMROŹ freezes the chosen one.
@@ -90,13 +113,15 @@ firmware.
 | Part | File | Thread |
 |---|---|---|
 | Sequencer: 96 PPQN, overdub, undo a pass, quantize, swing, queue at the loop's end, chain, freeze | `BeatEngine` | audio node (the only writer of the beat) |
-| 24 voices from RAM: pads, slices, two pitched instruments (zones, loops, release) | `RamSampler` | audio node |
+| 24 voices: pads, slices, two pitched instruments (zones, loops, release); 12 of them past their heads | `RamSampler` | audio node |
+| Their rings filled from the card | `RamSampler::serviceStreams()` | `audio_bg` (`audio_bg_set_pass()`) |
+| A WAV's header, its frames, a copy of a part of it | `CardSound` | worker, `audio_bg` |
 | Master chain, limiter, the effects held (2 x 256 kB of PSRAM for the live one) | `MasterBus` | audio node / export |
 | Engine + sampler + master + metronome + frozen audio | `BeatPlayer` | audio node / export |
 | Chop 16 / 8 / AUTO (attacks), cuts by hand, a pad's take trimmed, waveform | `Chop` | worker |
 | `beat.json` + `seq.bin` + `sample.wav` + `pad_NN.wav` | `BeatFile` | worker |
 | Export of the chain to WAV, freeze of a track, off the clock | `Export` | worker |
-| Lists, loading into PSRAM, save/open, REC take | `BeatFlowWorker` | `bf_work`, 16 kB PSRAM stack |
+| Lists, heads into PSRAM, save/open, REC take | `BeatFlowWorker` | `bf_work`, 16 kB PSRAM stack |
 | Screen, pads, encoder, LEDs | `BeatFlowApp` | LVGL timer, 33 ms |
 
 Pads reach the engine from the pads' task through a ring (a mutex between the
@@ -126,9 +151,9 @@ opened at boot, so a beat the board goes down on is not opened again by itself.
 
 ## Limits
 
-- A pad's sample 10 s, an instrument's zone 8 s, its first 16 zones, the sample 20 s and never more than
-  the largest PSRAM block less 512 kB.
+- SLICER's sample and a take three minutes; an instrument's first 16 zones; ten voices past their heads at once,
+  the next one plays only its head.
 - 512 events a track a sequence; 32 undo steps over 4096 events.
-- A sound that would leave less than 512 kB of PSRAM is left out (LVGL lives there).
+- A head that would leave less than 512 kB of PSRAM is halved, then left out (LVGL lives there); a freeze leaves 1.5 MB.
 - The app on a host, screens to PNGs: `cmake -S components/crosspad-beatflow/tests/ui -B /tmp/bfui && cmake --build /tmp/bfui && /tmp/bfui/beatflow_ui <folder>`.
 - Host tests: `cmake -S components/crosspad-beatflow/tests -B /tmp/bf && cmake --build /tmp/bf && /tmp/bf/beatflow_tests`.

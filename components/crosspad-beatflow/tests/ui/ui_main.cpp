@@ -125,7 +125,7 @@ struct Rig {
         for (int k = 1; k <= 5; ++k) { g_finger.x = x + (to - x) * k / 5; run(40); }
         up();
     }
-    void key(int i) { tap(i * 80 + 40, 180); }
+    void key(int i) { const int n = keyCount(s_ui->tab); tap((2 * i + 1) * kW / n / 2, 180); }
     void tab(int i) { tap(i * kW / kTabCount + 22, 220); }
     void turnTo(Ref to) {
         for (int i = 0; i < 60 && !(s_ui->focus == to); ++i) encoderTurn(1);
@@ -141,6 +141,7 @@ struct Rig {
             for (due += 441; due >= 64; due -= 64) {
                 float out[128] = {};
                 g_audio.node->mix(out, 64);
+                Worker::stream();
                 for (float x : out) peak = std::max(peak, std::fabs(x));
             }
             std::this_thread::sleep_for(std::chrono::microseconds(200));
@@ -225,7 +226,7 @@ int main(int argc, char** argv) {
 
     // Every key and tab answers to a touch anywhere on it, its edges too.
     bool rec = false;
-    for (int x : {1, 40, 78})
+    for (int x : {1, 32, 62})
         for (int y : {163, 198}) {
             r.tap(x, y);
             rec = !rec;
@@ -270,6 +271,29 @@ int main(int argc, char** argv) {
     r.run(50);
     CHECK(!u.st.playing);
 
+    // CLEAR PAD: the snare goes, the rest stays. CLEAR ALL: a list, from the track to the beat.
+    r.press(1);
+    r.key(3);
+    r.run(50);
+    CHECK(events(kDrums) == 12);
+    r.key(4);
+    CHECK(u.picker == Picker::Clear && pickCount() == 4);
+    r.shot(shots, "13_clear");
+    r.tap(280, 220);                               // CZYŚĆ: the track
+    CHECK(u.picker == Picker::None);
+    r.run(50);
+    CHECK(events(kDrums) == 0);
+    encoderClick();                                // ... and played again
+    encoderClick();
+    u.focus = {Obj::Key, 0};
+    encoderClick();
+    r.run(30);
+    for (int k = 0; k < 16; ++k) { r.press(k % 2 ? 6 : 0); r.run(200); }
+    encoderClick();
+    encoderHold();
+    r.run(50);
+    CHECK(events(kDrums) == 16);
+
     // BPM: turned with the encoder, slid with a finger.
     r.turnTo({Obj::Bpm, 0});
     encoderClick();
@@ -300,7 +324,46 @@ int main(int argc, char** argv) {
     CHECK(u.view.ownPads == 1u << 4 && u.view.padName[4] == "REC_001");
     CHECK(u.tab == kTabRec);                       // ready for the next pad
 
-    // REC to SLICER.
+    // A pad emptied, and that is kept too.
+    r.tab(kTabDrums);
+    r.press(8);
+    r.key(4);
+    movePick(2);
+    encoderClick();
+    r.idle();
+    CHECK(u.view.ownPads == (1u << 4 | 1u << 8) && u.view.padName[8] == "-");
+    CHECK(!s_player->sampler().acked(kDrums)->pad[8].buf);
+    r.tab(kTabRec);
+
+    // REC to SLICER: longer than what memory holds, so it is played off the card.
+    wav(sd / "crosspad/recordings/REC_002.wav", 440, 24.0f, 7.0f, 80);
+    const std::string shortTake = g_tools.take;
+    g_tools.take = (sd / "crosspad/recordings/REC_002.wav").string();
+    r.key(0);
+    r.run(500);
+    r.key(0);
+    r.idle();
+    CHECK(u.tab == kTabSample && u.view.sampleFrames == 24u * 44100);
+    const SoundSet* cut = s_player->sampler().acked(kSample);
+    CHECK(cut->pad[3].buf && cut->pad[3].buf->file && cut->pad[3].buf->held < cut->pad[3].end - cut->pad[3].start + 1);
+    s_engine->pushHit(Hit{kSample, SoundSet::kWhole, 110});
+    r.run(1500);
+    r.peak = 0;
+    r.run(2000);
+    CHECK(r.peak > 0.02f);                         // long past its head
+    CHECK(s_player->sampler().wholeAt() > 3 * 44100);
+    CHECK(s_player->sampler().starved() == 0);
+    r.key(2);
+    r.key(2);                                      // TNIJ AUTO: from its level, not its frames
+    r.idle();
+    CHECK(u.view.chopMode == ChopMode::Auto && u.view.slices.count == 16);
+    s_worker->moveCut(2, 3000);
+    r.run(300);
+    CHECK(s_player->sampler().acked(kSample)->pad[2].buf->at == u.view.slices.start[2]);
+    g_tools.take = shortTake;
+    s_worker->rechop(ChopMode::Equal16);
+    r.run(300);
+    r.tab(kTabRec);
     r.key(0);
     r.run(1500);
     r.key(0);
@@ -448,7 +511,7 @@ int main(int argc, char** argv) {
     CHECK(!fsys::exists(sd / "BEATS/BEAT_03"));    // empty: not kept
 
     // The first beat again, with all it had -- even with its last save cut short.
-    s_worker.loadKit(1);
+    s_worker->loadKit(1);
     r.idle();
     CHECK(!u.view.ownPads);
     fsys::rename(sd / "BEATS/BEAT_02/beat.json", sd / "BEATS/BEAT_02/beat.json.bak");
@@ -460,7 +523,8 @@ int main(int argc, char** argv) {
     CHECK(u.meta.name == "BEAT 02" && u.meta.level[kBass] == 42);
     CHECK(events(kDrums) == 16 && events(kSample) == 2 && events(kBass) == 2);
     CHECK(u.view.hasSample && u.view.sampleName == "REC_001" && u.view.slices.count == 3);
-    CHECK(u.view.ownPads == 1u << 4 && u.view.padName[4] == "REC_001");
+    CHECK(u.view.ownPads == (1u << 4 | 1u << 8) && u.view.padName[4] == "REC_001");
+    CHECK(!s_player->sampler().acked(kDrums)->pad[8].buf);
     CHECK(u.meta.pads[6].pan == 20 && u.meta.master.knob[kPress] == 75);
     CHECK(!beatUnsaved());
 
@@ -485,7 +549,7 @@ int main(int argc, char** argv) {
     CHECK(u.picker == Picker::PadFile && pickCount() == 1);
     encoderClick();
     r.idle();
-    CHECK(u.view.ownPads == (1u << 4 | 1u << 11));
+    CHECK(u.view.ownPads == (1u << 4 | 1u << 8 | 1u << 11));
 
     // The card refuses: said, and asking again goes on.
     fsys::remove_all(sd / "BEATS");

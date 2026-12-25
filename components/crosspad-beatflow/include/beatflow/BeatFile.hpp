@@ -49,6 +49,8 @@ bool writeSeqBin(std::FILE* f, const BeatData& beat);
 /// Only the events: names and lengths come from beat.json.
 bool readSeqBin(std::FILE* f, BeatData& beat);
 
+/// The 44 bytes before the samples of a 16-bit PCM WAV.
+void wavHeader(uint8_t* h, uint32_t channels, uint32_t rate, uint32_t frames);
 /// A 16-bit PCM WAV of @p buf.
 bool writeWav(const char* path, const SampleBuf& buf);
 

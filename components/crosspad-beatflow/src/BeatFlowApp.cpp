@@ -77,7 +77,7 @@ constexpr const char* kPadLogicName = "BeatFlow";
 constexpr uint32_t kTickMs = 33;
 constexpr uint32_t kToastMs = 2500;
 constexpr uint32_t kFlashMs = 90;           // a pad lit brighter after a hit
-constexpr uint32_t kMaxRecMs = 20000;       // NAGRAJ IN stops itself here (the RAM's limit)
+constexpr uint32_t kMaxRecMs = 180000;      // a take stops itself here: as long a sample as SLICER takes
 
 /* ── Palette: black, one accent; colours belong to sounds ──────────────── */
 constexpr uint32_t C_BG = 0x000000, C_KEY = 0x17191C, C_LINE = 0x2C3035, C_TEXT = 0xF2F3EE, C_MUTED = 0x9AA0A6;
@@ -121,7 +121,7 @@ constexpr const char* kChopName[] = {"TNIJ 16", "TNIJ 8", "TNIJ AUTO", "RĘCZNIE
 
 BeatEngine* s_engine = nullptr;
 BeatPlayer* s_player = nullptr;
-Worker s_worker;
+Worker* s_worker = nullptr;      // made with the engine: 15 kB, which internal RAM has not to spare
 std::atomic<uint32_t> s_rate{0};
 
 class BeatNode : public crosspad::IAudioNode {
@@ -218,7 +218,7 @@ std::shared_ptr<BeatPadLogic> s_padLogic;
 /* ── Screen state (LVGL thread) ───────────────────────────────────────── */
 
 enum class RecIn : uint8_t { Off, Recording, Waiting };
-enum class Picker : uint8_t { None, Kit, Bass, Pitch, Sample, PadFile, Beat, Menu };
+enum class Picker : uint8_t { None, Kit, Bass, Pitch, Sample, PadFile, Beat, Menu, Clear };
 enum class Confirm : uint8_t { None, NewBeat, Leave };
 /// What waits for the beat to be on the card.
 enum class After : uint8_t { None, NewBeat, Open, Leave };
@@ -424,6 +424,9 @@ int noteIndex() { return s_ui->tab == kTabPitch ? 1 : 0; }
 uint8_t noteRoot() { return (noteTrack() == kPitch ? s_pitchRoot : s_root).load(); }
 int sliceCount() { return s_ui->view.hasSample ? s_ui->view.slices.count : 0; }
 
+/// The keys of a tab: the pads' four tabs end with CLEAR PAD and CLEAR ALL.
+int keyCount(uint8_t tab) { return tab == kTabDrums ? 5 : trackOf(tab) >= 0 ? 6 : 4; }
+
 /// The pads' job on this tab.
 void applyPads() {
     const Ui& u = *s_ui;
@@ -515,7 +518,7 @@ void setValue(Ref r, int v) {
             if (u.tab == kTabDrums) cmd(CmdType::SetSwing, (uint8_t)v);
             else if (u.tab == kTabSample) {
                 const int32_t step = std::max<int32_t>(64, (int32_t)(u.view.sampleFrames / 1000));
-                if (v) s_worker.moveCut(u.sliceSel, v * step);
+                if (v) s_worker->moveCut(u.sliceSel, v * step);
             } else if (u.tab == kTabMix) {
                 u.fxAmount = (uint8_t)v;
                 s_player->master().setAmount(u.fxAmount);
@@ -589,7 +592,7 @@ bool beatUnsaved() { return !s_ui->adoptAt && saveKey() != s_ui->savedKey && bea
 void saveBeat(bool quiet) {
     s_ui->askedKey = saveKey();
     s_ui->saving = true;
-    s_worker.save(s_ui->meta, quiet);
+    s_worker->save(s_ui->meta, quiet);
 }
 
 /// The next free name: BEAT 01, BEAT 02, ... An autosave never writes over
@@ -618,7 +621,7 @@ void newBeat() {
     c.ptr = blank;
     s_engine->pushCmd(c);
     freshName();
-    s_worker.clearSample();
+    s_worker->clearSample();
     s_ui->adoptAt = nowMs() + 500;
     toast("nowy beat");
 }
@@ -628,7 +631,7 @@ void runAfter() {
     const After a = u.after;
     u.after = After::None;
     if (a == After::NewBeat) newBeat();
-    else if (a == After::Open) s_worker.openBeat(u.openNext);
+    else if (a == After::Open) s_worker->openBeat(u.openNext);
     else if (a == After::Leave) {
         std::printf("[BeatFlow] back to the other firmware\n");
         // true: the main firmware may be marked rolled back by an image flashed over it before
@@ -689,7 +692,7 @@ void startHandCut() {
     if (u.handCut) {             // done: what was cut so far
         u.handCut = false;
         s_engine->pushHit(Hit{kSample, (uint8_t)std::min(u.sliceSel, 15), 1});   // the whole sample stops
-        if (u.hand.count > 1) s_worker.setCuts(u.hand);
+        if (u.hand.count > 1) s_worker->setCuts(u.hand);
         else toast("bez zmian: uderzaj w pady, gdy sampel gra");
         applyPads();
         return;
@@ -705,11 +708,14 @@ void startHandCut() {
     toast("TNIJ: uderzaj w pady w rytmie sampla");
 }
 
+/// The chosen pad's hits (its slice's, its note's) out of this sequence.
 void clearPad() {
     Ui& u = *s_ui;
-    cmd(CmdType::ClearPad, kDrums, (uint8_t)u.drumSel);
+    const uint8_t t = (uint8_t)trackOf(u.tab);
+    const int pad = t == kDrums ? u.drumSel : t == kSample ? u.sliceSel : u.noteSel[noteIndex()];
+    cmd(CmdType::ClearPad, t, isMelodic(t) ? noteForPad(t, (uint8_t)pad) : (uint8_t)pad);
     char b[48];
-    std::snprintf(b, sizeof b, "skasowano pad %d %s", u.drumSel + 1, kDrumLabel[u.drumSel]);
+    std::snprintf(b, sizeof b, "wyczyszczono pad %d %s", pad + 1, t == kDrums ? kDrumLabel[pad] : "");
     toast(b);
 }
 
@@ -721,9 +727,10 @@ std::string padName(int p) {
 
 std::string keyLabel(int i) {
     const Ui& u = *s_ui;
+    if (trackOf(u.tab) >= 0 && i >= keyCount(u.tab) - 2) return i == keyCount(u.tab) - 1 ? "CLEAR\nALL" : "CLEAR\nPAD";
     switch (u.tab) {
         case kTabDrums: {
-            const char* a[4] = {u.st.rec == kDrums ? "STOP REC" : "REC", "UNDO", kQuantName[(int)u.st.quant], "CZYŚĆ PAD"};
+            const char* a[3] = {u.st.rec == kDrums ? "STOP" : "REC", "UNDO", kQuantName[(int)u.st.quant]};
             return a[i];
         }
         case kTabRec: {
@@ -731,13 +738,13 @@ std::string keyLabel(int i) {
             return a[i];
         }
         case kTabSample: {
-            const char* a[4] = {u.st.rec == kSample ? "STOP REC" : "REC", "UNDO", kChopName[std::min<int>((int)u.view.chopMode, 3)],
-                                u.handCut ? "GOTOWE" : "TNIJ RĘKĄ"};
+            const char* a[4] = {u.st.rec == kSample ? "STOP" : "REC", "UNDO", kChopName[std::min<int>((int)u.view.chopMode, 3)],
+                                u.handCut ? "GOTOWE" : "TNIJ\nRĘKĄ"};
             return a[i];
         }
         case kTabBass:
         case kTabPitch:
-            if (i == 0) return u.st.rec == noteTrack() ? "STOP REC" : "REC";
+            if (i == 0) return u.st.rec == noteTrack() ? "STOP" : "REC";
             if (i == 1) return "UNDO";
             if (i == 2) return kScaleName[(int)u.meta.scale];
             return "OKT " + std::to_string(noteRoot() / 12 - 2);
@@ -780,15 +787,22 @@ void tapKey(int i) {
             return;
         default: break;
     }
+    if (i == keyCount(u.tab) - 1) {
+        openPicker(Picker::Clear);
+        return;
+    }
+    if (i == keyCount(u.tab) - 2) {
+        clearPad();
+        return;
+    }
     if (i == 0) {
         if (u.handCut) startHandCut();
         cmd(CmdType::Record, (uint8_t)trackOf(u.tab));   // again on the same track: recording ends, the loop plays on
     } else if (i == 1) cmd(CmdType::Undo);
     else if (u.tab == kTabDrums) {
-        if (i == 2) cmd(CmdType::SetQuant, (uint8_t)(((int)u.st.quant + 1) % 4));
-        else clearPad();
+        cmd(CmdType::SetQuant, (uint8_t)(((int)u.st.quant + 1) % 4));
     } else if (u.tab == kTabSample) {
-        if (i == 2) s_worker.rechop((ChopMode)(((int)u.view.chopMode + 1) % (int)ChopMode::Hand));
+        if (i == 2) s_worker->rechop((ChopMode)(((int)u.view.chopMode + 1) % (int)ChopMode::Hand));
         else startHandCut();
     } else if (i == 2) {
         u.meta.scale = (Scale)(((int)u.meta.scale + 1) % (int)Scale::Count);
@@ -842,7 +856,7 @@ void act(Ref r) {
                 u.padParam = (PadParam)((u.padParam + 1) % kPadParams);
             } else if (u.tab == kTabMix && u.page == kPageTracks) {
                 if (u.st.frozen[u.trackSel]) cmd(CmdType::Freeze, (uint8_t)u.trackSel);
-                else s_worker.freeze((uint8_t)u.trackSel, u.st.current, u.meta.pads);
+                else s_worker->freeze((uint8_t)u.trackSel, u.st.current, u.meta.pads);
             }
             break;
         case Obj::Item:
@@ -908,10 +922,10 @@ void takeDone(const crosspad::RecStatus& rs) {
         u.drumSel = u.recPad;
         u.meta.pads[u.recPad] = PadMix{};
         applyLevels();
-        s_worker.loadPad((uint8_t)u.recPad, rs.file, true);
+        s_worker->loadPad((uint8_t)u.recPad, rs.file, true);
         return;
     }
-    s_worker.loadSample(rs.file);
+    s_worker->loadSample(rs.file);
     u.sliceSel = 0;
     setTab(kTabSample);   // straight to its cuts, on the pads
 }
@@ -994,7 +1008,7 @@ void settingChosen(int i) {
         case kSetSave: closeOverlay(); saveBeat(false); break;
         case kSetNew: closeOverlay(); u.confirm = Confirm::NewBeat; break;
         case kSetOpen: openPicker(Picker::Beat); break;
-        case kSetExport: closeOverlay(); s_worker.exportBeat(u.meta, u.st.current); break;
+        case kSetExport: closeOverlay(); s_worker->exportBeat(u.meta, u.st.current); break;
         case kSetRename: {
             constexpr int n = (int)(sizeof kSeqNames / sizeof *kSeqNames);
             int at = 0;
@@ -1023,6 +1037,34 @@ void settingChosen(int i) {
     }
 }
 
+/// CLEAR ALL's rows: from the least to everything.
+enum ClearRow : int { kClearTrack, kClearSeq, kClearSound, kClearBeat };
+int clearRow(int i) { return s_ui->tab != kTabDrums && i >= kClearSound ? kClearBeat : i; }
+
+std::string clearText(int i) {
+    const Ui& u = *s_ui;
+    const std::string seq = std::string("sekwencja ") + (char)('A' + u.st.current);
+    switch (clearRow(i)) {
+        case kClearTrack: return std::string("Nuty: ") + kTrackName[trackOf(u.tab)] + ", " + seq;
+        case kClearSeq: return "Nuty: wszystko, " + seq;
+        case kClearSound: return "Dźwięk z pada " + std::to_string(u.drumSel + 1) + ": " + padName(u.drumSel);
+        default: return "WSZYSTKO: nowy, pusty beat";
+    }
+}
+
+void clearChosen(int i) {
+    Ui& u = *s_ui;
+    switch (clearRow(i)) {
+        case kClearTrack: cmd(CmdType::ClearTrack, (uint8_t)trackOf(u.tab)); break;
+        case kClearSeq:
+            for (uint8_t t = 0; t < kTracks; ++t) cmd(CmdType::ClearTrack, t);
+            break;
+        case kClearSound: s_worker->loadPad((uint8_t)u.drumSel, "", false); break;
+        default: u.confirm = Confirm::NewBeat; return;
+    }
+    toast("wyczyszczono");
+}
+
 const std::vector<ListEntry>* pickList() {
     switch (s_ui->picker) {
         case Picker::Kit: return &s_ui->view.kits;
@@ -1047,12 +1089,14 @@ int pickFirst() {
 
 int pickCount() {
     if (s_ui->picker == Picker::Menu) return kSettingRows;
+    if (s_ui->picker == Picker::Clear) return s_ui->tab == kTabDrums ? 4 : 3;
     const auto* l = pickList();
     return l ? (int)l->size() - pickFirst() : 0;
 }
 
 std::string pickText(int i) {
     if (s_ui->picker == Picker::Menu) return settingText(i);
+    if (s_ui->picker == Picker::Clear) return clearText(i);
     return (*pickList())[(size_t)(i + pickFirst())].name;
 }
 
@@ -1086,6 +1130,11 @@ void pickChosen(int i) {
     Ui& u = *s_ui;
     if (i < 0 || i >= pickCount()) return;
     if (u.picker == Picker::Menu) { settingChosen(i); return; }
+    if (u.picker == Picker::Clear) {
+        closeOverlay();
+        clearChosen(i);
+        return;
+    }
     const Picker p = u.picker;
     const ListEntry e = (*pickList())[(size_t)(i + pickFirst())];
     closeOverlay();
@@ -1093,13 +1142,13 @@ void pickChosen(int i) {
         case Picker::Kit:
             for (auto& m : u.meta.pads) m = PadMix{};   // a kit comes with its own balance
             applyLevels();
-            s_worker.loadKit(i);
+            s_worker->loadKit(i);
             break;
-        case Picker::Bass: s_worker.loadInstrument(kBass, i); break;
-        case Picker::Pitch: s_worker.loadInstrument(kPitch, i); break;
-        case Picker::PadFile: s_worker.loadPad((uint8_t)u.drumSel, e.path, false); break;
+        case Picker::Bass: s_worker->loadInstrument(kBass, i); break;
+        case Picker::Pitch: s_worker->loadInstrument(kPitch, i); break;
+        case Picker::PadFile: s_worker->loadPad((uint8_t)u.drumSel, e.path, false); break;
         case Picker::Sample:
-            s_worker.loadSample(e.path);
+            s_worker->loadSample(e.path);
             u.sliceSel = 0;
             if (u.tab == kTabRec) setTab(kTabSample);
             break;
@@ -1153,7 +1202,7 @@ int itemCount() {
 std::vector<Ref> objects() {
     std::vector<Ref> o = {{Obj::Play, 0}, {Obj::Bpm, 0}, {Obj::Sequence, 0}, {Obj::Menu, 0}, {Obj::Name, 0}, {Obj::Chip, 0}};
     for (int i = 0; i < itemCount(); ++i) o.push_back({Obj::Item, (uint8_t)i});
-    for (uint8_t i = 0; i < 4; ++i) o.push_back({Obj::Key, i});
+    for (uint8_t i = 0; i < keyCount(s_ui->tab); ++i) o.push_back({Obj::Key, i});
     for (uint8_t i = 0; i < kTabCount; ++i) o.push_back({Obj::Tab, i});
     return o;
 }
@@ -1665,7 +1714,8 @@ void fillZones(std::vector<Cell> (&z)[kZones]) {
     z[kZTop].push_back(cell(239, 81, LV_SYMBOL_LIST " MENU", {Obj::Menu, 0}));
     z[kZHead].push_back(cell(0, 212, headName(), {Obj::Name, 0}, C_BG, acc, false, true));
     z[kZHead].push_back(cell(213, 107, chipText(), {Obj::Chip, 0}));
-    for (uint8_t i = 0; i < 4; ++i) {
+    const int keys = keyCount(u.tab);
+    for (uint8_t i = 0; i < keys; ++i) {
         uint32_t back = C_KEY, fg = C_TEXT;
         const bool recKey = i == 0 && u.tab <= kTabPitch;
         if (recKey) {
@@ -1678,7 +1728,7 @@ void fillZones(std::vector<Cell> (&z)[kZones]) {
             back = acc;
             fg = C_DARK;
         }
-        z[kZKeys].push_back(cell(i * 80, 79, keyLabel(i), {Obj::Key, i}, back, fg));
+        z[kZKeys].push_back(cell(i * kW / keys, (i + 1) * kW / keys - i * kW / keys - 1, keyLabel(i), {Obj::Key, i}, back, fg));
     }
     for (uint8_t i = 0; i < kTabCount; ++i) {
         const int x = i * kW / kTabCount;
@@ -1699,6 +1749,12 @@ void drawZone(lv_event_t* e) {
         rect(l, x.x, c.y1, x2, c.y1 + h - 1, edit ? C_ACCENT : x.bg);
         const lv_font_t* f = x.small || textW(x.text, kFont) > x.w - 8 ? kSmall : kFont;
         if (x.left) f = &lv_font_montserrat_16;
+        const size_t nl = x.text.find('\n');
+        if (nl != std::string::npos) {
+            const uint32_t fg = edit ? C_DARK : x.fg;
+            write(l, x.x + 1, c.y1 + 5, x.w - 2, 13, x.text.substr(0, nl), fg, kSmall, LV_TEXT_ALIGN_CENTER);
+            write(l, x.x + 1, c.y1 + h - 19, x.w - 2, 13, x.text.substr(nl + 1), fg, kSmall, LV_TEXT_ALIGN_CENTER);
+        } else
         write(l, x.x + (x.left ? 6 : 2), c.y1, x.w - (x.left ? 10 : 4), h, x.text, edit ? C_DARK : x.fg, f,
               x.left ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER);
         if (focus) frame(l, x.x, c.y1, x2, c.y1 + h - 1, edit ? C_DARK : 0xFFFFFF);
@@ -1730,7 +1786,7 @@ void drawOverlay(lv_event_t* e) {
         foot(2, 1, "TAK", C_ACCENT, C_DARK);
         return;
     }
-    static const char* const kTitle[] = {"", "KIT", "808 I BASY", "PITCH PLAY", "SLICER: KITY I NAGRANIA", "DŹWIĘK NA PAD", "BEATY", "MENU"};
+    static const char* const kTitle[] = {"", "KIT", "808 I BASY", "PITCH PLAY", "SLICER: KITY I NAGRANIA", "DŹWIĘK NA PAD", "BEATY", "MENU", "CLEAR"};
     const int n = pickCount(), first = firstRow();
     write(l, 8, 0, 230, 28, kTitle[(int)u.picker], C_ACCENT, &lv_font_montserrat_16);
     if (n) write(l, 240, 0, 72, 28, std::to_string(u.pickSel + 1) + " / " + std::to_string(n), C_MUTED, kSmall, LV_TEXT_ALIGN_RIGHT);
@@ -1744,7 +1800,7 @@ void drawOverlay(lv_event_t* e) {
     foot(4, 0, LV_SYMBOL_UP);
     foot(4, 1, LV_SYMBOL_DOWN);
     foot(4, 2, "ZAMKNIJ");
-    foot(4, 3, u.picker == Picker::Menu ? "OK" : "WCZYTAJ", C_ACCENT, C_DARK);
+    foot(4, 3, u.picker == Picker::Menu ? "OK" : u.picker == Picker::Clear ? "CZYŚĆ" : "WCZYTAJ", C_ACCENT, C_DARK);
 }
 
 uint32_t overlayKey() {
@@ -2037,7 +2093,7 @@ void tick(lv_timer_t*) {
     // The worker.
     const uint32_t openedBefore = u.view.openedRev, msgBefore = u.view.messageRev;
     const bool listsBefore = u.view.listsReady;
-    if (s_worker.view(u.view.rev, u.view)) {
+    if (s_worker->view(u.view.rev, u.view)) {
         if (u.view.openedRev != openedBefore && u.view.opened) {
             Cmd c;
             c.type = CmdType::Load;
@@ -2095,7 +2151,7 @@ void tick(lv_timer_t*) {
         frozenRevSeen = u.view.frozenRev;
         const FrozenAudio* f = u.view.frozen;
         const uint8_t t = f->track;
-        if (u.frozenRetired[t]) s_worker.releaseFrozen(u.frozenRetired[t]);
+        if (u.frozenRetired[t]) s_worker->releaseFrozen(u.frozenRetired[t]);
         u.frozenRetired[t] = u.frozenHeld[t];
         u.frozenHeld[t] = f;
         u.frozenSeen[t] = false;
@@ -2108,11 +2164,11 @@ void tick(lv_timer_t*) {
     for (uint8_t t = 0; t < kTracks; ++t) {
         if (u.frozenHeld[t] && u.st.frozen[t] == u.frozenHeld[t]) u.frozenSeen[t] = true;
         if (u.frozenRetired[t] && u.st.frozen[t] != u.frozenRetired[t] && u.frozenSeen[t]) {
-            s_worker.releaseFrozen(u.frozenRetired[t]);
+            s_worker->releaseFrozen(u.frozenRetired[t]);
             u.frozenRetired[t] = nullptr;
         }
         if (u.frozenHeld[t] && u.frozenSeen[t] && u.st.frozen[t] != u.frozenHeld[t]) {
-            s_worker.releaseFrozen(u.frozenHeld[t]);   // thawed: an edit, a load, ODMROŹ
+            s_worker->releaseFrozen(u.frozenHeld[t]);   // thawed: an edit, a load, ODMROŹ
             u.frozenHeld[t] = nullptr;
             u.frozenSeen[t] = false;
         }
@@ -2152,7 +2208,8 @@ lv_obj_t* lv_CreateBeatFlow(lv_obj_t* parent, App*) {
         if (!s_player->master().enableFx()) std::printf("[BeatFlow] no memory for the stutters and echoes\n");
         s_node = new BeatNode();
         crosspad::getAudioModule().addNode(s_node);
-        s_worker.start(*s_player);
+        s_worker = new Worker();
+        s_worker->start(*s_player);
     }
     Ui& u = *s_ui;
     u.meta.name = u.meta.name.empty() ? "BEAT 01" : u.meta.name;

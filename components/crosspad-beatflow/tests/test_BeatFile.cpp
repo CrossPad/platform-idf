@@ -147,7 +147,7 @@ TEST_CASE("Chop: AUTO cuts where the hits are", "[beatflow]") {
         for (uint32_t i = 0; i < 3000; ++i) pcm[h + i] = (int16_t)(20000 * (i % 2 ? 1 : -1) * (3000 - i) / 3000);
     SampleBuf buf{pcm.data(), 48000, 1, 48000};
     Slices s;
-    chopAuto(buf, s);
+    chopAuto(peaksOf(buf), s);
     REQUIRE(s.count == 4);
     for (int i = 0; i < 4; ++i) CHECK(std::abs((int)s.start[i] - (int)hits[i]) <= 256);
     moveCut(s, 1, -100000);

@@ -223,25 +223,29 @@ bool readSeqBin(std::FILE* f, BeatData& beat) {
     return true;
 }
 
-bool writeWav(const char* path, const SampleBuf& buf) {
-    if (!buf.data || !buf.frames) return false;
-    std::FILE* f = std::fopen(path, "wb");
-    if (!f) return false;
-    const uint32_t ch = buf.channels == 2 ? 2 : 1;
-    const uint32_t bytes = buf.frames * ch * 2;
-    uint8_t h[44];
+void wavHeader(uint8_t* h, uint32_t ch, uint32_t rate, uint32_t frames) {
+    const uint32_t bytes = frames * ch * 2;
     std::memcpy(h, "RIFF", 4);
     put32(h + 4, 36 + bytes);
     std::memcpy(h + 8, "WAVEfmt ", 8);
     put32(h + 16, 16);
     put16(h + 20, 1);
     put16(h + 22, (uint16_t)ch);
-    put32(h + 24, buf.rate);
-    put32(h + 28, buf.rate * ch * 2);
+    put32(h + 24, rate);
+    put32(h + 28, rate * ch * 2);
     put16(h + 32, (uint16_t)(ch * 2));
     put16(h + 34, 16);
     std::memcpy(h + 36, "data", 4);
     put32(h + 40, bytes);
+}
+
+bool writeWav(const char* path, const SampleBuf& buf) {
+    if (!buf.data || !buf.frames) return false;
+    std::FILE* f = std::fopen(path, "wb");
+    if (!f) return false;
+    const uint32_t ch = buf.channels == 2 ? 2 : 1, bytes = buf.frames * ch * 2;
+    uint8_t h[44];
+    wavHeader(h, ch, buf.rate, buf.frames);
     bool ok = std::fwrite(h, 1, sizeof h, f) == sizeof h;
     /* Little-endian targets only (the board, the host): the samples as they are. */
     ok = ok && std::fwrite(buf.data, 1, bytes, f) == bytes;

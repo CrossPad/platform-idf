@@ -6,7 +6,7 @@
 # (it is copied there at boot). The requirements stay the same either way:
 # ESP-IDF reads them in an early pass that does not know the kit.
 #
-# The engine (sequencer, RAM sampler, chop, file, export) is portable and has
+# The engine (sequencer, sampler, chop, file, export) is portable and has
 # host tests: cmake -S tests -B tests/build && cmake --build tests/build && ctest --test-dir tests/build
 
 set(_bf_srcs "")

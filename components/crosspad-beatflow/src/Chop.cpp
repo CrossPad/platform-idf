@@ -8,17 +8,29 @@
 
 namespace beatflow {
 
-namespace {
-constexpr uint32_t kHop = 256;   // frames a level of the attack finder
-
-/// The louder channel's peak of frame range [a, b).
-int peakOf(const SampleBuf& buf, uint32_t a, uint32_t b) {
-    const uint8_t ch = buf.channels == 2 ? 2 : 1;
-    int peak = 0;
-    for (uint32_t i = a * ch; i < b * ch; ++i) peak = std::max(peak, std::abs((int)buf.data[i]));
-    return peak;
+void Peaks::begin(uint32_t n, uint32_t sampleRate, uint32_t finest) {
+    frames = n;
+    rate = sampleRate;
+    for (hop = finest; n / hop > 16384; hop *= 2) {}
+    level.clear();
+    level.reserve(n / hop + 1);
 }
-} // namespace
+
+void Peaks::add(const int16_t* pcm, uint32_t n, uint8_t channels) {
+    const uint32_t ch = channels == 2 ? 2 : 1;
+    for (uint32_t f = 0; f < n; f += hop) {
+        int peak = 0;
+        for (uint32_t i = f * ch, e = std::min(f + hop, n) * ch; i < e; ++i) peak = std::max(peak, std::abs((int)pcm[i]));
+        level.push_back((uint16_t)peak);
+    }
+}
+
+Peaks peaksOf(const SampleBuf& buf) {
+    Peaks p;
+    p.begin(buf.frames, buf.rate);
+    p.add(buf.data, buf.frames, buf.channels);
+    return p;
+}
 
 void chopEqual(uint32_t frames, uint8_t n, Slices& out) {
     out = Slices{};
@@ -31,24 +43,24 @@ void chopEqual(uint32_t frames, uint8_t n, Slices& out) {
 /* An attack is where the level jumps: the rise of each hop's log level over
  * the one before. The strongest rises, at least a 32nd of the sample (and
  * 50 ms) apart, are the cuts; the sample's start is always the first. */
-void chopAuto(const SampleBuf& buf, Slices& out) {
-    if (!buf.data || buf.frames < kHop * 4) {
-        chopEqual(buf.frames, 16, out);
+void chopAuto(const Peaks& p, Slices& out) {
+    const uint32_t hops = (uint32_t)p.level.size();
+    if (hops < 4) {
+        chopEqual(p.frames, 16, out);
         return;
     }
-    const uint32_t hops = buf.frames / kHop;
     std::vector<float> rise(hops, 0.0f);
     float prev = 0.0f;
     for (uint32_t h = 0; h < hops; ++h) {
-        const float lvl = std::log1p((float)peakOf(buf, h * kHop, (h + 1) * kHop));
+        const float lvl = std::log1p((float)p.level[h]);
         rise[h] = std::max(0.0f, lvl - prev);
         prev = lvl;
     }
-    const uint32_t gap = std::max<uint32_t>(hops / 32, (uint32_t)(0.05f * (float)buf.rate / kHop) + 1);
+    const uint32_t gap = std::max<uint32_t>(hops / 32, (uint32_t)(0.05f * (float)p.rate / (float)p.hop) + 1);
     std::vector<uint32_t> cuts;
     cuts.push_back(0);
-    std::vector<uint32_t> order(hops);
-    for (uint32_t h = 0; h < hops; ++h) order[h] = h;
+    std::vector<uint16_t> order(hops);
+    for (uint32_t h = 0; h < hops; ++h) order[h] = (uint16_t)h;
     std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) { return rise[a] > rise[b]; });
     const float floor = rise[order[0]] * 0.15f;
     for (uint32_t h : order) {
@@ -60,16 +72,16 @@ void chopAuto(const SampleBuf& buf, Slices& out) {
     }
     std::sort(cuts.begin(), cuts.end());
     out = Slices{};
-    out.end = buf.frames;
+    out.end = p.frames;
     out.count = (uint8_t)cuts.size();
-    for (size_t i = 0; i < cuts.size(); ++i) out.start[i] = cuts[i] * kHop;
+    for (size_t i = 0; i < cuts.size(); ++i) out.start[i] = cuts[i] * p.hop;
 }
 
-void chop(const SampleBuf& buf, ChopMode mode, Slices& out) {
+void chop(const Peaks& p, ChopMode mode, Slices& out) {
     switch (mode) {
-        case ChopMode::Equal8: chopEqual(buf.frames, 8, out); break;
-        case ChopMode::Auto:   chopAuto(buf, out); break;
-        default:               chopEqual(buf.frames, 16, out); break;
+        case ChopMode::Equal8: chopEqual(p.frames, 8, out); break;
+        case ChopMode::Auto:   chopAuto(p, out); break;
+        default:               chopEqual(p.frames, 16, out); break;
     }
 }
 
@@ -81,42 +93,30 @@ void moveCut(Slices& s, int i, int32_t delta) {
     s.start[i] = (uint32_t)std::clamp<int64_t>((int64_t)s.start[i] + delta, lo, hi);
 }
 
-void overview(const SampleBuf& buf, uint8_t* cols, int n) {
-    if (!buf.data || !buf.frames || n <= 0) {
-        for (int i = 0; i < n; ++i) cols[i] = 0;
-        return;
-    }
+void overview(const Peaks& p, uint8_t* cols, int n) {
+    const uint32_t hops = (uint32_t)p.level.size();
     for (int c = 0; c < n; ++c) {
-        const uint32_t a = (uint32_t)((uint64_t)buf.frames * c / n);
-        const uint32_t b = std::max(a + 1, (uint32_t)((uint64_t)buf.frames * (c + 1) / n));
-        cols[c] = (uint8_t)(peakOf(buf, a, std::min(b, buf.frames)) * 100 / 32768);
+        const uint32_t a = (uint32_t)((uint64_t)hops * c / n), b = std::max(a + 1, (uint32_t)((uint64_t)hops * (c + 1) / n));
+        uint32_t peak = 0;
+        for (uint32_t h = a; h < std::min(b, hops); ++h) peak = std::max<uint32_t>(peak, p.level[h]);
+        cols[c] = (uint8_t)(peak * 100 / 32768);
     }
 }
 
-void trimTake(SampleBuf& buf) {
-    const uint32_t ch = buf.channels == 2 ? 2 : 1;
-    auto level = [&](uint32_t f) {
-        int v = std::abs((int)buf.data[f * ch]);
-        return ch == 2 ? std::max(v, std::abs((int)buf.data[f * ch + 1])) : v;
-    };
+Trim trimTake(const Peaks& p) {
+    Trim t;
+    t.end = p.frames;
     int peak = 0;
-    for (uint32_t f = 0; f < buf.frames; ++f) peak = std::max(peak, level(f));
-    if (peak < 200) return;   // nothing but noise: as it is
-    const uint32_t lead = buf.rate / 330, rest = buf.rate / 40;   // 3 ms, 25 ms
-    uint32_t a = 0, b = buf.frames;
-    while (a < b && level(a) < peak / 25) ++a;
-    while (b > a && level(b - 1) < peak / 100) --b;
-    a = a > lead ? a - lead : 0;
-    b = std::min(buf.frames, b + rest);
-    const float g = 29200.0f / (float)peak;
-    const uint32_t n = b - a, in = std::min<uint32_t>(n / 4, 32), out = std::min<uint32_t>(n / 4, rest / 2);
-    for (uint32_t f = 0; f < n; ++f) {
-        float e = g;
-        if (f < in) e *= (float)f / (float)in;
-        if (n - f <= out) e *= (float)(n - f) / (float)out;
-        for (uint32_t c = 0; c < ch; ++c) buf.data[f * ch + c] = (int16_t)((float)buf.data[(a + f) * ch + c] * e);
-    }
-    buf.frames = n;
+    for (uint16_t l : p.level) peak = std::max<int>(peak, l);
+    if (peak < 200) return t;   // nothing but noise: as it is
+    size_t a = 0, b = p.level.size();
+    while (a < b && p.level[a] < peak / 25) ++a;
+    while (b > a && p.level[b - 1] < peak / 100) --b;
+    const uint32_t lead = p.rate / 330, rest = p.rate / 40, from = (uint32_t)a * p.hop;   // 3 ms, 25 ms
+    t.start = from > lead ? from - lead : 0;
+    t.end = std::min(p.frames, (uint32_t)b * p.hop + rest);
+    t.gain = 29200.0f / (float)peak;
+    return t;
 }
 
 void slicesToSet(const SampleBuf* buf, const Slices& s, SoundSet& out) {

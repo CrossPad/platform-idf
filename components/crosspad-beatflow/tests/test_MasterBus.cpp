@@ -108,13 +108,13 @@ TEST_CASE("MasterBus: CISZA is silent, TAPE STOP comes to rest, a stutter goes o
 TEST_CASE("trimTake: the silence round a hit goes, and it is as loud as it can be", "[beatflow]") {
     std::vector<int16_t> d(44100, 5);
     for (int i = 0; i < 4000; ++i) d[(size_t)(20000 + i)] = (int16_t)(6000 * std::sin(i * 0.1) * std::exp(-i / 900.0));
-    SampleBuf b{d.data(), 44100, 1, 44100};
-    trimTake(b);
-    CHECK(b.frames < 7000);
-    CHECK(b.frames > 2500);
-    int peak = 0, first = 0;
-    for (uint32_t i = 0; i < b.frames; ++i) peak = std::max(peak, std::abs((int)d[i]));
-    while (std::abs((int)d[(size_t)first]) < peak / 20) ++first;
-    CHECK(peak > 28000);
-    CHECK(first < 200);
+    Peaks p;
+    p.begin(44100, 44100, 64);
+    p.add(d.data(), 44100, 1);
+    const Trim t = trimTake(p);
+    CHECK(t.start <= 20000);
+    CHECK(t.start > 19700);
+    CHECK(t.end >= 23500);
+    CHECK(t.end < 26000);
+    CHECK(std::fabs(t.gain - 29200.0f / 5890.0f) < 0.2f);
 }

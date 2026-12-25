@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "BeatFlowWorker.hpp"
 
+#include "beatflow/CardSound.hpp"
 #include "beatflow/Export.hpp"
-#include "beatflow/WavLoad.hpp"
 
 #include <crosspad/instrument/IInstrumentHost.hpp>
 #include <crosspad/kit/IKitManager.hpp>
@@ -11,6 +11,8 @@
 #include <crosspad/kit/KitPathUtils.hpp>
 #include <crosspad/platform/IFileSystem.hpp>
 #include <crosspad/platform/PlatformServices.hpp>
+#include <crosspad/sampler/BlockPool.hpp>
+#include <crosspad/sampler/SampleStore.hpp>
 #include <crosspad/sampler/SamplerKit.hpp>
 
 #include <algorithm>
@@ -27,6 +29,13 @@
   #include <freertos/idf_additions.h>
   #include <freertos/semphr.h>
   #include <freertos/task.h>
+
+/* The sampler engine's side of the card: its streaming task (audio_bg) takes
+ * Beat Flow's voices along, its reader keeps the files open between refills
+ * and bounces them into PSRAM. main/audio/audio_module.cpp, main/sample_player_port.cpp. */
+extern "C" void audio_bg_set_pass(void (*pass)(void));
+extern "C" uint32_t sample_port_pread(const char* path, uint32_t offset, void* dst, uint32_t bytes);
+void sample_player_port_forget_dir(const char* dir);
 #else
   #include "FreeRTOS.h"
   #include "semphr.h"
@@ -39,11 +48,16 @@ namespace {
 
 constexpr const char* kInstrumentsDir = "/crosspad/pitchplay";   // Pitch Play's library
 constexpr uint32_t kStackBytes = 16384;
-constexpr uint32_t kMaxDrumFrames = 10 * 48000;     // a pad's sample: 10 s at most
-constexpr uint32_t kMaxZoneFrames = 8 * 48000;      // an instrument's zone: 8 s
-constexpr uint32_t kMaxSampleFrames = 20 * 44100;   // the SAMPLE: 20 s (3.5 MB stereo)
+constexpr uint32_t kMaxSampleFrames = 180 * 44100;  // SLICER's sample: three minutes, the time its level takes to read
+/* What the sounds hold of the memory: their heads, or all of them where they
+ * are short. A head is halved until the kit fits, 16 kB (0.09 s) at the least. */
+constexpr uint32_t kHeadBytes = 128 * 1024;         // 0.74 s of stereo
+constexpr uint32_t kDrumBudget = 1300 * 1024, kNoteBudget = 500 * 1024, kSampleBudget = 1300 * 1024;
+/* The rings of the voices past their heads: 16 kB blocks, six a voice, a page each. */
+constexpr uint32_t kBlockBytes = 16384, kRings = 10;
 constexpr uint8_t  kDefaultRoot = 36;               // SINE 808's note: C1
 constexpr size_t   kUiReserve = 512 * 1024;         // PSRAM left to the screen whatever loads
+constexpr size_t   kFreezeReserve = 1536 * 1024;    // and to the sounds as well by a freeze, which can be long
 
 enum : uint32_t {
     kJobScan = 1u << 0, kJobKit = 1u << 1, kJobBass = 1u << 2, kJobSample = 1u << 3, kJobChop = 1u << 4,
@@ -52,16 +66,18 @@ enum : uint32_t {
     kJobHand = 1u << 14,
 };
 
-void* psramAlloc(size_t n) {
+void* psramAllocLeaving(size_t n, size_t reserve) {
 #if defined(ESP_PLATFORM)
     /* A sound too many is left out, not taken from the screen: LVGL lives in
      * the same memory and a failed allocation there is a panic. */
-    if (heap_caps_get_free_size(MALLOC_CAP_SPIRAM) < n + kUiReserve) return nullptr;
+    if (heap_caps_get_free_size(MALLOC_CAP_SPIRAM) < n + reserve) return nullptr;
     return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
 #else
+    (void)reserve;
     return std::malloc(n);
 #endif
 }
+void* psramAlloc(size_t n) { return psramAllocLeaving(n, kUiReserve); }
 void psramFree(void* p) {
 #if defined(ESP_PLATFORM)
     heap_caps_free(p);
@@ -69,7 +85,7 @@ void psramFree(void* p) {
     std::free(p);
 #endif
 }
-const Allocator kPsram{psramAlloc, psramFree};
+const Allocator kFreezeMem{[](size_t n) { return psramAllocLeaving(n, kFreezeReserve); }, psramFree};
 
 uint32_t psramFreeBytes() {
 #if defined(ESP_PLATFORM)
@@ -77,6 +93,88 @@ uint32_t psramFreeBytes() {
 #else
     return 0;
 #endif
+}
+
+/// @p most, or what there is of it.
+uint32_t budget(uint32_t most) {
+#if defined(ESP_PLATFORM)
+    const uint32_t free = psramFreeBytes();
+    return std::min<uint32_t>(most, free > kUiReserve ? free - kUiReserve : 0);
+#else
+    return most;
+#endif
+}
+
+/* Internal RAM: the pool counts with read-modify-write atomics and its lock is
+ * a critical section, as the engine's own. */
+crosspad::BlockPool s_pool;
+RamSampler* s_streamed = nullptr;       // the live one: audio_bg fills its rings
+
+#if defined(ESP_PLATFORM)
+portMUX_TYPE s_poolMux = portMUX_INITIALIZER_UNLOCKED;
+constexpr CardRead kStreamRead = sample_port_pread;
+#else
+constexpr CardRead kStreamRead = readFileAt;
+#endif
+
+bool startPool() {
+    crosspad::BlockPool::Config c;
+    c.blockBytes = kBlockBytes;
+    c.pageBytes = kBlockBytes * RamSampler::kRingBlocks;
+    c.maxPages = kRings;
+    c.alloc = [](size_t n, void*) { return psramAlloc(n); };
+    c.free = [](void* p, void*) { psramFree(p); };
+#if defined(ESP_PLATFORM)
+    c.lock = [](void*) { portENTER_CRITICAL(&s_poolMux); };
+    c.unlock = [](void*) { portEXIT_CRITICAL(&s_poolMux); };
+#endif
+    return s_pool.configure(c) && s_pool.reserve(kRings * RamSampler::kRingBlocks) > 0;
+}
+
+/// The files of @p folder let go of, so one there can be replaced.
+void forgetFiles(const std::string& folder) {
+#if defined(ESP_PLATFORM)
+    sample_player_port_forget_dir(folder.c_str());
+#else
+    (void)folder;
+#endif
+}
+
+/// @p b holds @p f from frame @p at on: @p frames of it, or fewer when memory is short.
+bool holdFrames(const WavFile& f, uint32_t at, uint32_t frames, SampleBuf& b) {
+    const uint32_t frameBytes = f.channels * 2u;
+    frames = std::min(frames, f.frames - std::min(at, f.frames));
+    for (; frames >= 2; frames /= 2) {
+        auto* d = static_cast<int16_t*>(psramAlloc((size_t)frames * frameBytes));
+        if (!d) {
+            if (frames * frameBytes <= 16384) return false;
+            continue;
+        }
+        const uint32_t got = readFrames(f, readFileAt, at, frames, d);
+        if (got < 2) { psramFree(d); return false; }
+        b.data = d;
+        b.frames = f.frames;
+        b.channels = f.channels;
+        b.rate = f.rate;
+        b.file = &f;
+        b.at = at;
+        b.held = got;
+        return true;
+    }
+    return false;
+}
+
+void dropFrames(SampleBuf& b) {
+    psramFree(b.data);
+    b = SampleBuf{};
+}
+
+/// The head each of @p n sounds of @p bytes gets out of @p most.
+uint32_t headFor(const uint32_t* bytes, uint16_t n, uint32_t most) {
+    crosspad::HeadPlan plan;
+    plan.headBytes = kHeadBytes;
+    plan.budgetBytes = budget(most);
+    return plan.resolve(bytes, n);
 }
 
 std::string lower(std::string s) {
@@ -136,7 +234,7 @@ bool swapIn(const std::string& path) {
 
 /* A loop's crossfade written into the sample: the frames before its end
  * become the frames before its start, so going round has no seam. */
-void bakeLoopFade(SampleBuf& b, uint32_t start, uint32_t end, uint32_t fade) {
+void bakeLoopFade(SampleBuf& b, uint32_t start, uint32_t end, uint32_t fade) {   // b holds its frames from 0
     fade = std::min({fade, start, end - start});
     const uint32_t ch = b.channels == 2 ? 2 : 1;
     for (uint32_t i = 0; i < fade; ++i) {
@@ -178,6 +276,9 @@ bool synth808(SampleBuf& out) {
 bool Worker::start(BeatPlayer& player) {
     if (task_) return true;
     player_ = &player;
+    if (!startPool()) std::printf("[BeatFlow] no memory to stream from the card\n");
+    player.sampler().setCard(&s_pool, kStreamRead);
+    s_streamed = &player.sampler();
     lock_ = xSemaphoreCreateMutex();
     if (!lock_) return false;
     TaskHandle_t t = nullptr;
@@ -190,6 +291,9 @@ bool Worker::start(BeatPlayer& player) {
 #endif
     if (ok != pdPASS) return false;
     task_ = t;
+#if defined(ESP_PLATFORM)
+    audio_bg_set_pass([] { s_streamed->serviceStreams(); });
+#endif
     return true;
 }
 
@@ -202,6 +306,10 @@ void Worker::post(uint32_t bit) {
     if (task_) xTaskNotifyGive((TaskHandle_t)task_);
 }
 
+void Worker::stream() {
+    if (s_streamed) s_streamed->serviceStreams();
+}
+
 void Worker::scanLists() { post(kJobScan); }
 
 void Worker::loadKit(int index) {
@@ -212,7 +320,7 @@ void Worker::loadKit(int index) {
 }
 
 void Worker::loadPad(uint8_t pad, const std::string& path, bool take) {
-    if (pad >= SoundSet::kSounds || path.empty()) return;
+    if (pad >= SoundSet::kSounds) return;
     xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
     reqPads_.push_back(PadJob{pad, path, take});
     xSemaphoreGive((SemaphoreHandle_t)lock_);
@@ -477,11 +585,56 @@ void Worker::publishDrums(int next) {
     drumsAt_ = next;
 }
 
+/* The cuts' heads: one where every slice begins, and the start for the sample
+ * played uncut. A cut that has not moved keeps the head it had. */
+bool Worker::holdCuts(const Slices& cuts) {
+    uint32_t starts[Slices::kMax + 1] = {0}, bytes[Slices::kMax + 1];
+    uint16_t n = 1;
+    for (int i = 0; i < cuts.count; ++i)
+        if (cuts.start[i]) starts[n++] = cuts.start[i];
+    const uint32_t frameBytes = sampleFile_->channels * 2u;
+    for (uint16_t i = 0; i < n; ++i) bytes[i] = (sampleFile_->frames - starts[i]) * frameBytes;
+    const uint32_t head = headFor(bytes, n, kSampleBudget) / frameBytes;
+    std::vector<std::shared_ptr<SampleBuf>> next;
+    for (uint16_t i = 0; i < n; ++i) {
+        std::shared_ptr<SampleBuf> b;
+        for (const auto& have : cutHeads_)
+            if (have->at == starts[i]) b = have;
+        if (!b) {
+            b = std::shared_ptr<SampleBuf>(new SampleBuf(), [](SampleBuf* p) { dropFrames(*p); delete p; });
+            if (!holdFrames(*sampleFile_, starts[i], head, *b)) return false;
+            b->rate = sampleRate_;
+        }
+        next.push_back(std::move(b));
+    }
+    nextHeads_.swap(next);
+    return true;
+}
+
 void Worker::publishSlices() {
     const int next = slicesAt_ ^ 1;
-    slicesToSet(&sampleBuf_, view_.slices, slices_[next]);
-    attach(kSample, sampleBuf_.data ? &slices_[next] : nullptr);
+    SoundSet& set = slices_[next];
+    if (sampleBuf_.data) {               // short enough to be held whole
+        slicesToSet(&sampleBuf_, view_.slices, set);
+    } else if (sampleFile_) {
+        if (!holdCuts(view_.slices)) {   // the old heads first, then: a moment's silence rather than no sound
+            detach(kSample);
+            cutHeads_.clear();
+            holdCuts(view_.slices);
+        }
+        slicesToSet(nullptr, view_.slices, set);
+        auto at = [this](uint32_t start) {
+            for (const auto& b : nextHeads_)
+                if (b->at == start) return (const SampleBuf*)b.get();
+            return (const SampleBuf*)nullptr;
+        };
+        set.whole.buf = at(0);
+        for (int i = 0; i < view_.slices.count; ++i) set.pad[i].buf = at(view_.slices.start[i]);
+    }
+    attach(kSample, sampleFile_ ? &set : nullptr);
     slicesAt_ = next;
+    cutHeads_.swap(nextHeads_);
+    nextHeads_.clear();
 }
 
 // ── lists ────────────────────────────────────────────────────────────────
@@ -590,9 +743,11 @@ bool Worker::doLoadKit(int index) {
     }
     detach(kDrums);
     for (auto& b : drumBuf_) {
-        if (b) freeWav(*b, kPsram);
-        b.reset(new SampleBuf());
+        if (b) dropFrames(b->buf);
+        b.reset(new CardSound());
     }
+    /* Every header first: how much of each is held depends on them all. */
+    uint32_t bytes[SoundSet::kSounds] = {};
     SoundSet& set = drums_[drumsAt_];
     set = SoundSet{};
     int loaded = 0;
@@ -602,19 +757,31 @@ bool Worker::doLoadKit(int index) {
         if (pad.samples.empty() || pad.samples[0].sample.empty()) continue;
         const crosspad::SampleSlot& slot = pad.samples[0];
         const std::string path = crosspad::kitFsPath(crosspad::resolveKitSamplePath(kit->path, slot.sample));
-        if (!loadWav(crosspad::getFileSystem(), path, *drumBuf_[p], kPsram, kMaxDrumFrames, &why)) {
+        WavFile& f = drumBuf_[p]->file;
+        if (!openWav(path, f, &why)) {
             std::printf("[BeatFlow] pad %d: %s (%s)\n", p + 1, why.c_str(), path.c_str());
             continue;
         }
         Sound& s = set.pad[p];
-        s.buf = drumBuf_[p].get();
-        s.start = slot.start < s.buf->frames ? slot.start : 0;
-        s.end = slot.end > s.start && slot.end <= s.buf->frames ? slot.end : 0;
+        s.start = slot.start < f.frames ? slot.start : 0;
+        s.end = slot.end > s.start && slot.end <= f.frames ? slot.end : f.frames;
+        bytes[p] = (s.end - s.start) * f.channels * 2;
         s.gain = crosspad::SamplerKit::volumeToGain(pad.volume);
         s.pan = crosspad::SamplerKit::panToBalance(pad.pan + 64);
         s.ratio = pad.pitch ? std::pow(2.0f, (float)pad.pitch / 12.0f) : 1.0f;
         s.choke = (uint8_t)std::clamp(pad.choke_group, 0, 7);
-        ++loaded;
+    }
+    const uint32_t head = headFor(bytes, SoundSet::kSounds, kDrumBudget);
+    for (int p = 0; p < SoundSet::kSounds; ++p) {
+        if (!bytes[p]) continue;
+        CardSound& c = *drumBuf_[p];
+        Sound& s = set.pad[p];
+        if (holdFrames(c.file, s.start, std::min(head, bytes[p]) / (c.file.channels * 2u), c.buf)) {
+            s.buf = &c.buf;
+            ++loaded;
+        } else {
+            std::printf("[BeatFlow] pad %d: no memory or an unreadable file\n", p + 1);
+        }
         xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
         view_.progress = (uint8_t)((p + 1) * 100 / SoundSet::kSounds);
         touch();
@@ -634,27 +801,60 @@ bool Worker::doLoadKit(int index) {
     return loaded > 0;
 }
 
+/// Pad @p p without a sound: the kit's own does not come back until a kit is loaded.
+void Worker::doEmptyPad(uint8_t p) {
+    const int next = drumsAt_ ^ 1;
+    drums_[next] = drums_[drumsAt_];
+    drums_[next].pad[p] = Sound{};
+    publishDrums(next);
+    if (drumBuf_[p]) dropFrames(drumBuf_[p]->buf);
+    padFrom_[p].clear();
+    xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
+    view_.ownPads |= (uint16_t)(1u << p);
+    view_.padName[p] = "-";
+    ++view_.padsRev;
+    touch();
+    xSemaphoreGive((SemaphoreHandle_t)lock_);
+}
+
 /* The rest of the kit plays on: the pad's new sound goes in with a new set,
  * and its old one is freed once the render has let go of it. */
 bool Worker::doLoadPad(const PadJob& job, const std::string& name) {
     const uint8_t p = job.pad;
+    if (job.path.empty()) {
+        doEmptyPad(p);
+        return true;
+    }
     setBusy("wczytuję pad");
-    std::unique_ptr<SampleBuf> buf(new SampleBuf());
+    std::unique_ptr<CardSound> c(new CardSound());
     std::string why;
-    if (!loadWav(crosspad::getFileSystem(), job.path, *buf, kPsram, kMaxDrumFrames, &why)) {
+    if (!openWav(job.path, c->file, &why)) {
         done("pad " + std::to_string(p + 1) + ": " + why);
         return false;
     }
-    if (job.take) trimTake(*buf);
+    Trim t;
+    t.end = c->file.frames;
+    if (job.take) {
+        Peaks peaks;
+        if (readPeaks(c->file, peaks, 64)) t = trimTake(peaks);
+    }
+    const uint32_t frameBytes = c->file.channels * 2u, bytes = (t.end - t.start) * frameBytes;
+    if (!holdFrames(c->file, t.start, std::min(headFor(&bytes, 1, kHeadBytes), bytes) / frameBytes, c->buf)) {
+        done("pad " + std::to_string(p + 1) + ": za mało pamięci");
+        return false;
+    }
     const int next = drumsAt_ ^ 1;
     drums_[next] = drums_[drumsAt_];
     Sound s;
-    s.buf = buf.get();
+    s.buf = &c->buf;
+    s.start = t.start;
+    s.end = t.end;
+    s.gain = t.gain;
     s.choke = drums_[next].pad[p].choke;   // a hat stays a hat
     drums_[next].pad[p] = s;
     publishDrums(next);
-    if (drumBuf_[p]) freeWav(*drumBuf_[p], kPsram);
-    drumBuf_[p] = std::move(buf);
+    if (drumBuf_[p]) dropFrames(drumBuf_[p]->buf);
+    drumBuf_[p] = std::move(c);
     padFrom_[p] = job.take ? std::string() : job.path;
     xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
     view_.ownPads |= (uint16_t)(1u << p);
@@ -674,13 +874,13 @@ bool Worker::doLoadInstrument(uint8_t track, int index) {
     auto& bufs = noteBuf_[n];
     SoundSet& set = notes_[n];
     detach(track);
-    for (auto& b : bufs) freeWav(b, kPsram);
+    for (auto& b : bufs) dropFrames(b.buf);
     set = SoundSet{};
     set.pitched = true;
     int zones = 0;
     if (e.path.empty()) {
-        if (synth808(bufs[0])) {
-            set.pad[0].buf = &bufs[0];
+        if (synth808(bufs[0].buf)) {
+            set.pad[0].buf = &bufs[0].buf;
             set.pad[0].root = kDefaultRoot;
             zones = 1;
         }
@@ -692,22 +892,35 @@ bool Worker::doLoadInstrument(uint8_t track, int index) {
             const crosspad::InstrumentSpec& ins = kit->instrument;
             set.releaseFrames = (uint32_t)ins.releaseMs * 44;
             std::string why;
+            uint32_t left = budget(kNoteBudget);
+            const uint32_t count = (uint32_t)std::clamp<size_t>(ins.zones.size(), 1, SoundSet::kSounds);
             for (const crosspad::InstrumentZoneSpec& z : ins.zones) {
                 if (zones >= SoundSet::kSounds) break;
                 const std::string path = crosspad::kitFsPath(crosspad::resolveKitSamplePath(kit->path, z.sample));
-                SampleBuf& b = bufs[zones];
-                if (!loadWav(crosspad::getFileSystem(), path, b, kPsram, kMaxZoneFrames, &why)) {
+                CardSound& c = bufs[zones];
+                if (!openWav(path, c.file, &why)) {
                     std::printf("[BeatFlow] zone %s: %s\n", path.c_str(), why.c_str());
                     continue;
                 }
+                const WavFile& f = c.file;
+                const uint32_t frameBytes = f.channels * 2u;
                 Sound& s = set.pad[zones];
-                s.buf = &b;
                 s.root = z.root >= 0.0f ? z.root : (float)ins.baseNote;
-                s.start = z.start < b.frames ? z.start : 0;
-                if (z.loopEnd > z.loopStart && z.loopEnd <= b.frames) {
+                s.start = z.start < f.frames ? z.start : 0;
+                /* A note going round stays in memory, with what it is let go
+                 * into; where that does not fit it plays once, from the card. */
+                const uint32_t tail = std::min<uint64_t>(f.frames, (uint64_t)z.loopEnd + 4ull * set.releaseFrames + 16);
+                const bool loops = z.loopEnd > z.loopStart && z.loopEnd < f.frames && tail * frameBytes <= left;
+                const uint32_t at = loops ? 0 : s.start;
+                const uint32_t want = loops ? tail : std::min(kHeadBytes, std::max<uint32_t>(left / count, 16384)) / frameBytes;
+                if (!holdFrames(f, at, want, c.buf)) continue;
+                s.buf = &c.buf;
+                left -= std::min(left, c.buf.held * frameBytes);
+                if (loops && c.buf.held == tail) {
                     s.loopStart = z.loopStart;
                     s.loopEnd = z.loopEnd;
-                    bakeLoopFade(b, z.loopStart, z.loopEnd, z.loopXfade);
+                    s.end = tail;
+                    bakeLoopFade(c.buf, z.loopStart, z.loopEnd, z.loopXfade);
                 }
                 ++zones;
             }
@@ -725,8 +938,7 @@ bool Worker::doLoadInstrument(uint8_t track, int index) {
 bool Worker::doLoadSample(const std::string& path, const Slices* cuts, ChopMode mode) {
     if (path.empty()) return false;
     setBusy("wczytuję sample");
-    detach(kSample);
-    freeWav(sampleBuf_, kPsram);
+    dropSample();
     std::string why, wav = path, name = baseName(path);
     /* A Slicer kit: its loop, its cuts, and its PITCH as the loop's rate. */
     Slices kitCuts;
@@ -749,27 +961,30 @@ bool Worker::doLoadSample(const std::string& path, const Slices* cuts, ChopMode 
             cuts = &kitCuts;
         }
     }
-    /* What fits: the largest free block less a margin for the screen, taken as stereo. */
-    uint32_t maxFrames = kMaxSampleFrames;
-#if defined(ESP_PLATFORM)
-    const size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
-    const size_t room = largest > kUiReserve ? largest - kUiReserve : 0;
-    maxFrames = std::min<uint32_t>(maxFrames, (uint32_t)(room / 4));
-#endif
-    const bool ok = maxFrames > 4410 &&
-                    loadWav(crosspad::getFileSystem(), wav, sampleBuf_, kPsram, maxFrames, &why);
-    if (maxFrames <= 4410) why = "za mało pamięci na sample";
-    if (ok && kitPitch) sampleBuf_.rate = (uint32_t)std::lround(sampleBuf_.rate * std::pow(2.0, kitPitch / 12.0));
+    std::unique_ptr<WavFile> f(new WavFile());
+    Slices first;
+    const bool ok = openWav(wav, *f, &why);
+    if (ok) {
+        f->frames = std::min(f->frames, kMaxSampleFrames);
+        sampleRate_ = kitPitch ? (uint32_t)std::lround(f->rate * std::pow(2.0, kitPitch / 12.0)) : f->rate;
+        if (cuts && cuts->count && cuts->end && cuts->end <= f->frames && cuts->start[cuts->count - 1] < cuts->end) first = *cuts;
+        else cuts = nullptr;
+        const uint32_t bytes = f->frames * f->channels * 2u;
+        if (bytes <= budget(kSampleBudget) && holdFrames(*f, 0, f->frames, sampleBuf_)) {
+            if (sampleBuf_.held < f->frames) dropFrames(sampleBuf_);
+            sampleBuf_.rate = sampleRate_;
+        }
+        sampleFile_ = std::move(f);
+        if (!cuts) chopEqual(sampleFile_->frames, mode == ChopMode::Equal8 ? 8 : 16, first);
+    }
     xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
     view_.hasSample = ok;
     view_.chopMode = mode;
     if (ok) {
-        if (cuts && cuts->count && cuts->end && cuts->end <= sampleBuf_.frames &&
-            cuts->start[cuts->count - 1] < cuts->end) view_.slices = *cuts;
-        else chop(sampleBuf_, mode, view_.slices);
-        overview(sampleBuf_, view_.wave, (int)sizeof view_.wave);
-        view_.sampleFrames = sampleBuf_.frames;
-        view_.sampleSeconds = (float)sampleBuf_.frames / (float)sampleBuf_.rate;
+        view_.slices = first;
+        view_.sampleFrames = sampleFile_->frames;
+        view_.sampleSeconds = (float)sampleFile_->frames / (float)sampleRate_;
+        std::memset(view_.wave, 0, sizeof view_.wave);
         view_.sampleName = name;
     } else {
         view_.slices = Slices{};
@@ -780,23 +995,61 @@ bool Worker::doLoadSample(const std::string& path, const Slices* cuts, ChopMode 
     }
     xSemaphoreGive((SemaphoreHandle_t)lock_);
     sampleFrom_ = ok ? path : std::string();
-    if (ok) publishSlices();
+    if (ok) {
+        publishSlices();        // plays from here on; its picture and AUTO's cuts take a read of all of it
+        readPeaks(*sampleFile_, peaks_, 256);
+        xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
+        overview(peaks_, view_.wave, (int)sizeof view_.wave);
+        if (!cuts) chop(peaks_, mode, view_.slices);
+        touch();
+        xSemaphoreGive((SemaphoreHandle_t)lock_);
+        if (!cuts && mode == ChopMode::Auto) publishSlices();
+    }
     done(ok ? "SLICER: " + name : "SLICER: " + why);
     return ok;
 }
 
+/// The level of all of @p f, read through once; the busy line counts it.
+bool Worker::readPeaks(const WavFile& f, Peaks& out, uint32_t hop) {
+    constexpr uint32_t kPiece = 32768;    // bytes
+    std::unique_ptr<uint8_t, void (*)(void*)> piece(static_cast<uint8_t*>(psramAlloc(kPiece)), psramFree);
+    out.begin(f.frames, f.rate, hop);
+    if (!piece) return false;
+    auto* pcm = reinterpret_cast<int16_t*>(piece.get());
+    const uint32_t each = kPiece / (f.channels * 2u);   // a power of two: whole hops
+    for (uint32_t at = 0; at < f.frames;) {
+        const uint32_t got = readFrames(f, readFileAt, at, each, pcm);
+        if (!got) return false;
+        out.add(pcm, got, f.channels);
+        at += got;
+        xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
+        view_.progress = (uint8_t)((uint64_t)at * 100 / f.frames);
+        touch();
+        xSemaphoreGive((SemaphoreHandle_t)lock_);
+    }
+    return true;
+}
+
+void Worker::dropSample() {
+    detach(kSample);
+    if (sampleBuf_.data) dropFrames(sampleBuf_);
+    cutHeads_.clear();
+    sampleFile_.reset();
+    peaks_ = Peaks{};
+}
+
 void Worker::doRechop(ChopMode mode) {
-    if (!sampleBuf_.data) return;
+    if (!sampleFile_) return;
     xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
     view_.chopMode = mode;
-    chop(sampleBuf_, mode, view_.slices);
+    chop(peaks_, mode, view_.slices);
     touch();
     xSemaphoreGive((SemaphoreHandle_t)lock_);
     publishSlices();
 }
 
 void Worker::doMoveCut(int slice, int32_t frames) {
-    if (!sampleBuf_.data) return;
+    if (!sampleFile_) return;
     xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
     beatflow::moveCut(view_.slices, slice, frames);
     touch();
@@ -805,7 +1058,7 @@ void Worker::doMoveCut(int slice, int32_t frames) {
 }
 
 void Worker::doSetCuts(const Slices& cuts) {
-    if (!sampleBuf_.data || !cuts.count) return;
+    if (!sampleFile_ || !cuts.count) return;
     xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
     view_.chopMode = ChopMode::Hand;
     view_.slices = cuts;
@@ -815,8 +1068,7 @@ void Worker::doSetCuts(const Slices& cuts) {
 }
 
 void Worker::doClearSample() {
-    detach(kSample);
-    freeWav(sampleBuf_, kPsram);
+    dropSample();
     sampleFrom_.clear();
     xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
     view_.hasSample = false;
@@ -851,7 +1103,7 @@ void Worker::doSave(const BeatMeta& in, bool quiet) {
     meta.kit = kitPath_;
     meta.bass = notePath_[0];
     meta.pitch = notePath_[1];
-    meta.hasSample = sampleBuf_.data != nullptr;
+    meta.hasSample = sampleFile_ != nullptr;
     meta.sampleFrom = view_.sampleName;
     meta.chopMode = view_.chopMode;
     meta.slices = view_.slices;
@@ -871,12 +1123,19 @@ void Worker::doSave(const BeatMeta& in, bool quiet) {
     }
     /* The sample only when it is not the one already there (an opened beat's). */
     const std::string wav = folder + "/sample.wav";
-    if (ok && meta.hasSample && sampleFrom_ != wav) ok = writeWav((wav + ".part").c_str(), sampleBuf_);
+    if (ok && meta.hasSample && sampleFrom_ != wav) ok = copyWav(*sampleFile_, 0, 0, 1.0f, sampleRate_, (wav + ".part").c_str());
+    if (ok && (meta.ownPads || meta.hasSample)) forgetFiles(folder);
     for (int p = 0; ok && p < kPads; ++p) {
         if (!(meta.ownPads & (1u << p))) continue;
         const std::string path = padFile(folder, p);
         if (padFrom_[p] == path) continue;
-        ok = writeWav((path + ".part").c_str(), *drumBuf_[p]) && swapIn(path);
+        const Sound& s = drums_[drumsAt_].pad[p];
+        if (!s.buf) {            // emptied: no file says so
+            fs.remove(path.c_str());
+            padFrom_[p] = path;
+            continue;
+        }
+        ok = copyWav(drumBuf_[p]->file, s.start, s.end, s.gain, drumBuf_[p]->file.rate, (path + ".part").c_str()) && swapIn(path);
         if (ok) padFrom_[p] = path;
     }
     if (ok) {
@@ -888,7 +1147,13 @@ void Worker::doSave(const BeatMeta& in, bool quiet) {
             fs.remove(wav.c_str());
         }
     }
-    if (ok) writeText(root + "/.last", beatFolderName(meta.name));
+    if (ok) {
+        writeText(root + "/.last", beatFolderName(meta.name));
+        /* Opened from what a save cut short had left, and that is replaced now. */
+        if (sampleFile_ && sampleFile_->path == wav + ".bak") doLoadSample(wav, &meta.slices, meta.chopMode);
+        for (int p = 0; p < kPads; ++p)
+            if (drumBuf_[p] && drumBuf_[p]->file.path == padFile(folder, p) + ".bak") doLoadPad(PadJob{(uint8_t)p, padFile(folder, p), false}, meta.padName[p]);
+    }
     xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
     if (ok) {
         view_.folder = folder;
@@ -928,7 +1193,10 @@ void Worker::doOpen(const std::string& folder) {
     const int bass = find(view_.basses, meta.bass);
     if (kit >= 0 && (kit != view_.kit || view_.ownPads)) doLoadKit(kit);
     for (int p = 0; p < kPads; ++p)
-        if (meta.ownPads & (1u << p)) doLoadPad(PadJob{(uint8_t)p, beatFile(padFile(folder, p)), false}, meta.padName[p]);
+        if (meta.ownPads & (1u << p)) {
+            const std::string file = beatFile(padFile(folder, p));
+            doLoadPad(PadJob{(uint8_t)p, crosspad::getFileSystem().exists(file.c_str()) ? file : std::string(), false}, meta.padName[p]);
+        }
     const int pitch = find(view_.pitches, meta.pitch);
     if (bass >= 0 && bass != view_.bass) doLoadInstrument(kBass, bass);
     if (pitch >= 0 && pitch != view_.pitch) doLoadInstrument(kPitch, pitch);
@@ -967,6 +1235,7 @@ void Worker::doExport(const BeatMeta& meta, uint8_t seq) {
     job.beat = beat.get();
     for (uint8_t t = 0; t < kTracks; ++t) job.sets[t] = player_->sampler().acked(t);
     for (int p = 0; p < kPads; ++p) job.pads[p] = meta.pads[p];
+    job.pool = &s_pool;
     job.master = meta.master;
     for (uint8_t t = 0; t < kTracks; ++t)
         job.level[t] = player_->engine().audible(t) ? (float)meta.level[t] / 100.0f : 0.0f;
@@ -1019,11 +1288,12 @@ void Worker::doFreeze(uint8_t track, uint8_t seq) {
     job.beat = beat.get();
     for (uint8_t t = 0; t < kTracks; ++t) job.sets[t] = player_->sampler().acked(t);
     for (int p = 0; p < kPads; ++p) job.pads[p] = pads[p];
+    job.pool = &s_pool;
     job.master.on = false;
     job.rate = player_->rate();
     job.seq = seq;
     std::string why;
-    if (!renderFreeze(job, track, *fz, kPsram, &why)) {
+    if (!renderFreeze(job, track, *fz, kFreezeMem, &why)) {
         delete fz;
         done("zamrożenie: " + why);
         return;

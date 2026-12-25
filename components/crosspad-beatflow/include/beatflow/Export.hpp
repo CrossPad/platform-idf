@@ -8,11 +8,16 @@
 #include "beatflow/BeatEngine.hpp"
 #include "beatflow/MasterBus.hpp"
 #include "beatflow/RamSampler.hpp"
-#include "beatflow/WavLoad.hpp"
+#include "beatflow/CardSound.hpp"
 
 #include <string>
 
 namespace beatflow {
+
+struct Allocator {
+    void* (*alloc)(size_t bytes) = nullptr;
+    void  (*free)(void* p)       = nullptr;
+};
 
 struct ExportJob {
     const BeatData* beat = nullptr;
@@ -22,6 +27,8 @@ struct ExportJob {
     MasterSettings master;
     uint32_t rate  = 44100;
     uint8_t  seq   = 0;      ///< played when the chain is empty
+    crosspad::BlockPool* pool = nullptr;   ///< for the sounds longer than their heads; without it those play their heads
+    CardRead read = readFileAt;
 };
 
 /// Frames the export writes.

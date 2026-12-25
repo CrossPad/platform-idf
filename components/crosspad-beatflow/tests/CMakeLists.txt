@@ -28,7 +28,11 @@ add_executable(beatflow_tests ${TEST_SOURCES}
     ${BF_DIR}/src/Export.cpp
     ${BF_DIR}/src/MasterBus.cpp
     ${BF_DIR}/src/RamSampler.cpp
-    ${BF_DIR}/src/WavLoad.cpp)
+    ${BF_DIR}/src/CardSound.cpp
+    ${CROSSPAD_CORE_DIR}/src/platform/FileSystem.cpp
+    ${CROSSPAD_CORE_DIR}/src/platform/PosixFileSystem.cpp
+    ${CROSSPAD_CORE_DIR}/src/sampler/BlockPool.cpp
+    ${CROSSPAD_CORE_DIR}/src/sampler/StreamWindow.cpp)
 target_include_directories(beatflow_tests PRIVATE ${BF_DIR}/include ${CROSSPAD_CORE_DIR}/include ${ARDUINOJSON_DIR})
 target_link_libraries(beatflow_tests PRIVATE Catch2::Catch2WithMain)
 target_compile_options(beatflow_tests PRIVATE -Wall -Wextra)

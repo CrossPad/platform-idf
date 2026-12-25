@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "beatflow/Export.hpp"
 
+#include "beatflow/BeatFile.hpp"
 #include "beatflow/BeatPlayer.hpp"
 
 #include <algorithm>
 #include <cstdio>
-#include <cstring>
 #include <memory>
 #include <new>
 
@@ -14,23 +14,10 @@ namespace beatflow {
 namespace {
 constexpr uint32_t kPiece = 512;   // frames a block
 
-void put16(uint8_t* p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
-void put32(uint8_t* p, uint32_t v) { for (int i = 0; i < 4; ++i) p[i] = (uint8_t)(v >> (8 * i)); }
-
-void wavHeader(uint8_t* h, uint32_t rate, uint32_t frames) {
-    const uint32_t bytes = frames * 4;
-    std::memcpy(h, "RIFF", 4);
-    put32(h + 4, 36 + bytes);
-    std::memcpy(h + 8, "WAVEfmt ", 8);
-    put32(h + 16, 16);
-    put16(h + 20, 1);
-    put16(h + 22, 2);
-    put32(h + 24, rate);
-    put32(h + 28, rate * 4);
-    put16(h + 32, 4);
-    put16(h + 34, 16);
-    std::memcpy(h + 36, "data", 4);
-    put32(h + 40, bytes);
+/// A block, and what its voices will read next: off the clock nobody else streams for them.
+void renderPiece(BeatPlayer& p, float* mix, uint32_t n) {
+    p.render(mix, n);
+    while (p.sampler().serviceStreams()) {}
 }
 } // namespace
 
@@ -62,6 +49,7 @@ bool exportBeat(const ExportJob& job, const char* path, ExportProgress progress,
     std::unique_ptr<BeatPlayer> player(new (std::nothrow) BeatPlayer(*engine));
     if (!player) return fail("not enough memory to export");
     player->setRate(job.rate);
+    player->sampler().setCard(job.pool, job.read);
     player->setClickEnabled(false);
     for (uint8_t p = 0; p < kPads; ++p) player->sampler().setPadMix(p, job.pads[p]);
     player->master().set(job.master);
@@ -94,7 +82,7 @@ bool exportBeat(const ExportJob& job, const char* path, ExportProgress progress,
     const uint32_t music = musicFrames(job);
     const uint32_t total = music + job.rate;
     uint8_t hdr[44];
-    wavHeader(hdr, job.rate, total);
+    wavHeader(hdr, 2, job.rate, total);
     bool ok = std::fwrite(hdr, 1, sizeof hdr, f) == sizeof hdr;
     float mix[kPiece * 2];
     int16_t pcm[kPiece * 2];
@@ -110,7 +98,7 @@ bool exportBeat(const ExportJob& job, const char* path, ExportProgress progress,
         }
         const uint32_t n = std::min(kPiece, (done < music ? music : total) - done);
         std::fill(mix, mix + n * 2, 0.0f);
-        player->render(mix, n);
+        renderPiece(*player, mix, n);
         for (uint32_t i = 0; i < n * 2; ++i) {
             const float x = std::clamp(mix[i], -1.0f, 1.0f);
             pcm[i] = (int16_t)(x * 32767.0f);
@@ -123,6 +111,7 @@ bool exportBeat(const ExportJob& job, const char* path, ExportProgress progress,
             if (progress && !progress(ctx, pct)) { stopped = true; break; }
         }
     }
+    player->sampler().closeStreams();
     ok = std::fclose(f) == 0 && ok;
     if (stopped) {
         std::remove(path);
@@ -140,6 +129,7 @@ bool renderFreeze(const ExportJob& job, uint8_t track, FrozenAudio& out, const A
     std::unique_ptr<BeatPlayer> player(new (std::nothrow) BeatPlayer(*engine));
     if (!player) return fail("not enough memory to freeze");
     player->setRate(job.rate);
+    player->sampler().setCard(job.pool, job.read);
     player->setClickEnabled(false);
     for (uint8_t p = 0; p < kPads; ++p) player->sampler().setPadMix(p, job.pads[p]);
     for (uint8_t t = 0; t < kTracks; ++t) player->setLevel(t, t == track ? 1.0f : 0.0f);
@@ -167,7 +157,7 @@ bool renderFreeze(const ExportJob& job, uint8_t track, FrozenAudio& out, const A
         for (uint32_t done = 0; done < loop;) {
             const uint32_t n = std::min(kPiece, loop - done);
             std::fill(mix, mix + n * 2, 0.0f);
-            player->render(mix, n);
+            renderPiece(*player, mix, n);
             if (pass == 1) {
                 for (uint32_t i = 0; i < n * 2; ++i)
                     pcm[(size_t)done * 2 + i] = (int16_t)(std::clamp(mix[i], -1.0f, 1.0f) * 32767.0f);
@@ -175,6 +165,7 @@ bool renderFreeze(const ExportJob& job, uint8_t track, FrozenAudio& out, const A
             done += n;
         }
     }
+    player->sampler().closeStreams();
     out.pcm = pcm;
     out.frames = loop;
     out.seq = job.seq;
