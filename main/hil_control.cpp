@@ -79,7 +79,7 @@
 #include "include/kit_verbs.h"
 #include "include/sampler_verbs.h"
 #include "include/sample_player_port.h"
-#include "include/wifi_creds.h"
+#include "wifi_creds.h"
 #include "include/lvgl_stats.h"
 
 #include "gui.h"

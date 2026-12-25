@@ -53,7 +53,7 @@ Two numbers say whether it does.
   - crosspad-pc's build bakes it into the twin, against `CROSSPAD_FIRMWARE_DIR`.
 
   What goes into the hash:
-  - the `crosspad-*` components, except `crosspad-platform-idf` and `crosspad-platform-base`;
+  - the `crosspad-*` components, except `crosspad-platform-idf`, `crosspad-platform-base` and `crosspad-net`;
   - `main/app/settings` and `main/app/update`;
   - the fonts;
   - the LVGL version;

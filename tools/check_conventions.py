@@ -22,8 +22,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 
 # First-party trees. Submodules run this in their own repositories.
-SOURCE_DIRS = ("main", "launcher", "components/boot_handover", "components/bsp", "components/crosspad-platform-base",
-               "components/crosspad-platform-idf", "components/power_gate", "components/stm32_hal")
+SOURCE_DIRS = ("main", "launcher", "components/boot_handover", "components/bsp", "components/crosspad-net",
+               "components/crosspad-platform-base", "components/crosspad-platform-idf", "components/power_gate",
+               "components/stm32_hal")
 SOURCE_SUFFIXES = {".c", ".cpp", ".h", ".hpp", ".cmake"}
 
 # Where a board revision may be named: the selector, and the SD header that

@@ -1,6 +1,6 @@
 # The crosspad-* components that are not apps. A new one goes here and into
 # tools/twin_source_id.cmake (crosspad-pc's CMakeLists.txt keeps its own list).
-set(CROSSPAD_INFRA_COMPONENTS "^crosspad-(core|gui|platform-idf|platform-base)$")
+set(CROSSPAD_INFRA_COMPONENTS "^crosspad-(core|gui|platform-idf|platform-base|net)$")
 
 # Include app-specific CMakeLists.txt
 include(${CMAKE_CURRENT_LIST_DIR}/app/CMakeLists.txt)
@@ -150,8 +150,7 @@ idf_component_register(
         "hil_text.cpp"
         "host_info.cpp"
         "usb_host_profile.cpp"
-        "wifi_creds.cpp"
-        "wifi_link.cpp"
+        "net_host.cpp"
         "wifi_ping.cpp"
         "device_serial.cpp"
         "wifi_verbs.cpp"
@@ -180,7 +179,7 @@ idf_component_register(
         "gui/usb_serial_prompt.cpp"
         "gui/usb_transfer_screen.cpp"
         "gui/net_mode_screen.cpp"
-        "gui/wifi_page.cpp"
+        "gui/wifi_page_opts.cpp"
         "gui/acct_pair_overlay.cpp"
         "gui/wifi_fallback.cpp"
         "main.cpp"
@@ -210,6 +209,7 @@ idf_component_register(
         bblanchon__ArduinoJson
         crosspad-core
         crosspad-gui
+        crosspad-net
         crosspad-platform-idf
         crosspad-sampler
         efuse

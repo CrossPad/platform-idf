@@ -2,8 +2,9 @@
 
 > Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
 
-Code: `main/wifi_link.{h,cpp}` (the link), `main/wifi_creds.{h,cpp}` (saved
-networks), `main/wifi_verbs.cpp` (`WIFI_*` verbs). Shared types and names:
+Code: `components/crosspad-net`: `wifi_link.{h,cpp}` (the link),
+`wifi_creds.{h,cpp}` (saved networks), `wifi_page.{h,cpp}` (the page), built into
+the launcher too; `main/wifi_verbs.cpp` (`WIFI_*` verbs). Shared types and names:
 crosspad-core `crosspad/net/WifiTypes.hpp`. Design:
 `docs/design/2026-10-02-wifi-on-demand-design.md`.
 
@@ -22,7 +23,7 @@ measured; v1 builds.
 ## In short
 
 Nothing turns WiFi on: a caller holds a lease (`wifi_link_acquire/release`,
-`main/wifi_link.cpp`). **A board paired to a crosspad.app account with Remote
+`components/crosspad-net/wifi_link.cpp`). **A board paired to a crosspad.app account with Remote
 management on (the default) holds one all the time** (`"remote"`,
 `main/cp_remote.cpp`, while WiFi is allowed), so its WiFi stays up and BLE off;
 turning BLE on in Settings turns Remote management off. The first lease starts the radio and joins the saved
@@ -47,7 +48,7 @@ then `python3 tools/bench.py test wifi`. The TLS client costs a 64 kB PSRAM page
 
 Code:
 
-- WiFi (link, saved networks, verbs, page, fallback) / network mode (boot flag, screen): `main/wifi_link.cpp`, `main/wifi_creds.cpp`, `main/wifi_verbs.cpp`, `main/wifi_ping.cpp`, `main/gui/wifi_page.cpp`, `main/gui/wifi_fallback.cpp`, `main/net_mode.cpp`, `main/gui/net_mode_screen.cpp`
+- WiFi (link, saved networks, verbs, page, fallback) / network mode (boot flag, screen): `components/crosspad-net/`, `main/net_host.cpp`, `main/gui/wifi_page_opts.cpp`, `main/wifi_verbs.cpp`, `main/wifi_ping.cpp`, `main/gui/wifi_fallback.cpp`, `main/net_mode.cpp`, `main/gui/net_mode_screen.cpp`
 
 ## Lease model
 
@@ -122,7 +123,7 @@ either (`ERR timeout` / `ERR scan`, `WIFI_STATUS fail=` untouched).
 ## Memory gates
 
 The radio takes memory from three places, and each has a gate
-(`radio_fits()` in `main/wifi_link.cpp`):
+(`radio_fits()` in `components/crosspad-net/wifi_link.cpp`):
 
 | Constant | Heap measured | Threshold | Measured peak (+ ping) | Why this heap |
 |---|---|---|---|---|
@@ -408,7 +409,7 @@ start an access point can stall it for up to 12.5 s with the CPU idle
 
 ## Saved networks
 
-`main/wifi_creds.cpp`: NVS namespace `wifi`, key `nets`, one blob, up to 5
+`components/crosspad-net/wifi_creds.cpp`: NVS namespace `wifi`, key `nets`, one blob, up to 5
 networks (SSID ≤ 32 B, password ≤ 64 B), the last one that connected first.
 
 - Outside `CrosspadSettings`, so **shared by both firmware slots**; the A/B
@@ -433,7 +434,7 @@ networks (SSID ≤ 32 B, password ≤ 64 B), the last one that connected first.
 
 ## The WiFi page
 
-`main/gui/wifi_page.cpp`, one page for both places it appears: Settings →
+`components/crosspad-net/wifi_page.cpp`, one page for both places it appears: Settings →
 WiFi in a normal boot (`cat_build_wifi()` in `main/app/settings/settings_app.cpp`,
 the last category) and the WiFi tab of network mode (`wifi_page_build()` from
 `net_mode_screen.cpp`). Rows, top to bottom:

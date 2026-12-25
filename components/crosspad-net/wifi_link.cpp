@@ -1,8 +1,6 @@
 #include "wifi_link.h"
 #include "wifi_creds.h"
-#include "usb_transfer.h"
-#include "processMIDI.hpp"
-#include "EspBleMidi.hpp"
+#include "net_host.h"
 #include "crosspad/net/WifiTypes.hpp"
 #include "crosspad/settings/CrosspadSettings.hpp"
 #include "crosspad/status/CrosspadStatus.hpp"
@@ -21,8 +19,6 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
-
-extern crosspad::CrosspadStatus status;
 
 using crosspad::WifiFail;
 using crosspad::WifiLinkState;
@@ -148,7 +144,7 @@ static char s_ssid[33];
 /* Control-task-only state. */
 static esp_netif_t* s_netif;
 static std::atomic<bool> s_radio{false};   // esp_wifi_start() done; atomic for wifi_link_radio_idle()
-static bool s_bleHeld;          // bleMidi_wifi_hold() taken, bleMidi_wifi_release() owed
+static bool s_bleHeld;          // NetHost::bleHold taken, bleRelease owed
 static bool s_bleWasRunning;
 /* Snapshot taken at the start of a connect sequence, zeroed at every stop.
  * PSRAM: it exists in every boot and holds passwords. */
@@ -273,8 +269,8 @@ static void cancel_linger() {
 
 static void set_state(WifiLinkState st) {
     s_state.store((uint8_t)st);
-    status.wifiState = (uint8_t)st;
-    status.wifiConnected = (st == WifiLinkState::Up);
+    net_host.status->wifiState = (uint8_t)st;
+    net_host.status->wifiConnected = (st == WifiLinkState::Up);
     /* Absent when a start failed before radio_init() built the network stack. */
     EventGroupHandle_t ev = s_events.load();
     if (ev) {
@@ -351,19 +347,22 @@ static esp_timer_handle_t make_timer(Msg m, const char* name) {
     return t;
 }
 
+static bool transfer_mode() { return net_host.transferMode && net_host.transferMode(); }
+static bool ble_running() { return net_host.bleRunning && net_host.bleRunning(); }
+
 static void stop_timer(esp_timer_handle_t t) { if (t) esp_timer_stop(t); }
 
 static bool wifi_allowed() {
-    if (!CROSSPAD_FW_RADIO) return false;   // the kit's app owns the radio
+    if (!net_host.radio) return false;   // the kit's app owns the radio
     auto* cfg = crosspad::CrosspadSettings::getInstance();
     return cfg && cfg->wireless.enableWiFi;
 }
 
 /* BLE gets the radio back: restarted if it ran before, or started if someone
- * asked for it meanwhile (bleMidi_wifi_release()). */
+ * asked for it meanwhile (NetHost::bleRelease). */
 static void after_radio_stopped() {
     if (!s_bleHeld) return;
-    bleMidi_wifi_release(s_bleWasRunning);
+    net_host.bleRelease(s_bleWasRunning);
     s_bleHeld = false;
     s_bleWasRunning = false;
 }
@@ -407,7 +406,7 @@ static void radio_stop() {
     watch_stop();
     s_rssi.store(0);
     s_ip.store(0);
-    status.wifiRssi = 0;
+    net_host.status->wifiRssi = 0;
     after_radio_stopped();
 }
 
@@ -488,7 +487,7 @@ static bool radio_fits(size_t created, size_t psramCredit) {
  * caller. */
 static bool radio_init() {
     if (!wifi_allowed()) { fail(WifiFail::Disabled); return false; }
-    if (usb_transfer_active()) { fail(WifiFail::TransferMode); return false; }
+    if (transfer_mode()) { fail(WifiFail::TransferMode); return false; }
     /* Built here, on this task's stack, and tried again at every start until it
      * exists: the first lease comes from the LVGL thread or the 5 kB main task,
      * and esp_netif_init() + the default loop are the deepest calls of a start.
@@ -503,8 +502,10 @@ static bool radio_init() {
 
     /* Held from here until the radio is off: a start asked for meanwhile
      * waits for after_radio_stopped(). */
-    s_bleWasRunning = bleMidi_wifi_hold(kBleStopDelayMs);
-    s_bleHeld = true;
+    if (net_host.bleHold) {
+        s_bleWasRunning = net_host.bleHold(kBleStopDelayMs);
+        s_bleHeld = true;
+    }
     /* After BLE has handed its memory back: each init - low is then the
      * radio's own cost, which is what the gates below must cover. */
     mark_start();
@@ -563,7 +564,7 @@ static void on_got_ip(uint8_t epoch, uint32_t ip) {
     s_retry = 0;
     s_ip.store(ip);
     s_rssi.store(ap.rssi);
-    status.wifiRssi = ap.rssi;
+    net_host.status->wifiRssi = ap.rssi;
     if (s_haveCandidate) {
         wifi_creds_put(s_candidate.ssid, s_candidate.pass);   // control task: internal stack (wifi_creds.h)
         drop_candidate();
@@ -619,7 +620,7 @@ static void on_disconnected(uint8_t reason, uint8_t epoch) {
         stop_timer(s_rssiTimer);
         s_ip.store(0);
         s_rssi.store(0);
-        status.wifiRssi = 0;
+        net_host.status->wifiRssi = 0;
         set_state(WifiLinkState::Connecting);
         s_retry = 1;
         restart_timer(s_retryTimer, kRetryDelaysMs[0]);
@@ -784,7 +785,7 @@ static void handle(const Req& r) {
                  * again. */
                 if (failed) {
                     s_state.store((uint8_t)WifiLinkState::Failed);
-                    status.wifiState = (uint8_t)WifiLinkState::Failed;
+                    net_host.status->wifiState = (uint8_t)WifiLinkState::Failed;
                 } else {
                     set_state(WifiLinkState::Off);
                 }
@@ -810,7 +811,7 @@ static void handle(const Req& r) {
             if (s_leases.load() == 0 && !s_lingerArmed) arm_linger();
             wifi_ap_record_t ap;
             if (st == WifiLinkState::Up && esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
-                s_rssi.store(ap.rssi); status.wifiRssi = ap.rssi;
+                s_rssi.store(ap.rssi); net_host.status->wifiRssi = ap.rssi;
             }
             break;
         }
@@ -939,7 +940,7 @@ static bool net_stack_locked() {
 static bool fits_locked(size_t taskBytes) {
     mark_start();   // a refusal here leaves WIFI_STATUS its evidence
     const size_t created = taskBytes + (s_netReady ? 0 : kNetStackBytes);
-    if (!crosspad::getEspBleMidi().isRunning()) return radio_fits(created, 0);
+    if (!ble_running()) return radio_fits(created, 0);
     /* BLE's internal RAM comes back before radio_init() checks the radio's
      * share, so only what is created first, with the margin, is asked for
      * here; its PSRAM is credited. */
@@ -1006,12 +1007,12 @@ static bool start_and_post(Msg m) {
 static void refuse_no_task() {
     s_fail.store((uint8_t)WifiFail::NoMem);
     s_state.store((uint8_t)WifiLinkState::Failed);
-    status.wifiState = (uint8_t)WifiLinkState::Failed;
+    net_host.status->wifiState = (uint8_t)WifiLinkState::Failed;
 }
 
 bool wifi_link_acquire(const char* reason) {
     if (!wifi_allowed()) { s_fail.store((uint8_t)WifiFail::Disabled); return false; }
-    if (usb_transfer_active()) { s_fail.store((uint8_t)WifiFail::TransferMode); return false; }
+    if (transfer_mode()) { s_fail.store((uint8_t)WifiFail::TransferMode); return false; }
     s_leases.fetch_add(1);
     /* A Failed left by an earlier attempt would answer wifi_link_wait_up() before
      * the control task has even seen this lease. Under Failed the radio is off,
@@ -1020,7 +1021,7 @@ bool wifi_link_acquire(const char* reason) {
      * Msg::Acquire): say so now. */
     uint8_t failed = (uint8_t)WifiLinkState::Failed;
     if (s_state.compare_exchange_strong(failed, (uint8_t)WifiLinkState::Starting))
-        status.wifiState = (uint8_t)WifiLinkState::Starting;
+        net_host.status->wifiState = (uint8_t)WifiLinkState::Starting;
     ESP_LOGI(TAG, "lease +%s (%u)", reason ? reason : "?", (unsigned)s_leases.load());
     if (!start_and_post(Msg::Acquire)) {
         s_leases.fetch_sub(1);

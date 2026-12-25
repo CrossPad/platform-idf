@@ -7,18 +7,13 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "acct_pair_overlay.h"
-#include "cp_account.h"
-#include "cp_remote.h"
 #include "crosspad-gui/fw/fw_updates_view.h"
-#include "net_mode.h"
 #include "wifi_creds.h"
-#include "wifi_fallback.h"
 #include "wifi_link.h"
-#include "wifi_ping.h"
 #include "crosspad/fw/FwAccount.hpp"
 #include "crosspad/net/WifiTypes.hpp"
 #include "crosspad/settings/CrosspadSettings.hpp"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/power_gesture.h"
 #include "crosspad-gui/components/settings_ui.h"
 #include "crosspad-gui/components/ui_modal.h"
@@ -32,8 +27,6 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/idf_additions.h"
-
-extern lv_indev_t * indev_encoderTop;
 
 /* One page at a time (Settings and network mode never share a boot), so the
  * state is static. In Settings the page is deleted when the category closes:
@@ -80,7 +73,7 @@ EXT_RAM_BSS_ATTR static struct {
     char ssid[kSsidBuf];     // the Forget argument
 } s_box;
 
-static wifi_page_opts_t s_opts;
+static const wifi_page_opts_t * s_opts;
 static uint32_t s_pageGen;
 static lv_timer_t * s_timer;
 static lv_group_t * s_group;
@@ -180,7 +173,7 @@ static void status_text(char * out, size_t n)
  * acts on a change only, so a refused lease is not retried every tick. */
 static void lease_sync(void)
 {
-    if (!s_opts.holdLease) return;
+    if (!s_opts->holdLease) return;
     const bool allowed = wifi_allowed();
     if (allowed == s_allowedSeen) return;
     s_allowedSeen = allowed;
@@ -197,11 +190,11 @@ static void lease_sync(void)
  * allowed the page makes none, and a no_mem left from before is not its own. */
 static void offer_if_no_mem(void)
 {
-    if (!s_opts.offerNetworkMode || s_offered || !wifi_allowed()) return;
+    if (!s_opts->offerNetworkMode || s_offered || !wifi_allowed()) return;
     if ((crosspad::WifiLinkState)wifi_link_state() != crosspad::WifiLinkState::Failed ||
         (crosspad::WifiFail)wifi_link_fail() != crosspad::WifiFail::NoMem) return;
     s_offered = true;
-    wifi_fallback_offer(NET_TAB_WIFI, s_group);
+    s_opts->offerNetworkMode(s_group);
 }
 
 // ---- workers ----
@@ -229,7 +222,7 @@ static void test_job(void *)
 {
     s_box.pingResult = 0;
     if (wifi_link_acquire("test")) {
-        s_box.pingResult = wifi_ping(&s_box.pingMs, nullptr);
+        s_box.pingResult = s_opts->ping(&s_box.pingMs);
         wifi_link_release();
     }
     /* Read here, not when the page picks the result up: under the page's own
@@ -334,7 +327,7 @@ static void list_close(void)
 {
     if (!s_list) return;
     crosspad_gui::ui_back_remove(s_list_back);
-    lv_indev_restore_group(indev_encoderTop, s_list_prev);
+    lv_indev_restore_group(crosspad_gui::nav_encoder(), s_list_prev);
     lv_group_delete_deferred(s_list_group);
     lv_obj_delete_async(s_list);
     s_list = nullptr;
@@ -398,7 +391,7 @@ static void list_open(int count)
     lv_obj_set_style_text_font(title, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(title, lv_color_white(), 0);
 
-    s_list_prev = lv_indev_get_group(indev_encoderTop);
+    s_list_prev = lv_indev_get_group(crosspad_gui::nav_encoder());
     s_list_group = lv_group_create();
     for (int i = 0; i < count; ++i) {
         char row[kRowTextMax];
@@ -407,7 +400,7 @@ static void list_open(int count)
         lv_obj_add_event_cb(list_button(row), ap_clicked_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
     }
     lv_obj_add_event_cb(list_button("Close"), list_close_clicked_cb, LV_EVENT_CLICKED, nullptr);
-    lv_indev_set_group(indev_encoderTop, s_list_group);
+    lv_indev_set_group(crosspad_gui::nav_encoder(), s_list_group);
     s_list_back = crosspad_gui::ui_back_push(list_back_cb, nullptr);
 }
 
@@ -416,42 +409,44 @@ static void list_open(int count)
 static void unlink_confirmed_cb(bool confirmed, void * user)
 {
     (void)user;
-    if (confirmed) cp_account_unlink();
+    if (confirmed) s_opts->account->unlink();
 }
 
 static void account_cb(lv_event_t * e)
 {
     (void)e;
-    if (cp_account_linked()) {
+    const wifi_page_account_t & account = *s_opts->account;
+    if (account.linked()) {
         ui_modal_confirm("Unlink this CrossPad?", "Remote management from crosspad.app stops; nothing installed changes.",
                          "Unlink", "Cancel", unlink_confirmed_cb, nullptr, s_group);
         return;
     }
-    char why[CPA_ERROR_LEN];
+    char why[WIFI_PAGE_PAIR_ERROR_LEN];
     /* busy: a pairing started elsewhere (ACCT_PAIR) is running -- show its code. */
-    if (cp_account_pair_start(why, sizeof(why)) || strcmp(why, "busy") == 0) acct_pair_overlay_open();
-    else if (strcmp(why, crosspad::wifiFailName(crosspad::WifiFail::NoMem)) == 0 && s_opts.offerNetworkMode)
-        wifi_fallback_offer(NET_TAB_WIFI, s_group);
+    if (account.pairStart(why, sizeof(why)) || strcmp(why, "busy") == 0) account.codeOpen();
+    else if (strcmp(why, crosspad::wifiFailName(crosspad::WifiFail::NoMem)) == 0 && s_opts->offerNetworkMode)
+        s_opts->offerNetworkMode(s_group);
     else note("%s", fw_updates_error_text(why));
 }
 
 static void account_sync(void)
 {
-    const bool linked = cp_account_linked();
+    const wifi_page_account_t & account = *s_opts->account;
+    const bool linked = account.linked();
     char text[kStatusMax];
     if (linked) {
         char name[crosspad::kFwAccountNameMax];
-        cp_account_name(name, sizeof(name));
+        account.name(name, sizeof(name));
         snprintf(text, sizeof(text), "Linked: %s", name);
     } else {
-        snprintf(text, sizeof(text), "%s", cp_account_notice() ? "Unlinked from your account - link again" : "Not linked");
+        snprintf(text, sizeof(text), "%s", account.notice() ? "Unlinked from your account - link again" : "Not linked");
     }
     if (strcmp(lv_label_get_text(s_account_value), text) != 0) lv_label_set_text(s_account_value, text);
     const char * action = linked ? "Unlink this CrossPad" : "Link this CrossPad";
     if (strcmp(lv_label_get_text(s_account_action), action) != 0) lv_label_set_text(s_account_action, action);
     const char * button = linked ? "Unlink" : "Link";
     if (strcmp(lv_label_get_text(s_account_button), button) != 0) lv_label_set_text(s_account_button, button);
-    const char * remote = cp_remote_state_name();
+    const char * remote = account.remoteState();
     if (strcmp(lv_label_get_text(s_remote_value), remote) != 0) lv_label_set_text(s_remote_value, remote);
 }
 
@@ -466,9 +461,9 @@ static void allowed_changed_cb(lv_event_t * e)
 
 static void remote_changed_cb(lv_event_t * e)
 {
-    (void)e;   // stored and saved by settings_row_switch(); cp_remote follows within a second
+    (void)e;   // stored and saved by settings_row_switch(); remote management follows within a second
     auto * cfg = crosspad::CrosspadSettings::getInstance();
-    if (cfg && cfg->wireless.enableBLE && cp_remote_wanted()) note("BLE MIDI is off while remote management runs");
+    if (cfg && cfg->wireless.enableBLE && s_opts->account->remoteWanted()) note("BLE MIDI is off while remote management runs");
 }
 
 static void scan_cb(lv_event_t * e)
@@ -510,7 +505,7 @@ static void take_result(void)
                 note("Connection OK (%u ms)", (unsigned)s_box.pingMs);
             else if (s_box.pingResult > 0)
                 note("crosspad.app answered %d", s_box.pingResult);
-            else if (s_box.pingResult < 0 && s_box.pingResult != WIFI_PING_NO_LINK)
+            else if (s_box.pingResult < 0 && s_box.pingResult != WIFI_PAGE_NO_LINK)
                 note("crosspad.app unreachable (%s)", esp_err_to_name((esp_err_t)-s_box.pingResult));
             else   // lease refused, or the board never joined a network: the server was not tried
                 note("No connection: %s", no_link_text((crosspad::WifiFail)s_box.pingFail));
@@ -532,7 +527,7 @@ static void refresh_cb(lv_timer_t * t)
     char text[kStatusMax];
     status_text(text, sizeof(text));
     if (strcmp(lv_label_get_text(s_status_value), text) != 0) lv_label_set_text(s_status_value, text);
-    account_sync();
+    if (s_opts->account) account_sync();
 }
 
 /* The first row's delete is the page's: the category closed (Settings) -- a
@@ -544,8 +539,10 @@ static void page_deleted_cb(lv_event_t * e)
     if (s_timer) { lv_timer_delete(s_timer); s_timer = nullptr; }
     list_close();
     /* Settings closed mid-pairing: the code screen and its pairing go too. */
-    acct_pair_overlay_close();
-    cp_account_pair_cancel();
+    if (s_opts->account) {
+        s_opts->account->codeClose();
+        s_opts->account->pairCancel();
+    }
     if (s_lease) { wifi_link_release(); s_lease = false; }
     s_status_value = nullptr;
     s_account_value = nullptr;
@@ -555,38 +552,10 @@ static void page_deleted_cb(lv_event_t * e)
     s_saved_none = nullptr;
 }
 
-void wifi_page_build(lv_obj_t * parent, lv_group_t * group, const wifi_page_opts_t * opts)
+static void account_rows(lv_obj_t * parent, lv_group_t * group)
 {
-    auto * cfg = crosspad::CrosspadSettings::getInstance();
-    if (!cfg) return;
-    s_opts = *opts;
-    s_group = group;
-    s_allowedSeen = false;
-    s_lease = false;
-    s_offered = false;
-    s_lastState = wifi_link_state();
-
-    lv_obj_t * allowed = crosspad_gui::settings_row_switch(parent, group, "WiFi allowed",
-                                                           &cfg->wireless.enableWiFi, allowed_changed_cb);
-    lv_obj_add_event_cb(allowed, page_deleted_cb, LV_EVENT_DELETE, nullptr);
-    crosspad_gui::settings_row_switch(parent, group, "Remote management", &cfg->wireless.enableRemote,
-                                      remote_changed_cb);
-    lv_obj_t * row = crosspad_gui::settings_row_info(parent, "Status", "");
-    s_status_value = lv_obj_get_child(row, 1);   // settings_row_info(): label, then value
-    lv_obj_set_width(s_status_value, LV_PCT(kStatusValueWidthPct));
-    lv_label_set_long_mode(s_status_value, LV_LABEL_LONG_DOT);
-    crosspad_gui::settings_row_action(parent, group, "Find networks", "Scan", scan_cb);
-    crosspad_gui::settings_row_action(parent, group, "Test connection", "Test", test_cb);
-    crosspad_gui::settings_section_header(parent, "Saved networks");
-    s_saved_none = crosspad_gui::settings_row_info(parent, "None yet", "");
-    for (size_t i = 0; i < kMaxSaved; ++i) {
-        s_saved[i][0] = '\0';
-        s_saved_rows[i] = crosspad_gui::settings_row_action(parent, group, "", "...", saved_clicked_cb,
-                                                            (void *)(uintptr_t)i);
-    }
-    saved_sync();
     crosspad_gui::settings_section_header(parent, "crosspad.app account");
-    row = crosspad_gui::settings_row_info(parent, "Account", "");
+    lv_obj_t * row = crosspad_gui::settings_row_info(parent, "Account", "");
     s_account_value = lv_obj_get_child(row, 1);   // settings_row_info(): label, then value
     lv_obj_set_width(s_account_value, LV_PCT(kStatusValueWidthPct));
     lv_label_set_long_mode(s_account_value, LV_LABEL_LONG_DOT);
@@ -597,9 +566,43 @@ void wifi_page_build(lv_obj_t * parent, lv_group_t * group, const wifi_page_opts
     s_remote_value = lv_obj_get_child(row, 1);   // settings_row_info(): label, then value
     lv_obj_set_width(s_remote_value, LV_PCT(kStatusValueWidthPct));
     lv_label_set_long_mode(s_remote_value, LV_LABEL_LONG_DOT);
+}
+
+void wifi_page_build(lv_obj_t * parent, lv_group_t * group, const wifi_page_opts_t * opts)
+{
+    auto * cfg = crosspad::CrosspadSettings::getInstance();
+    if (!cfg) return;
+    s_opts = opts;
+    s_group = group;
+    s_allowedSeen = false;
+    s_lease = false;
+    s_offered = false;
+    s_lastState = wifi_link_state();
+
+    lv_obj_t * allowed = crosspad_gui::settings_row_switch(parent, group, "WiFi allowed",
+                                                           &cfg->wireless.enableWiFi, allowed_changed_cb);
+    lv_obj_add_event_cb(allowed, page_deleted_cb, LV_EVENT_DELETE, nullptr);
+    if (opts->account)
+        crosspad_gui::settings_row_switch(parent, group, "Remote management", &cfg->wireless.enableRemote,
+                                          remote_changed_cb);
+    lv_obj_t * row = crosspad_gui::settings_row_info(parent, "Status", "");
+    s_status_value = lv_obj_get_child(row, 1);   // settings_row_info(): label, then value
+    lv_obj_set_width(s_status_value, LV_PCT(kStatusValueWidthPct));
+    lv_label_set_long_mode(s_status_value, LV_LABEL_LONG_DOT);
+    crosspad_gui::settings_row_action(parent, group, "Find networks", "Scan", scan_cb);
+    if (opts->ping) crosspad_gui::settings_row_action(parent, group, "Test connection", "Test", test_cb);
+    crosspad_gui::settings_section_header(parent, "Saved networks");
+    s_saved_none = crosspad_gui::settings_row_info(parent, "None yet", "");
+    for (size_t i = 0; i < kMaxSaved; ++i) {
+        s_saved[i][0] = '\0';
+        s_saved_rows[i] = crosspad_gui::settings_row_action(parent, group, "", "...", saved_clicked_cb,
+                                                            (void *)(uintptr_t)i);
+    }
+    saved_sync();
+    if (opts->account) account_rows(parent, group);
 
     lease_sync();
-    cp_remote_retry_now();   // the user is looking at WiFi: a link failure is retried now, not in 30 min
+    if (opts->account) opts->account->remoteRetryNow();   // the user is looking at WiFi: a link failure is retried now, not in 30 min
     s_timer = lv_timer_create(refresh_cb, kRefreshMs, nullptr);
     refresh_cb(nullptr);
 }
