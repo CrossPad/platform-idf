@@ -59,6 +59,15 @@ uint32_t stm32_get_rx_byte_count(bool reset);
  */
 uint32_t stm32_uart_last_rx_us(void);
 
+/**
+ * @brief How often bytes from the STM were lost since boot: the driver's ring
+ *        overflowed, or the parser's buffer was full. What was lost may hold
+ *        note-offs, so the parser lets the held pads go when it changes.
+ */
+uint32_t stm32_uart_rx_losses(void);
+/** The parser's side dropped some. */
+void stm32_uart_note_rx_loss(void);
+
 /* Raw mode — exclusive use of the link by one caller (the STM firmware
  * updater). While active the event task leaves received bytes in the driver
  * ring for stm32_uart_raw_read(), and stm32_uart_send() drops everything so

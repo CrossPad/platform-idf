@@ -27,7 +27,7 @@
 #include "SamplerEnginePort.hpp"
 #include "driver/gpio.h"
 #include "tusb.h"
-#include "crosspad/stm32/Stm32NoteMap.hpp"
+#include "crosspad/stm32/Stm32PadInput.hpp"
 #include "crosspad/protocol/SysExProtocol.h"
 #include "crosspad/settings/CrosspadSettings.hpp"
 #include "crosspad/pad/PadManager.hpp"
@@ -171,7 +171,7 @@ static UsbMidiOutput s_usbOutput;
 
 #ifdef CONFIG_IDF_TARGET_ESP32S3
 /* The STM encodes the pad index as note = 36 + padIdx + noteOffset.
- * stm32NoteToPad() is the single source of truth: it honours the live
+ * Stm32PadInput reads it back by stm32NoteToPad(), which honours the live
  * noteOffset, unlike getPadForMidiNote(), which a sampler kit redefines. */
 
 /* Physical presses, counted separately from CDC-injected ones (PAD_STATS). */
@@ -211,32 +211,43 @@ static void stm_pad_release(uint8_t pad)
     crosspad::getPadManager().handlePadRelease(pad);
 }
 
-void onNoteOn2Audio(midi::Channel channel, uint8_t note, uint8_t velocity)
-{
-    if (midi_loop_take(channel, note, velocity)) return;
-    int off = crosspad::CrosspadSettings::getInstance()->stm.noteOffset;
-    g_hil_stm_last_note = note;
-    const uint8_t pad = crosspad::stm32NoteToPad(note, off);
-    lat_trace_note_in(pad, stm32_uart_last_rx_us());
-    {
-        NativeStallClock clock(NativeStallClock::kPadPath);
-        stm_pad_press(pad, velocity);
-    }
-    lat_trace_note_posted(pad);
-}
-
-void onNoteOff2Audio(midi::Channel /*channel*/, uint8_t note, uint8_t /*velocity*/)
-{
-    int off = crosspad::CrosspadSettings::getInstance()->stm.noteOffset;
-    stm_pad_release(crosspad::stm32NoteToPad(note, off));
-}
-
 /* A rev 1.x STM sends no note-on: its pads arrive as edges of
  * CMD_BUTTONS_DIGITAL, which carry no pressure, so every hit is a full one. */
 static constexpr uint8_t kDigitalPadVelocity = 127;
 
+/* Whose a note on the STM's link is: a finger's, or an instrument's on the
+ * TRS MIDI IN. uartLoop's alone. */
+static crosspad::Stm32PadInput s_stmPads;
+std::atomic<uint32_t> g_hil_stm_outside_count{0};   /* notes of the latter (PAD_STATS outside) */
+
+/* The STM's virtual pads (STM_VPAD) hit without a touch. Until this time
+ * (ms since boot) its notes on the pads' channel are fingers' without one. */
+static std::atomic<uint32_t> s_untouchedUntilMs{0};
+
+static uint32_t now_ms() { return (uint32_t)(esp_timer_get_time() / 1000); }
+
+void midi_stm_pads_untouched(uint32_t ms) { s_untouchedUntilMs = now_ms() + ms; }
+
+static crosspad::Stm32PadInput::Link stm_link()
+{
+    const auto& stm = crosspad::CrosspadSettings::getInstance()->stm;
+    /* PAD_TOUCH came with STM 1.11. A rev 1.x STM reports its pads as edges,
+     * not notes. While the version is not known, the first touch tells. */
+    stm32_link_info_t li = {};
+    const bool says = stm32_hal_get_link_info(&li) != ESP_OK ? s_stmPads.touches()
+        : !li.uart_only && (li.fw_major > 1 || (li.fw_major == 1 && li.fw_minor >= 11));
+    crosspad::Stm32PadInput::Link link;
+    link.channel = stm.midiChannel;
+    link.noteOffset = stm.noteOffset;
+    link.touchFirst = says && crosspad::Stm32PadInput::opensWindow(stm) &&
+        (int32_t)(s_untouchedUntilMs.load(std::memory_order_relaxed) - now_ms()) <= 0;
+    return link;
+}
+
 static void handleSysEx(byte *array, unsigned size)
 {
+    if (size >= 6 && array[1] == CROSSPAD_SYSEX_MANUFACTURER && array[2] == CROSSPAD_CMD_PAD_TOUCH)
+        s_stmPads.touch(array[3], array[4] != 0);
     crosspad::getStm32MessageHandler().handleMessage(array, size);
 }
 #endif
@@ -370,18 +381,102 @@ static void host_note_on(uint8_t channel, uint8_t note, uint8_t velocity)
     else          crosspad::getMidiInputHandler().handleNoteOn(channel, note, velocity);
 }
 
+static void outside_release(uint8_t pad)
+{
+#ifdef CROSSPAD_MIDI_HAS_SEQUENCER
+    getSequencer().noteOut(pad);
+#endif
+    crosspad::getPadManager().handlePadRelease(pad, crosspad::EventSource::MidiInput);
+}
+
 static void host_note_off(uint8_t channel, uint8_t note, uint8_t velocity)
 {
-    auto& pads = crosspad::getPadManager();
     uint8_t pad = host_note_pad(note);
-    if (pad < 16) {
-#ifdef CROSSPAD_MIDI_HAS_SEQUENCER
-        getSequencer().noteOut(pad);
-#endif
-        pads.handlePadRelease(pad, crosspad::EventSource::MidiInput);
-    }
+    if (pad < 16) outside_release(pad);
     else          crosspad::getMidiInputHandler().handleNoteOff(channel, note, velocity);
 }
+
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+using StmNote = crosspad::Stm32PadInput::Who;
+
+/* A note from the STM's link. A finger's plays its pad; any other is played
+ * from outside and goes the way of a host's note, on the channel it came with. */
+static void stm_note_on(midi::Channel channel, uint8_t note, uint8_t velocity)
+{
+    if (midi_loop_take(channel, note, velocity)) return;
+    const uint8_t ch = static_cast<uint8_t>(channel - 1);
+    const auto n = s_stmPads.noteOn(ch, note, stm_link());
+    if (n.who == StmNote::Finger) {
+        g_hil_stm_last_note = note;
+        lat_trace_note_in(n.pad, stm32_uart_last_rx_us());
+        {
+            NativeStallClock clock(NativeStallClock::kPadPath);
+            stm_pad_press(n.pad, velocity);
+        }
+        lat_trace_note_posted(n.pad);
+        return;
+    }
+    ++g_hil_stm_outside_count;
+    const MidiPortScope handling(MidiPort::Stm32);
+    const uint8_t pad = host_note_pad(note);
+    if (pad < 16) {
+        s_stmPads.outsideHolds(pad, true);
+        twin_mirror_pad(pad, velocity);
+    }
+    host_note_on(ch, note, velocity);
+}
+
+static void stm_note_off(midi::Channel channel, uint8_t note, uint8_t velocity)
+{
+    const uint8_t ch = static_cast<uint8_t>(channel - 1);
+    const auto n = s_stmPads.noteOff(ch, note, stm_link());
+    if (n.who == StmNote::Finger) stm_pad_release(n.pad);
+    if (n.who != StmNote::Outside) return;
+    const MidiPortScope handling(MidiPort::Stm32);
+    const uint8_t pad = host_note_pad(note);
+    if (pad < 16) {
+        s_stmPads.outsideHolds(pad, false);
+        twin_mirror_pad(pad, 0);
+    }
+    host_note_off(ch, note, velocity);
+}
+
+static void stm_pressure(midi::Channel channel, uint8_t note, uint8_t pressure)
+{
+    const uint8_t ch = static_cast<uint8_t>(channel - 1);
+    const auto n = s_stmPads.pressure(ch, note, stm_link());
+    if (n.who == StmNote::Finger) {
+        ++g_hil_stm_at_count;
+        crosspad::getPadManager().notifyPadPressure(n.pad, pressure);
+        crosspad::getMidiInputHandler().handlePadPressure(n.pad, pressure);
+    } else if (n.who == StmNote::Outside) {
+        const MidiPortScope handling(MidiPort::Stm32);
+        crosspad::getMidiInputHandler().handleAftertouch(ch, note, pressure);
+    }
+}
+
+/* Bytes from the STM were lost, maybe the note-offs of pads that are down:
+ * every held pad is let go. A finger still on one plays it with its next hit.
+ * After the parser has taken all there is, so nothing from before the loss
+ * presses a pad again. */
+static void stm_release_after_loss()
+{
+    static uint32_t s_seen;
+    const uint32_t losses = stm32_uart_rx_losses();
+    if (losses == s_seen) return;
+    s_seen = losses;
+    const auto held = s_stmPads.takeHeld();
+    if (!(held.fingers | held.outside)) return;
+    for (uint8_t pad = 0; pad < 16; ++pad) {
+        if (held.fingers >> pad & 1) stm_pad_release(pad);
+        if (held.outside >> pad & 1) {
+            twin_mirror_pad(pad, 0);
+            outside_release(pad);
+        }
+    }
+    ESP_LOGW("MIDI", "STM link lost bytes: pads let go (fingers 0x%04x, outside 0x%04x)", held.fingers, held.outside);
+}
+#endif
 
 static void bleMidi_wireCallbacks()
 {
@@ -605,8 +700,8 @@ void bleMidi_boot()
 void uartLoop(void *pvParameters)
 {
 #ifdef CONFIG_IDF_TARGET_ESP32S3
-    // Initialize STM32 UART MIDI
-    STM32MIDI.begin();
+    // All channels: whose a note is, Stm32PadInput says
+    STM32MIDI.begin(MIDI_CHANNEL_OMNI);
     // Woken by every chunk the UART event task stores (see the wait at the
     // bottom of the loop).
     midi::EspStm32MidiTransport::wakeOnRx(xTaskGetCurrentTaskHandle());
@@ -628,8 +723,8 @@ void uartLoop(void *pvParameters)
     STM32MIDI.setHandleStart([]() { midi_clock_stm_byte(0xFA); });
     STM32MIDI.setHandleContinue([]() { midi_clock_stm_byte(0xFB); });
     STM32MIDI.setHandleStop([]() { midi_clock_stm_byte(0xFC); });
-    STM32MIDI.setHandleNoteOn(onNoteOn2Audio);
-    STM32MIDI.setHandleNoteOff(onNoteOff2Audio);
+    STM32MIDI.setHandleNoteOn(stm_note_on);
+    STM32MIDI.setHandleNoteOff(stm_note_off);
     STM32MIDI.setHandleSystemExclusive(handleSysEx);
 #endif
 
@@ -670,9 +765,10 @@ void uartLoop(void *pvParameters)
     auto ccHandler = [](midi::Channel ch, uint8_t ctrl, uint8_t val) {
         // The STM streams each held pad's left/right balance as CC
         // ccPanBase+pad (kPanWireCentre = centred). That is pad state for the
-        // active pad logic, not a controller for the sampler.
+        // active pad logic, not a controller for the sampler. On the pads'
+        // channel only: elsewhere it is an instrument's controller.
         const auto& stm = crosspad::CrosspadSettings::getInstance()->stm;
-        if (ctrl >= stm.ccPanBase && ctrl < stm.ccPanBase + 16) {
+        if (ch - 1 == stm.midiChannel && ctrl >= stm.ccPanBase && ctrl < stm.ccPanBase + 16) {
             crosspad::getPadManager().notifyPadPan((uint8_t)(ctrl - stm.ccPanBase),
                                                    crosspad::IPadLogicHandler::panFromWire(val));
             return;
@@ -680,15 +776,6 @@ void uartLoop(void *pvParameters)
         kit_change_control_change(ch, ctrl, val);   /* CC 0 / CC 32: bank for the next PC */
         host_midi_control_change(ch, ctrl, val);    /* a mapped CC also rides a level here */
         crosspad::getMidiInputHandler().handleSampleControlChange(static_cast<uint8_t>(ch - 1), ctrl, val);
-    };
-    auto stm32AtHandler = [](midi::Channel ch, uint8_t note, uint8_t pressure) {
-        int off = crosspad::CrosspadSettings::getInstance()->stm.noteOffset;
-        uint8_t pad = crosspad::stm32NoteToPad(note, off);
-        if (pad != 0xFF) {
-            ++g_hil_stm_at_count;
-            crosspad::getPadManager().notifyPadPressure(pad, pressure);
-            crosspad::getMidiInputHandler().handlePadPressure(pad, pressure);
-        }
     };
     auto pbHandler = [](midi::Channel ch, int bend) {
         crosspad::getMidiInputHandler().handleSamplePitchBend(static_cast<uint8_t>(ch - 1), static_cast<int16_t>(bend));
@@ -698,7 +785,7 @@ void uartLoop(void *pvParameters)
         crosspad::getMidiInputHandler().handleSampleProgramChange(static_cast<uint8_t>(ch - 1), program);
     };
     STM32MIDI.setHandleControlChange(ccHandler);
-    STM32MIDI.setHandleAfterTouchPoly(stm32AtHandler);
+    STM32MIDI.setHandleAfterTouchPoly(stm_pressure);
     STM32MIDI.setHandlePitchBend(pbHandler);
     STM32MIDI.setHandleProgramChange(pcHandler);
 #endif
@@ -753,6 +840,7 @@ void uartLoop(void *pvParameters)
 
 #ifdef CONFIG_IDF_TARGET_ESP32S3
         while (STM32MIDI_transport.available()) { STM32MIDI.read(); }
+        stm_release_after_loss();
 
         // Deferred USB mode switch, outside the USB callback context.
         if (s_pending_usb_host) {

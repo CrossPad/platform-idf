@@ -28,6 +28,8 @@ static const char *TAG = "STM32_UART";
 static std::atomic<uint32_t> stm32_rx_msg_count{0};
 /* Overflow events on the STM link — each one flushed the whole RX ring (PAD_STATS uart_ovf). */
 std::atomic<uint32_t> g_stm_uart_ovf{0};
+/* Times bytes from the STM were lost since boot; the diagnostics never reset it. */
+static std::atomic<uint32_t> s_rx_losses{0};
 static std::atomic<uint32_t> stm32_rx_byte_count{0};
 static std::atomic<uint32_t> s_last_rx_us{0};
 
@@ -214,6 +216,7 @@ static void stm32_uart_event_task(void *pvParameters)
                     ESP_LOGW(TAG, "UART overflow/full");
                     uart_flush_input(STM32_UART_NUM);
                     xQueueReset(stm32_uart_queue);
+                    stm32_uart_note_rx_loss();
                     break;
 
                 case UART_BREAK:
@@ -256,6 +259,9 @@ int  stm32_uart_raw_write(const uint8_t*, size_t) { return -1; }
 void stm32_register_midi_callback(void (*)(const uint8_t*, size_t, void*), void*) {}
 
 #endif // CONFIG_IDF_TARGET_ESP32S3
+
+void stm32_uart_note_rx_loss(void) { s_rx_losses.fetch_add(1, std::memory_order_release); }
+uint32_t stm32_uart_rx_losses(void) { return s_rx_losses.load(std::memory_order_acquire); }
 
 uint32_t stm32_get_rx_msg_count(bool reset)
 {

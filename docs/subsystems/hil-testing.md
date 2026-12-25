@@ -313,6 +313,9 @@ physical hit uses, so what the ESP sees is what a player produces: note-on,
 then while the pad is held a pressure stream through the pad's own analog
 mode at the real streamer's cadence and change threshold (`REG_CTL_ANALOG_*`),
 then note-off. `hold_ms` (default 100) is how long the finger stays down.
+No PAD_TOUCH comes with these hits; `STM_VPAD` has the parser take them for a
+finger's while the run lasts. A run started past that verb (`STM_REGW`) counts
+under `outside=` and plays like a host's notes.
 
 ```
 STM_VPAD <rate_hz> <count> [hold_ms] [mode]   # start; mode bits 1:0 pad rr/single/random, 3:2 vel sweep/random/fixed
@@ -325,6 +328,7 @@ MIDI_TRS [TYPE A|B|SKEW n|FLIP seg N|RESET|ROUTE r0 r1|ROUTE SAVED]
 MIDI_LOOP [CAPTURE 0|1|SEND count rate|STOP]
             # the ESP's end of the loop test: numbered note-ons sent / counted in order
 PAD_STATS   # + stm= (presses parsed) at= (pressure samples) rxmsg= uart_ovf= sbuf_drop= usb_tx= usb_drop=
+            #   outside= (notes on the STM's link that are no finger's: TRS MIDI IN, the STM's USB)
 SMPL_PEAK   # + rt_max_us= (longest render call) noblock= underrun= (engine error reports)
             #   rt_busy_max_us= (whole pass, I2S waits excluded; read-and-clear, its own copy) overruns=
 SMPL_LAST   # + opens/reads/closes per task, defer= (RT hand-offs), evict=, lat_us pad→engine last/avg/max

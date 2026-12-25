@@ -72,6 +72,7 @@ extern std::atomic<uint32_t> g_hil_pad_inject_drop; /* hits refused, queue full 
  * pad; 0xFF = none yet). */
 extern std::atomic<uint32_t> g_hil_stm_press_count;
 extern std::atomic<uint32_t> g_hil_stm_at_count;
+extern std::atomic<uint32_t> g_hil_stm_outside_count;
 extern std::atomic<uint8_t>  g_hil_stm_last_note;
 extern std::atomic<uint8_t>  g_hil_stm_last_pad;
 
