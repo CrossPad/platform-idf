@@ -64,7 +64,8 @@ void slotGoodRun(Port &port, uint8_t self);
 /** Counts this start in the record; `rtcStarts` is the count that needs no
  *  NVS. A brownout is the supply's fault and not counted: with it a failing
  *  supply would send the board round between launcher and firmware, two erases
- *  each time. True: a firmware was started instead, restart() was called. */
+ *  each time. In a slot it is: every start there copies the launcher again.
+ *  True: a firmware was started instead, restart() was called. */
 bool launcherBegin(LauncherPort &port, Reset reset, uint8_t self, uint8_t rtcStarts);
 struct LauncherContext {
     Reset    reset = Reset::Unknown;

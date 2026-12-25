@@ -395,12 +395,13 @@ void boot_handover_launcher_begin()
     /* One start more than the record allows: it is NVS that kills them. And
      * NVS is never erased here -- the record, the slot registry and the
      * firmware's settings are in it. */
-    if (starts <= kMaxStarts) {
+    const uint8_t self = boot_handover_self();
+    if (starts <= maxStarts(self)) {
         const esp_err_t err = nvs_flash_init();
         if (err != ESP_OK) ESP_LOGE(TAG, "NVS: %s", esp_err_to_name(err));
     }
     BoardLauncherPort port;
-    launcherBegin(port, reset, boot_handover_self(), starts > UINT8_MAX ? UINT8_MAX : (uint8_t)starts);
+    launcherBegin(port, reset, self, starts > UINT8_MAX ? UINT8_MAX : (uint8_t)starts);
 }
 
 LauncherDecision boot_handover_launcher_decide(bool charge, bool wdKnown, uint16_t wd)

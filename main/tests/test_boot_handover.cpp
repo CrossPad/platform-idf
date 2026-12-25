@@ -748,6 +748,7 @@ TEST_CASE("what the launcher opens with")
         const LauncherDecision d = decideLauncher(in);
         CHECK(d.outcome == Outcome::MenuWaiting);
         CHECK(d.want == 1);
+        CHECK(d.cause == Cause::User);
         in.rec = d.rec;
         CHECK(decideLauncher(in).outcome == Outcome::MenuCountdown);
         CHECK(decideLauncher(in).want == 0);
@@ -1340,12 +1341,56 @@ TEST_CASE("the launcher updates itself through a slot")
     CHECK(b.story() == "L@B L");
     CHECK(b.factory.version == 2);
     CHECK(b.now.menu.outcome == Outcome::MenuWaiting);
+    CHECK(b.now.menu.cause == Cause::LauncherUpdated);
     CHECK(b.rec().lastGood == 0);
     b.powerUp();
     CHECK(b.now.menu.outcome == Outcome::MenuCountdown);
     CHECK(b.now.menu.slot == 0);
     b.countdownEnds();
     CHECK(b.now.where == 0);
+}
+
+TEST_CASE("a trial crashes and the power goes at any write after it: never forgotten once it ran")
+{
+    for (int cut = 1;; ++cut) {
+        Board b = studioInA();
+        b.powerUp();
+        b.slot[1] = {Kind::Firmware, 2, true, Img::CrashesEarly};
+        const int before = b.entered[1];
+        b.cutAfter = cut;
+        b.pick(1);
+        INFO("cut after write " << cut << ": " << b.story());
+        const bool wasCut = b.cutAfter == -1;
+        b.cutAfter = -1;
+        if (b.entered[1] > before && b.now.isLauncher) {
+            CHECK(b.now.menu.outcome == Outcome::DidNotStart);
+            CHECK(b.now.menu.slot == 1);
+        }
+        if (!wasCut) break;
+    }
+}
+
+TEST_CASE("a new build in the slot of a failed trial is not blamed for the old one")
+{
+    int falseRollbacks = 0;
+    for (int cut = 1;; ++cut) {
+        Board b = studioInA();
+        b.powerUp();
+        b.slot[1] = {Kind::Firmware, 2, true, Img::CrashesEarly};
+        b.pick(1);
+        REQUIRE(b.now.menu.outcome == Outcome::DidNotStart);
+        b.slot[1] = {Kind::Firmware, 3};
+        b.registry[1] = 0;
+        const int before = b.entered[1];
+        b.cutAfter = cut;
+        b.pick(1);
+        INFO("cut after write " << cut << ": " << b.story());
+        if (b.cutAfter != -1) break;
+        falseRollbacks += b.entered[1] == before && b.registry[1] == 2;
+    }
+    /* One moment is left: after the bootloader's mark, before the firmware's
+     * first line. The next start cannot tell it from a trial that failed. */
+    CHECK(falseRollbacks <= 1);
 }
 
 TEST_CASE("the new launcher is a bad one: the old one stays")
@@ -1409,6 +1454,39 @@ TEST_CASE("a copy of the launcher that comes out damaged")
         b.badCopies = 2;
         CHECK(launcherInstallSelf(b, 1) == Install::CopyFailed);
         CHECK(b.stateOf(1) == OtaState::Valid);
+    }
+}
+
+TEST_CASE("every start of the launcher in the slot ends before its copy is done")
+{
+    Board b = studioInA();
+    b.powerUp();
+    b.slot[1] = {Kind::Launcher, 2};
+    b.otaSetBoot(1);
+    b.bootloader();
+    b.markValid(1);
+    b.factory = Img{Kind::Garbage};   // the copy erased the old one
+    const Reset how = GENERATE(Reset::PowerOn, Reset::Brownout, Reset::Crash);
+    INFO("reset " << (int)how);
+
+    SECTION("a few times: it copies again")
+    {
+        for (int i = 0; i < 6; ++i) CHECK_FALSE(launcherBegin(b, how, 1, 0));
+        b.boot(how);
+        CHECK(b.factory.version == 2);
+        CHECK(b.now.where == kFactory);
+    }
+    SECTION("always: the firmware in the other slot starts")
+    {
+        int starts = 1;
+        try {
+            for (; starts < 40; ++starts) launcherBegin(b, how, 1, 0);
+        } catch (const Restart &) {
+        }
+        CHECK(starts == kMaxCopyStarts);
+        const OtaEntry e[2] = {parseOtaEntry(b.ota[0]), parseOtaEntry(b.ota[1])};
+        REQUIRE(newestOtaEntry(e) >= 0);
+        CHECK(e[newestOtaEntry(e)].slot == 0);
     }
 }
 

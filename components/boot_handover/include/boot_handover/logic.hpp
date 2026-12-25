@@ -28,6 +28,8 @@ constexpr uint8_t kNoSlot = 0xFF;   ///< slots are 0 (ota_0, "A") and 1 (ota_1, 
 
 /** Starts in a row that ended early before the next one goes another way. */
 constexpr uint8_t kMaxStarts = 3;
+constexpr uint8_t kMaxCopyStarts = 8;       ///< of a launcher in a slot: a cut copy is worth more tries
+constexpr uint8_t maxStarts(uint8_t self) { return self == kNoSlot ? kMaxStarts : kMaxCopyStarts; }
 /** A slot that ran this long has started. */
 constexpr uint32_t kGoodRunMs = 60 * 1000;
 constexpr uint32_t kCountdownMs = 10 * 1000;
@@ -154,7 +156,7 @@ struct SlotImage {
 };
 
 /** Before anything that can hang: a launcher that has not reached its menu
- *  kMaxStarts times in a row starts a firmware instead. kNoSlot: go on. */
+ *  maxStarts() times in a row starts a firmware instead. kNoSlot: go on. */
 uint8_t escapeSlot(uint8_t starts, bool nvsOk, uint8_t self, const Record &rec, const SlotImage images[2]);
 
 struct LauncherInput {
@@ -180,6 +182,7 @@ struct LauncherDecision {
     Outcome outcome = Outcome::MenuWaiting;
     uint8_t slot = kNoSlot;
     uint8_t want = 0;
+    Cause   cause = Cause::None;       ///< what the menu says; `rec` keeps only a failure
     Record  rec;                       ///< write first
     bool    eraseOtadata = false;      ///< then this
     uint8_t rolledBack = kNoSlot;      ///< a trial that ended now: the slot registry gets it
@@ -208,7 +211,8 @@ public:
     enum class State : uint8_t { Running, Stopped, Expired };
     explicit Countdown(uint32_t startMs) : start_(startMs) {}
     /** `held`: a bit per pad, finger and encoder button that is down now.
-     *  `turns`: any number that changes when the encoder turns. */
+     *  `turns`: any number that changes when the encoder turns. The first call
+     *  takes what is down as given: make it as soon as the inputs can be read. */
     State update(uint32_t nowMs, uint32_t held, uint32_t turns);
     uint32_t leftMs(uint32_t nowMs) const;
 private:

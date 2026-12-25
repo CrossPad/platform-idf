@@ -193,7 +193,7 @@ bool launcherBegin(LauncherPort &port, Reset reset, uint8_t self, uint8_t rtcSta
 {
     Record rec;
     const bool known = port.readRecord(rec);
-    if (known && reset != Reset::Brownout) {
+    if (known && (reset != Reset::Brownout || self != kNoSlot)) {
         Record next = rec;
         if (next.starts < UINT8_MAX) ++next.starts;
         if (next.starts < rtcStarts) next.starts = rtcStarts;

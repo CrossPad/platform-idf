@@ -285,7 +285,7 @@ static bool startable(const SlotImage images[2], uint8_t slot, uint8_t self)
 
 uint8_t escapeSlot(uint8_t starts, bool nvsOk, uint8_t self, const Record &rec, const SlotImage images[2])
 {
-    if (nvsOk && starts < kMaxStarts) return kNoSlot;
+    if (nvsOk && starts < maxStarts(self)) return kNoSlot;
     const bool lastFails = isStartFailure(rec.cause) && rec.failed == rec.lastGood;
     if (nvsOk && lastFails && startable(images, 1 - rec.lastGood, self)) return 1 - rec.lastGood;
     if (nvsOk && startable(images, rec.lastGood, self)) return rec.lastGood;
@@ -312,6 +312,10 @@ LauncherDecision decideLauncher(const LauncherInput &in)
          * aborted, or its image does not load. */
         d.rolledBack = in.ota[newest].slot;
         d.eraseOtadata = true;
+    } else if (rec.trial != kNoSlot && rec.run == rec.trial && !rec.handing) {
+        /* It ran and was not confirmed, and the bootloader was cut while it
+         * marked the entry. */
+        d.rolledBack = rec.trial;
     }
 
     if (d.rolledBack != kNoSlot) {
@@ -325,6 +329,7 @@ LauncherDecision decideLauncher(const LauncherInput &in)
     }
     if (!rec.handing || rec.rr == 0) rec.rr = (uint8_t)in.reset;
     rec.trial = kNoSlot;
+    rec.run = kNoSlot;
     if (in.wdKnown) rec.wd = in.wd;
 
     const bool failure = isStartFailure(rec.cause);
@@ -344,6 +349,7 @@ LauncherDecision decideLauncher(const LauncherInput &in)
         d.slot = rec.lastGood;
     }
 
+    d.cause = rec.cause;
     /* A failure is shown until a firmware is started; the rest is about this
      * start only. */
     if (!failure) {
