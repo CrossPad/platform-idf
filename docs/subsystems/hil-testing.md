@@ -329,6 +329,7 @@ MIDI_LOOP [CAPTURE 0|1|SEND count rate|STOP]
             # the ESP's end of the loop test: numbered note-ons sent / counted in order
 PAD_STATS   # + stm= (presses parsed) at= (pressure samples) rxmsg= uart_ovf= sbuf_drop= usb_tx= usb_drop= (whole messages)
             #   outside= (notes on the STM's link that are no finger's: TRS MIDI IN, the STM's USB)
+            #   bus_full= (event bus posts that found its queue full) bus_wait_us= (longest such wait)
 SMPL_PEAK   # + rt_max_us= (longest render call) noblock= underrun= (engine error reports)
             #   rt_busy_max_us= (whole pass, I2S waits excluded; read-and-clear, its own copy) overruns=
 SMPL_LAST   # + opens/reads/closes per task, defer= (RT hand-offs), evict=, lat_us pad→engine last/avg/max

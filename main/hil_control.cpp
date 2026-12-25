@@ -162,6 +162,8 @@ extern std::atomic<uint32_t> g_stm_uart_ovf;      /* stm32_uart.cpp */
 extern std::atomic<uint32_t> g_stm_sbuf_drop;     /* EspStm32MidiTransport.cpp */
 extern std::atomic<uint32_t> g_usb_midi_tx_ok;    /* midi_esp_tinyusb_transport.cpp */
 extern std::atomic<uint32_t> g_usb_midi_tx_fail;
+extern std::atomic<uint32_t> g_event_bus_full;    /* EspEventBus.cpp */
+extern std::atomic<uint32_t> g_event_bus_wait_max_us;
 
 /* Serialises cdc_reply(). Two tasks write the same FIFO: the CDC drain loop
  * and PITCHED_BENCH's own task, which emits a row per measurement while the
@@ -1272,7 +1274,8 @@ static void handle_pad_stats(void)
     char reply[320];
     snprintf(reply, sizeof(reply),
              "PADSTATS: press=%u release=%u inj_drop=%u played=%u last=%u:%u freeslots=%d stm=%u at=%u rxmsg=%u "
-             "uart_ovf=%u sbuf_drop=%u usb_tx=%u usb_drop=%u outside=%u\r\n",
+             "uart_ovf=%u sbuf_drop=%u usb_tx=%u usb_drop=%u outside=%u "
+             "bus_full=%u bus_wait_us=%u\r\n",
              (unsigned)g_hil_pad_press_count.load(),
              (unsigned)g_hil_pad_release_count.load(),
              (unsigned)g_hil_pad_inject_drop.load(),
@@ -1286,7 +1289,9 @@ static void handle_pad_stats(void)
              (unsigned)g_stm_sbuf_drop.load(),
              (unsigned)g_usb_midi_tx_ok.load(),
              (unsigned)g_usb_midi_tx_fail.load(),
-             (unsigned)g_hil_stm_outside_count.load());
+             (unsigned)g_hil_stm_outside_count.load(),
+             (unsigned)g_event_bus_full.load(),
+             (unsigned)g_event_bus_wait_max_us.load());
     cdc_reply(reply);
 }
 
@@ -2970,6 +2975,8 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         g_hil_stm_press_count = 0;
         g_hil_stm_at_count = 0;
         g_hil_stm_outside_count = 0;
+        g_event_bus_full = 0;
+        g_event_bus_wait_max_us = 0;
         g_stm_uart_ovf = 0;
         g_stm_sbuf_drop = 0;
         g_usb_midi_tx_ok = 0;
