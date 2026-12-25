@@ -122,6 +122,22 @@ if(NOT MSVC)
     target_link_options(fw_dl_progress_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
+# Who runs after a reset, the launcher or a slot (components/boot_handover):
+# its decisions and the order of its writes, against a model of the stock
+# bootloader and with the power cut after every write.
+set(HANDOVER_DIR ${MAIN_DIR}/../components/boot_handover)
+add_executable(boot_handover_tests
+    test_boot_handover.cpp
+    ${HANDOVER_DIR}/src/logic.cpp
+    ${HANDOVER_DIR}/src/flow.cpp
+)
+target_include_directories(boot_handover_tests PRIVATE ${HANDOVER_DIR}/include)
+target_link_libraries(boot_handover_tests PRIVATE Catch2::Catch2WithMain)
+if(NOT MSVC)
+    target_compile_options(boot_handover_tests PRIVATE -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(boot_handover_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
 include(CTest)
 include(Catch)
 catch_discover_tests(hil_text_tests)
@@ -133,3 +149,4 @@ catch_discover_tests(host_midi_tests)
 catch_discover_tests(surface_map_tests)
 catch_discover_tests(nvs_write_queue_tests)
 catch_discover_tests(fw_dl_progress_tests)
+catch_discover_tests(boot_handover_tests)
