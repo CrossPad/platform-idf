@@ -50,7 +50,6 @@ import serial
 
 TOOLS = Path(__file__).resolve().parent
 SLICE_KIT = "PERF_SLICE"
-SLICE_PATH = f"/crosspad/kits/{SLICE_KIT}/kit.json"
 PITCHED_KIT = "HIL PITCHED"          # as kit.json names it; the folder is HIL_PITCHED
 BLOCK_US = 64 * 1_000_000 / 44_100          # one render pass at 44.1 kHz
 BAR_S = 2.0                                 # 120 BPM, 4/4
@@ -421,6 +420,15 @@ def record_track(b: Board, pattern: list[tuple[float, int]], bars: int, what: st
                         f"sent (pads: {pad_logic(b) or '?'}, clips {asong(b).get('clips')})")
 
 
+def slice_kit_path(b: Board) -> str:
+    """Where the card holds PERF_SLICE: the Slicer's exports moved from
+    kits/ to slicer/, and a card keeps the one made when it was cut."""
+    for d in ("kits", "slicer"):
+        if any("kit.json" in r for r in rows(b, f"FS_LIST /sdcard/crosspad/{d}/{SLICE_KIT}", "FS_E")):
+            return f"/crosspad/{d}/{SLICE_KIT}/kit.json"
+    raise BenchError(f"{SLICE_KIT} is in the kit list but not under kits/ or slicer/ on the card")
+
+
 # ── fixtures ────────────────────────────────────────────────────────────────
 
 def ensure_slice_kit(b: Board, loop: str) -> None:
@@ -583,7 +591,7 @@ def scenario_a(b: Board, ids: dict[str, int], drums: str, audio: str, seconds: f
     b.cmd("ASONG SEQTRACK", "ASONG:")
     print("  drums take, 2 bars")
     record_track(b, DRUMS_PATTERN, 2, "drums")
-    kit_track(b, SLICE_PATH, kit_ids(b, SLICE_KIT)[SLICE_KIT])
+    kit_track(b, slice_kit_path(b), kit_ids(b, SLICE_KIT)[SLICE_KIT])
     print("  slice take, 1 bar")
     record_track(b, SLICE_PATTERN, 1, "slice")
     print("  audio track")
@@ -632,7 +640,7 @@ def scenario_c(b: Board, ids: dict[str, int], drums: str, audio: str, seconds: f
     b.cmd("ASONG SEQTRACK", "ASONG:")
     print("  drums take, 2 bars")
     record_track(b, DRUMS_PATTERN, 2, "drums")
-    kit_track(b, SLICE_PATH, kit_ids(b, SLICE_KIT)[SLICE_KIT])
+    kit_track(b, slice_kit_path(b), kit_ids(b, SLICE_KIT)[SLICE_KIT])
     print("  slice take, 1 bar")
     record_track(b, SLICE_PATTERN, 1, "slice")
     b.cmd(f"ASONG PITCHTRACK {PITCHED_PATH}", "ASONG:")
