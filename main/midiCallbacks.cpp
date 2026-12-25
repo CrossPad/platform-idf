@@ -78,14 +78,11 @@ MIDI_NAMESPACE::MidiInterface<MIDI_NAMESPACE::EspTinyUsbMidiTransport, EspMidiSe
 /* Set once uartLoop has begun USB_MIDI. Senders that start earlier in the boot
  * (the IMU mapper, pad logic) would otherwise log a transport error per byte. */
 static std::atomic<bool> s_usbMidiBegun{false};
-/* The MIDI task while it dispatches what a USB host sent. A pad that host's
- * note plays sends its note out again (the pad logic's MIDI out); sent back to
- * the host that played it, it is an echo the host did not ask for, and two
- * CrossPads -- one the other's USB host -- bounce it between them without end.
- * UsbMidiOutput drops the channel messages that task sends meanwhile; other
- * tasks (a finger on a pad) and SysEx replies go out as ever. */
-static std::atomic<TaskHandle_t> s_usbInputTask{nullptr};
 
+/* What a port sent is handled under a MidiPortScope: a pad it plays sends its
+ * note out again, to every port but that one (core's MidiInputHandler). */
+using crosspad::MidiPort;
+using crosspad::MidiPortScope;
 
 extern CrosspadSettings *settings;
 extern CrosspadStatus status;
@@ -126,38 +123,38 @@ static Stm32MidiOutput s_stm32Output;
 class UsbMidiOutput : public crosspad::IMidiOutput {
 public:
     void sendNoteOn(uint8_t note, uint8_t channel) override {
-        if (!sends()) return;
+        if (!begun()) return;
         USB_MIDI.sendNoteOn(note, 127, static_cast<uint8_t>(channel + 1));
     }
     void sendNoteOff(uint8_t note, uint8_t channel) override {
-        if (!sends()) return;
+        if (!begun()) return;
         USB_MIDI.sendNoteOff(note, 0, static_cast<uint8_t>(channel + 1));
     }
     /* Output only. The engine is fed exactly once, by SamplerPadLogic through
      * the SamplePlayback event — a second call from here (a pre-sampler
      * leftover) made every pad also fire pad N-4. */
     void sendNoteOn(uint8_t note, uint8_t velocity, uint8_t channel) override {
-        if (!sends()) return;
+        if (!begun()) return;
         USB_MIDI.sendNoteOn(note, velocity, static_cast<uint8_t>(channel + 1));
     }
     void sendNoteOff(uint8_t note, uint8_t velocity, uint8_t channel) override {
-        if (!sends()) return;
+        if (!begun()) return;
         USB_MIDI.sendNoteOff(note, velocity, static_cast<uint8_t>(channel + 1));
     }
     void sendControlChange(uint8_t controller, uint8_t value, uint8_t channel) override {
-        if (!sends()) return;
+        if (!begun()) return;
         USB_MIDI.sendControlChange(controller, value, static_cast<uint8_t>(channel + 1));
     }
     void sendAftertouch(uint8_t note, uint8_t pressure, uint8_t channel) override {
-        if (!sends()) return;
+        if (!begun()) return;
         USB_MIDI.sendAfterTouch(note, pressure, static_cast<uint8_t>(channel + 1));
     }
     void sendProgramChange(uint8_t program, uint8_t channel) override {
-        if (!sends()) return;
+        if (!begun()) return;
         USB_MIDI.sendProgramChange(program, static_cast<uint8_t>(channel + 1));
     }
     void sendPitchBend(int16_t value, uint8_t channel) override {
-        if (!sends()) return;
+        if (!begun()) return;
         USB_MIDI.sendPitchBend(value, static_cast<uint8_t>(channel + 1));
     }
     void sendSysEx(const uint8_t* frame, size_t len) override {
@@ -166,9 +163,6 @@ public:
     }
 private:
     static bool begun() { return s_usbMidiBegun.load(std::memory_order_acquire); }
-    static bool sends() {
-        return begun() && s_usbInputTask.load(std::memory_order_relaxed) != xTaskGetCurrentTaskHandle();
-    }
 };
 
 static UsbMidiOutput s_usbOutput;
@@ -400,16 +394,19 @@ static void bleMidi_wireCallbacks()
     /* The twin gets the pad as the board plays it; a USB host's notes reach it
      * as host messages instead (twin_mirror_host, below). */
     ble.setHandleNoteOn([](uint8_t channel, uint8_t note, uint8_t velocity) {
+        const MidiPortScope handling(MidiPort::Ble);
         const uint8_t pad = host_note_pad(note);
         if (pad < 16) twin_mirror_pad(pad, velocity);
         host_note_on(channel, note, velocity);
     });
     ble.setHandleNoteOff([](uint8_t channel, uint8_t note, uint8_t velocity) {
+        const MidiPortScope handling(MidiPort::Ble);
         const uint8_t pad = host_note_pad(note);
         if (pad < 16) twin_mirror_pad(pad, 0);
         host_note_off(channel, note, velocity);
     });
     ble.setHandleControlChange([](uint8_t channel, uint8_t cc, uint8_t value) {
+        const MidiPortScope handling(MidiPort::Ble);
         crosspad::getMidiInputHandler().handleControlChange(channel, cc, value);
     });
 
@@ -690,8 +687,8 @@ void uartLoop(void *pvParameters)
         if (pad != 0xFF) {
             ++g_hil_stm_at_count;
             crosspad::getPadManager().notifyPadPressure(pad, pressure);
+            crosspad::getMidiInputHandler().handlePadPressure(pad, pressure);
         }
-        crosspad::getMidiInputHandler().handleSampleAftertouch(static_cast<uint8_t>(ch - 1), note, pressure);
     };
     auto pbHandler = [](midi::Channel ch, int bend) {
         crosspad::getMidiInputHandler().handleSamplePitchBend(static_cast<uint8_t>(ch - 1), static_cast<int16_t>(bend));
@@ -749,9 +746,10 @@ void uartLoop(void *pvParameters)
         USB_MIDI_transport.poll();
         // read() parses one byte per call and returns false mid-SysEx, so
         // loop on available() to drain the whole RX queue.
-        s_usbInputTask.store(xTaskGetCurrentTaskHandle(), std::memory_order_relaxed);
-        while (USB_MIDI_transport.available()) { USB_MIDI.read(); }
-        s_usbInputTask.store(nullptr, std::memory_order_relaxed);
+        {
+            const MidiPortScope handling(MidiPort::Usb);
+            while (USB_MIDI_transport.available()) { USB_MIDI.read(); }
+        }
 
 #ifdef CONFIG_IDF_TARGET_ESP32S3
         while (STM32MIDI_transport.available()) { STM32MIDI.read(); }
