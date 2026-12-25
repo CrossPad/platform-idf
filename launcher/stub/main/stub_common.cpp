@@ -69,6 +69,8 @@ PowerGateWake stub_hardware(const PowerGateHooks &hooks)
         .source_clk = UART_SCLK_DEFAULT,
         .flags = {},
     };
+    fflush(stdout);
+    uart_wait_tx_idle_polling(UART_NUM_0);   // the next call empties the FIFO, and with it the lines before
     uart_param_config(UART_NUM_0, &cfg);
     uart_driver_install(UART_NUM_0, 512, 0, 0, nullptr, 0);
 
