@@ -2,6 +2,8 @@
 
 #include "EspDspFft.hpp"
 
+#include "BitRevSwaps.hpp"
+
 #include <esp_dsp.h>
 
 #include <cstdarg>
@@ -37,7 +39,28 @@ void logf(const FftMemory& mem, const char* fmt, ...) {
     mem.log(line);
 }
 
-/// esp-dsp's twiddle table is a process-wide global, so it is built once.
+/// The swap lists of BitRevSwaps.hpp, every size in one block; null when there
+/// was no memory for them, and the slower generic reversal is used.
+uint16_t* s_swaps = nullptr;
+
+/// The largest list table a transform of up to @p n points reads.
+uint32_t swapPairsUpTo(uint32_t n) {
+    return bitRevSwapsBefore((n < kBitRevMaxSize ? n : kBitRevMaxSize) * 2);
+}
+
+/// Unscrambles the output of the radix-2 kernels. Not dsps_bit_rev2r_fc32():
+/// it does this too, with 15.9 kB of constant lists linked in for it.
+bool bitReverse(float* data, uint32_t n) {
+    if (s_swaps && bitRevHasSwaps(n)) {
+        return dsps_bit_rev_lookup_fc32(data, (int)bitRevSwapCount(n),
+                                        s_swaps + 2 * bitRevSwapsBefore(n)) == ESP_OK;
+    }
+    return dsps_bit_rev_fc32_ansi(data, (int)n) == ESP_OK;
+}
+
+/// esp-dsp's twiddle table is a process-wide global, so it is built once. The
+/// steps are dsps_fft2r_init_fc32()'s, which is not called because it links
+/// the constant swap lists.
 bool initTable(const FftMemory& mem) {
     const uint32_t n = tableSize();
     if (n == 0) {
@@ -58,11 +81,20 @@ bool initTable(const FftMemory& mem) {
         logf(mem, "EspDspFft: no memory for the %u-point twiddle table", (unsigned)n);
         return false;
     }
-    const int err = (int)dsps_fft2r_init_fc32(table, (int)n);
-    if (err != 0) {
-        logf(mem, "EspDspFft: dsps_fft2r_init_fc32 failed (%d)", err);
+    if (dsps_gen_w_r2_fc32(table, (int)n) != ESP_OK
+        || dsps_bit_rev_fc32_ansi(table, (int)(n >> 1)) != ESP_OK) {
+        logf(mem, "EspDspFft: the twiddle table failed");
         mem.free(table);
         return false;
+    }
+    dsps_fft_w_table_fc32 = table;
+    dsps_fft_w_table_size = (int)n;
+    dsps_fft2r_initialized = 1;   // read by the scalar kernel
+
+    s_swaps = static_cast<uint16_t*>(mem.alloc(swapPairsUpTo(n) * 2 * sizeof(uint16_t), 16));
+    if (s_swaps) {
+        for (uint32_t s = kBitRevMinSize; s <= n && s <= kBitRevMaxSize; s <<= 1)
+            bitRevFillSwaps(s, s_swaps + 2 * bitRevSwapsBefore(s));
     }
     logf(mem, "EspDspFft: twiddle table ready (%u points)", (unsigned)n);
     return true;
@@ -102,10 +134,8 @@ bool EspDspFft::available() {
 
 bool EspDspFft::run(float* data, uint32_t n) {
     if (aligned16(data)) {
-        // dsps_bit_rev2r_fc32 has lookup tables for 16..4096 and falls back to
-        // the generic in-place reversal above that, so it covers 8192 too.
         if (dsps_fft2r_fc32(data, (int)n) != ESP_OK) return false;
-        return dsps_bit_rev2r_fc32(data, (int)n) == ESP_OK;
+        return bitReverse(data, n);
     }
     // Scalar kernels for an unaligned buffer — see the header for why this is
     // a fallback and not a copy.

@@ -75,6 +75,10 @@ Each bullet is a decision with the measurement that forced it. The rule that fol
   64 kB page (2026-11-27, 52 → 51 pages). Every `-O2` path gets `-fipa-sra`
   back (`_hot_flags` in `main/CMakeLists.txt`), so the render's code is what
   was measured; a new `-O2` file takes `${_hot_flags}`, not a bare `-O2`.
+  Two library tables are left out of the image because the chip can make them:
+  lodepng's 8 kB of CRC tables (`main/lodepng_crc.c` asks the ROM) and
+  esp-dsp's 15.9 kB of bit-reversal lists (`BitRevSwaps.hpp`, worked out at
+  the first FFT into the same PSRAM the image's copy took).
   **CI holds the page count.** `tools/check_image_budget.py --rev v2 --kit full`
   reads the built ELF's section headers and prints the pages (code +
   constants) and how many bytes each is from its next page: one byte of

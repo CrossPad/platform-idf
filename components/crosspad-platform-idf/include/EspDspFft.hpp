@@ -38,6 +38,10 @@
  * remembered: the failure mode is 32 kB of PSRAM missing at a moment when a
  * kit load has it, and that moment passes.
  *
+ * The bit reversal's swap lists (another 16 kB) are worked out beside it, see
+ * BitRevSwaps.hpp; without memory for them the generic reversal runs, with the
+ * same result and slower.
+ *
  * One table serves every smaller power of two: esp-dsp bit-reverses the table
  * over N_max/2 points, and for a j below N/2 the reversal in order_max bits is
  * the reversal in order_N bits scaled by 2^(order_max-order_N) — which is

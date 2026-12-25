@@ -122,6 +122,16 @@ if(NOT MSVC)
     target_link_options(fw_dl_progress_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
+# The FFT's bit reversal lists (components/crosspad-platform-idf/BitRevSwaps.hpp),
+# header-only for exactly this test.
+add_executable(bit_rev_swaps_tests test_bit_rev_swaps.cpp)
+target_include_directories(bit_rev_swaps_tests PRIVATE ${MAIN_DIR}/../components/crosspad-platform-idf)
+target_link_libraries(bit_rev_swaps_tests PRIVATE Catch2::Catch2WithMain)
+if(NOT MSVC)
+    target_compile_options(bit_rev_swaps_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(bit_rev_swaps_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
 # Who runs after a reset, the launcher or a slot (components/boot_handover):
 # its decisions and the order of its writes, against a model of the stock
 # bootloader and with the power cut after every write.
@@ -149,4 +159,5 @@ catch_discover_tests(host_midi_tests)
 catch_discover_tests(surface_map_tests)
 catch_discover_tests(nvs_write_queue_tests)
 catch_discover_tests(fw_dl_progress_tests)
+catch_discover_tests(bit_rev_swaps_tests)
 catch_discover_tests(boot_handover_tests)

@@ -158,6 +158,7 @@ idf_component_register(
         "usb_keyboard.cpp"
         "motion_stream.cpp"
         "lv_async_safe.cpp"
+        "lodepng_crc.c"
         "lvgl_mem_psram.c"
         "lvgl_flush_wake.c"
         "wrap_stats.c"
@@ -298,7 +299,8 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-u lv_realloc_core"
     "-u lv_free_core"
     "-u lv_mem_monitor_core"
-    "-u lv_mem_test_core")
+    "-u lv_mem_test_core"
+    "-u lodepng_crc32")   # lodepng_crc.c, for the same reason
 
 
 # Ensure tinyusb include directory is added
@@ -329,6 +331,9 @@ idf_component_get_property(_lvgl_lib lvgl__lvgl COMPONENT_LIB)
 # that includes lvgl.h, hence PUBLIC. A directory of its own, so no other
 # header of main/ becomes visible to them.
 target_include_directories(${_lvgl_lib} PUBLIC "${CMAKE_CURRENT_LIST_DIR}/lvgl_assert")
+
+# lodepng's checksum is lodepng_crc.c instead of its 8 kB of tables.
+target_compile_definitions(${_lvgl_lib} PRIVATE LODEPNG_NO_COMPILE_CRC)
 
 # The firmware is built for size (CONFIG_COMPILER_OPTIMIZATION_SIZE): code and
 # rodata run from a copy in PSRAM (SPIRAM_FETCH_INSTRUCTIONS / SPIRAM_RODATA),
