@@ -24,7 +24,7 @@ bool requestKeepAlive = true;
 #include <lvgl.h>
 #include "esp_lvgl_port.h"
 #include "IdfGuiPlatform.hpp"
-#include "fw_view_service.h"
+#include "fw_view_host.h"
 #include "crosspad-gui/platform/touchpad_interaction.h"  // gui_touchpad_event_cb — touch -> STM idle timer
 #include "touch_trace.h"                            // raw touch sampling below the object layer
 #include "crosspad-gui/twin/remote_input.h"
@@ -273,7 +273,7 @@ void LVGLTask(void *pvParameters) // core 0
     // MUST come before app registry — launcher_register_power_off needs getGuiPlatform()
     static IdfGuiPlatform guiPlatform;
     crosspad_gui::bootstrap(&guiPlatform);
-    fw_view_service_install();   // the Firmware views: the app's and network mode's
+    fw_view_service_install(kFwViewHost);   // the Firmware views: the app's and network mode's
 
     /* Transfer mode owns the screen: no launcher, no apps, nothing that could
      * open a file on the card the host is holding. The framework is still

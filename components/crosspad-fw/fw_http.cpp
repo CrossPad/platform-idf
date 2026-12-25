@@ -9,9 +9,9 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 
-#include "cp_account.h"
 #include "crosspad/fw/FwAccount.hpp"
 #include "crosspad/fw/HttpDate.hpp"
+#include "fw_host.h"
 
 static const char* TAG = "fw_http";
 static constexpr int kTimeoutMs = 15000;
@@ -43,7 +43,7 @@ static esp_err_t on_event(esp_http_client_event_t* e) {
     return ESP_OK;
 }
 
-/* The one place the device token is attached: cp_account_auth_header()
+/* The one place the device token is attached: FwHost::authHeader
  * answers only for a linked board and a URL under CROSSPAD_ACCOUNT_URL. */
 static esp_http_client_handle_t open_client(const char* url, FwHttpReply* r, esp_http_client_method_t method) {
     esp_http_client_config_t c = {};
@@ -55,7 +55,7 @@ static esp_http_client_handle_t open_client(const char* url, FwHttpReply* r, esp
     c.event_handler = on_event;
     c.user_data = r;
     char auth[kAuthHeaderMax];
-    r->authSent = cp_account_auth_header(url, auth, sizeof auth, &r->authGen);
+    r->authSent = fw_host.authHeader && fw_host.authHeader(url, auth, sizeof auth, &r->authGen);
     // A redirect would carry the header to wherever it points.
     c.disable_auto_redirect = r->authSent;
     if (strncmp(url, kHttps, sizeof kHttps - 1) == 0) c.crt_bundle_attach = esp_crt_bundle_attach;
@@ -87,7 +87,7 @@ static bool begin(esp_http_client_handle_t h, uint64_t offset, const char* body,
     r->contentLength = esp_http_client_fetch_headers(h);
     r->status = esp_http_client_get_status_code(h);
     // The website no longer knows this token: the board is unlinked, unless it linked again meanwhile.
-    if (r->status == kStatusUnauthorized && r->authSent) cp_account_revoked(r->authGen);
+    if (r->status == kStatusUnauthorized && r->authSent) fw_host.authRejected(r->authGen);
     if (r->contentLength < 0 && r->status == 0) {
         r->err = ESP_FAIL;   // no status line arrived: the transport failed
         return false;

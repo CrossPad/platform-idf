@@ -47,7 +47,7 @@
 #include "usb_host_hid.h"
 #include "midi_kit_pc.h"
 #include "host_midi.h"
-#include "include/fw_updater.h"
+#include "fw_updater.h"
 #include "include/cp_account.h"
 #include "include/cp_remote.h"
 #include "instrument_host.h"
@@ -66,7 +66,7 @@
 #include "include/file_transfer.h"
 #include "include/usb_transfer.h"
 #include "include/net_mode.h"
-#include "include/fw_slots.h"
+#include "fw_slots.h"
 #include "include/fw_assets_sync.h"
 
 #include "bsp/esp-bsp.h"

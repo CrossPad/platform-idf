@@ -46,7 +46,7 @@ flags 0, never a PNG), written by the catalog check. One PSRAM-stack worker
 (`fw_view_data.cpp`) does all card work; icons bypass LVGL's image cache and
 exist only for tiles in view. Grids are crosspad-gui's `ui_tile_grid` (rows
 recycled). The views are crosspad-gui's (`crosspad-gui/fw/`) and reach the board
-only through `IFwViewService` (`main/fw_view_service.cpp`, a forward to the
+only through `IFwViewService` (`components/crosspad-fw/fw_view_service.cpp`, a forward to the
 `fw_*` C APIs); the PC simulator registers the same app over a fake service. Budget: <= 128 kB (131072 B) of PSRAM over the launcher with 30
 packages, the WiFi radio included, the kit card not (it costs ~47 kB open and
 gives it back); measured 97-122 kB on the Store tab. At most 32 packages; v2 is
@@ -59,7 +59,7 @@ capture the overlay layer (cards, dialogs). `FW_UI` over CDC;
 Code:
 
 - Firmware app views (tiles, card, actions, Store/Updates/Library, icons, the app shell; portable, host tests): `components/crosspad-gui/{include/crosspad-gui,src}/fw/` (`IFwViewService.h`, `fw_*_view.cpp`, `fw_kit_card.cpp`, `fw_actions.cpp`, `fw_views_common.cpp`, `fw_icons.cpp`, `fw_app.cpp`), `components/crosspad-gui/tests/test_fw_views.cpp`
-- Firmware app on the board (service, worker, FW_UI): `main/fw_view_service.cpp`, `main/fw_view_data.cpp`, `main/fw_ui_state.cpp`, `main/fw_store_files.cpp`
+- Firmware app on the board (service, worker, FW_UI): `components/crosspad-fw/fw_view_service.cpp`, `components/crosspad-fw/fw_view_data.cpp`, `components/crosspad-fw/fw_ui_state.cpp`, `components/crosspad-fw/fw_store_files.cpp`
 - Kit card action table (portable, unit-tested): `components/crosspad-gui/include/crosspad-gui/fw/FwCardActions.hpp`, core `crosspad/fw/FwStore.hpp`
 - Virtual tile grid (portable, host tests): `components/crosspad-gui/src/components/ui_tile_grid.cpp`, `components/crosspad-gui/tests/`
 - Kit icons (PNG -> LVGL RGB565A8): `tools/fw_icon.py`, `config/profiles/icons/`
@@ -92,10 +92,10 @@ and the app's tabs are crosspad-gui's (`include/crosspad-gui/fw/`, `src/fw/`) an
 call nothing of the platform's but `crosspad_gui::IFwViewService`: the card
 (requests whose answers move in on `dataPoll()`), the slots and their flows, the
 updater, the WiFi lease, network mode and the FW_UI fields. On the board
-`main/fw_view_service.cpp` forwards each call to the C APIs named in this page
+`components/crosspad-fw/fw_view_service.cpp` forwards each call to the C APIs named in this page
 (`fw_view_data_*`, `fw_slots_get()`, `fw_updater_*`, `wifi_link_*`,
-`wifi_fallback_offer()`, `fw_ui_state_*`), registered at boot by
-`fw_view_service_install()`; the threading is theirs, unchanged. The board adds
+`fw_ui_state_*`) or, for the flows and network mode, to the `FwViewHost`
+(`main/gui/fw_view_host.cpp`) given to `fw_view_service_install()` at boot; the threading is theirs, unchanged. The board adds
 the *Over USB* block and the launcher icon through `crosspad_gui::FwAppHooks`;
 `fw_flow_overlay.cpp` (the install/switch tasks, the restart) stays in `main/`.
 The views' static state is `CROSSPAD_GUI_PSRAM_BSS` (EXT_RAM_BSS_ATTR on the

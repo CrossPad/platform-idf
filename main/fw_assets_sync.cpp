@@ -13,9 +13,9 @@
 #include "freertos/task.h"
 
 #include "include/file_transfer.h"
-#include "include/fw_image_desc.h"
-#include "include/fw_library.h"
-#include "include/fw_slots.h"
+#include "fw_image_desc.h"
+#include "fw_library.h"
+#include "fw_slots.h"
 
 #include "assets_id.h"
 

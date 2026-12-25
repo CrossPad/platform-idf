@@ -1,4 +1,4 @@
-#include "include/fw_library.h"
+#include "fw_library.h"
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -14,6 +14,7 @@
 
 #include "crosspad/fw/FwDownloader.hpp"
 #include "crosspad/fw/FwManifest.hpp"
+#include "fw_host.h"
 #include "psram_json_allocator.h"
 
 static const char* TAG = "fw_library";
@@ -31,16 +32,17 @@ static const char* TAG = "fw_library";
  * (NAME_MAX + 1), so this join has to fit that, not just FW_PKG_NAME_LEN. */
 #define FW_PKG_ENTRY_MAX (sizeof(FW_PKG_ROOT) + 1 + 256)
 
-/* Not declared in a header (sample_player_port.cpp and SamplerPlatformPort.cpp both forward-
- * declare it locally); every bulk reader of the card yields to the streamer
- * between pieces of work. */
-extern void sample_player_port_yield_to_streamer(uint32_t weight);
+
+void fw_card_yield(uint32_t weight)
+{
+    if (fw_host.cardYield) fw_host.cardYield(weight);
+}
 
 static FwPkgVerdict judge(const char* imagePath, const esp_app_desc_t& app, bool isImage,
                           bool hasDesc, const fw_image_desc_t& desc, uint32_t size, uint32_t slotSize) {
     if (access(imagePath, F_OK) != 0)                                   return FwPkgVerdict::NoImage;
     if (!isImage)                                                       return FwPkgVerdict::NotAnImage;
-    if (strcmp(app.project_name, esp_app_get_description()->project_name) != 0)
+    if (strcmp(app.project_name, fw_host.project) != 0)
                                                                         return FwPkgVerdict::WrongProject;
     if (size > slotSize)                                                return FwPkgVerdict::TooLarge;
     if (!hasDesc)                                                       return FwPkgVerdict::UnknownBuild;
@@ -250,7 +252,7 @@ size_t fw_library_scan(FwPackage* out, size_t capacity)
 
         fill_package(entryPath, dirName, &out[n]);
         n++;
-        sample_player_port_yield_to_streamer(3);
+        fw_card_yield(3);
     }
     closedir(d);
     return n;
@@ -307,7 +309,7 @@ bool fw_library_remove(const char* name)
             ESP_LOGW(TAG, "remove %s: %s", victim, strerror(errno));
             return false;
         }
-        sample_player_port_yield_to_streamer(1);
+        fw_card_yield(1);
     }
     return rmdir(dirPath) == 0;
 }

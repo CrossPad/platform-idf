@@ -20,13 +20,13 @@
 
 #include "crosspad/fw/FwKit.hpp"
 #include "fw_catalog.h"
+#include "fw_host.h"
 #include "crosspad-gui/fw/fw_icons.h"
 #include "fw_image_desc.h"
 #include "fw_slots.h"
 #include "fw_store_files.h"
 #include "psram_json_allocator.h"
 
-extern void sample_player_port_yield_to_streamer(uint32_t weight);
 
 static const char* TAG = "fw_views";
 
@@ -125,7 +125,7 @@ private:
     bool refill() {
         len_ = fread(buf_, 1, sizeof buf_, f_);
         pos_ = 0;
-        sample_player_port_yield_to_streamer(kYieldWeight);
+        fw_card_yield(kYieldWeight);
         return len_ > 0;
     }
     FILE* f_;
@@ -231,7 +231,7 @@ static FwLibrarySnap* do_scan() {
         if (!it.displayName[0]) crosspad::fwCopyText(it.displayName, sizeof it.displayName, it.kit[0] ? it.kit : it.name);
         it.bytes = fw_library_package_bytes(p.name);
         snap->bytes += it.bytes;
-        sample_player_port_yield_to_streamer(kYieldWeight);
+        fw_card_yield(kYieldWeight);
     }
     read_community_ok(snap->communityOk, sizeof snap->communityOk);
     heap_caps_free(pkgs);

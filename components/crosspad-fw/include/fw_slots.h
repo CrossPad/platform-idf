@@ -1,13 +1,14 @@
 /**
  * @file fw_slots.h
  * @brief What firmware sits in each OTA slot, installing a package from the
- *        SD card into the non-running one, and switching which slot boots
- *        next.
+ *        SD card into one that is not running, and switching which slot boots
+ *        next. For a firmware in a slot and for the launcher, which runs from
+ *        a partition of its own beside both.
  *
  * The two ota_* app partitions (partitions_16mb.csv) are labelled 'A' (ota_0)
  * and 'B' (ota_1) — a fixed mapping, independent of which one is currently
  * running. Installing never touches the boot slot — fw_install_start() only
- * ever writes the slot that is *not* running. fw_switch_request() is the one
+ * ever writes a slot that is *not* running. fw_switch_request() is the one
  * function that moves the boot partition.
  */
 #pragma once
@@ -22,6 +23,10 @@
 
 using FwSlotState = crosspad::FwSlotState;
 using FwSlotInfo = crosspad::FwSlotInfo;
+
+/** Where a slot is named: 'A', 'B', or this for the one not running. It names
+ *  none where neither runs (the launcher), which is refused. */
+static constexpr char FW_SLOT_OTHER = 0;
 
 enum class FwInstallPhase : uint8_t { Idle, Verifying, Writing, Done, Failed };
 
@@ -40,26 +45,29 @@ struct FwInstallStatus {
 
 /** Reconciles the running slot's registry entry against what is actually
  * running (an OTA outside this module replaces a slot's image without going
- * through fw_install_start()). Call once, after NVS is up. */
+ * through fw_install_start()), and finds a slot that rolled back since the last
+ * boot. Call once, after NVS is up. */
 void fw_slots_init(void);
 
 /** out[0] = slot A (ota_0), out[1] = slot B (ota_1). */
 void fw_slots_get(FwSlotInfo out[2]);
 
-/** The slot not running holds an image that can boot (not empty, not rolled
+/** A slot not running holds an image that can boot (not empty, not rolled
  * back) of this kit and version ("v1.3.0" = "1.3.0"). A RAM copy kept current
  * by this module: safe from any task and any stack, no flash read. */
 bool fw_slots_other_holds(const char* kit, const char* version);
 
-/** Starts installing `packageName` into the non-running slot on its own task.
+/** Starts installing `packageName` into `slot` on its own task.
  * Returns false when refused synchronously: another install is running, the
  * package is missing, its verdict is not Ok (or is UnknownBuild without
- * allowUnknownBuild), the battery is low with no charger, or a kit is
- * loading. On false `*error` (when given) names the reason, and so does
+ * allowUnknownBuild), the battery is low with no charger, the firmware says no
+ * (FwHost::installRefusal: a kit is loading), `slot` is the running one, or it
+ * holds the only main firmware (fw_slots_write_would_replace_main(); with
+ * neither slot running, another main firmware may replace it). On false `*error` (when given) names the reason, and so does
  * fw_install_status().error — except for "install already running", where the
  * status belongs to the install that *is* running and is left untouched.
  * Never changes the boot slot. */
-bool fw_install_start(const char* packageName, bool allowUnknownBuild, const char** error);
+bool fw_install_start(const char* packageName, char slot, bool allowUnknownBuild, const char** error);
 
 /** Snapshot of the current (or last finished) install. */
 FwInstallStatus fw_install_status(void);
@@ -84,8 +92,8 @@ bool fw_package_stm_proto_older(const FwPackage &pkg);
  * fw_install_start() is ever called. */
 bool fw_install_stm_proto_older(void);
 
-/** Requests a switch to the other OTA slot. Refuses (`*error` set to a
- * static string) when it is empty, is RolledBack (did not start last
+/** Requests a switch to `slot`. Refuses (`*error` set to a
+ * static string) when it is running or empty, is RolledBack (did not start last
  * time), its image's CPFI board revision is not this board's, an install is currently writing it, or the *running* slot has not
  * confirmed itself yet (leaving a PENDING_VERIFY image behind gets the one
  * that works marked ABORTED by the bootloader). Otherwise: if the running
@@ -95,7 +103,15 @@ bool fw_install_stm_proto_older(void);
  * switch; moves the boot partition to the other slot. Returns true once
  * the switch is committed — the caller restarts after telling the host,
  * never before. */
-bool fw_switch_request(const char** error);
+bool fw_switch_request(char slot, const char** error);
+
+/** fw_switch_request() for the launcher, whose slot start is
+ * boot_handover_start_slot(): the same checks of `to` and, when `from` (the
+ * slot whose settings are in NVS, 0 for none) is another slot, `from`'s
+ * settings saved to its package and `to`'s taken in at its next boot. The boot
+ * partition is not touched. Writes the card and NVS: an internal stack of
+ * 8 kB. Right before the start, not earlier: `to` finds the note once. */
+bool fw_switch_prepare(char from, char to, const char** error);
 
 /** The way out of a firmware that does not work, without the device's own UI
  * (pad 16 held at boot, main.cpp): fw_switch_request() to the other slot when
@@ -105,12 +121,12 @@ bool fw_switch_request(const char** error);
  * Refused, with `error` set, otherwise. The caller restarts. */
 bool fw_recovery_switch(const char** error);
 
-/** Writing the non-running slot now would replace the main firmware: the
- * running slot holds another kit (a game, a single-purpose firmware) and the
- * other one a main kit (full, minimal) -- the firmware Quit and the pad-16
- * recovery go back to. An OTA and fw_install_start() are refused then. When
- * true, `otherKit` (may be null) gets that slot's kit, NUL-terminated. */
-bool fw_slots_write_would_replace_main(char* otherKit, size_t otherKitLen);
+/** Writing `slot` now would leave no main firmware (full, minimal): it holds
+ * one and the other slot does not -- a game runs there, a single-purpose
+ * firmware. It is what Quit and the pad-16 recovery go back to, so an OTA and
+ * fw_install_start() are refused then. When true, `mainKit` (may be null) gets
+ * that slot's kit, NUL-terminated. */
+bool fw_slots_write_would_replace_main(char slot, char* mainKit, size_t mainKitLen);
 
 /** Completes a pending switch after boot. When NVS `pending` equals the
  * running slot's own package name and `<pkg>/settings.json` exists on the
@@ -181,13 +197,11 @@ void fw_trial_watchdog_feed(void);
  * stack. */
 bool fw_running_on_trial(void);
 
-#if CROSSPAD_LAUNCHER_HANDOVER
 /** The slot fw_rollback_toast_pending() will tell about, 0 = A, 1 = B, 0xFF
  *  for none: the launcher tells it when this firmware hands the board over. */
 uint8_t fw_rollback_untold_slot(void);
-#endif
 
-/** True once, right after fw_slots_init() found the other slot rolled back
+/** True once, right after fw_slots_init() found a slot rolled back
  * on its own (state newly set to RolledBack) — never twice for the same
  * event. On true, copies the failed slot's package name into failedPkg and
  * the running slot's own package name into runningPkg (either may be "").

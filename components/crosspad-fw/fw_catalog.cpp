@@ -8,6 +8,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 
+#include "fw_host.h"
 #include "fw_http.h"
 #include "fw_image_desc.h"
 #include "psram_json_allocator.h"
@@ -21,7 +22,6 @@ static constexpr int kStatusUnauthorized = 401;
 static constexpr int kCacheVersion = 1;
 /* The card is shared with the sample streamer: write in pieces and give way between them. */
 static constexpr size_t kCacheChunk = 4096;
-extern void sample_player_port_yield_to_streamer(uint32_t weight);
 static constexpr char kCardDir[] = "/sdcard/crosspad";
 static constexpr char kCacheTmp[] = FW_CATALOG_CACHE ".tmp";
 
@@ -43,7 +43,7 @@ static bool write_chunked(FILE* f, const char* body, size_t len) {
     for (size_t off = 0; off < len; off += kCacheChunk) {
         const size_t n = len - off < kCacheChunk ? len - off : kCacheChunk;
         if (fwrite(body + off, 1, n, f) != n) return false;
-        sample_player_port_yield_to_streamer(1);
+        fw_card_yield(1);
     }
     return true;
 }

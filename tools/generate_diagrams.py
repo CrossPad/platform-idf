@@ -52,6 +52,7 @@ LAYER_MAP = {
     "crosspad-platform-idf":        "Platform",
     "crosspad-platform-base":       "Platform",
     "crosspad-net":                 "Platform",
+    "crosspad-fw":                  "Platform",
     "stm32_hal":                    "Platform",
     # Core portable library
     "crosspad-core":                "Core",

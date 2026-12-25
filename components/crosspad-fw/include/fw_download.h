@@ -4,7 +4,7 @@
 
 /* One catalog version -> /sdcard/crosspad/firmware/<kit>-<version>/ (spec §3):
  * crosspad::FwDownloader on the board's card, HTTP, SHA-256 accelerator and
- * the keys in main/fw_sign_pubkey.h. A bad signature or a second SHA mismatch
+ * the keys in components/crosspad-fw/fw_sign_pubkey.h. A bad signature or a second SHA mismatch
  * blocks the version until reboot. Blocking, SD- and network-heavy: the
  * updater's job task only. */
 

@@ -1,4 +1,4 @@
-#include "include/fw_slots.h"
+#include "fw_slots.h"
 
 #include <string.h>
 #include <stdio.h>
@@ -9,6 +9,7 @@
 #include <ArduinoJson.h>
 
 #include "esp_app_desc.h"
+#include "esp_attr.h"
 #include "esp_bootloader_desc.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
@@ -23,25 +24,13 @@
 #include "hal/wdt_hal.h"
 #include "soc/rtc.h"
 
-#include "esp_lvgl_port.h"
-
-#include "include/lv_async_safe.h"
+#include "fw_host.h"
 #include "stm32_hal_init.h"
-#include "engine_handoff.h"
 #include "NvsSettingsStore.hpp"
-#include "crosspad/kit/IKitManager.hpp"
-#include "crosspad/platform/PlatformServices.hpp"
 #include "crosspad/settings/SettingsIo.hpp"
 #include "crosspad/settings/SettingsScope.hpp"
-#include "crosspad-sampler/logic/kit_load_task.hpp"
 
 static const char *TAG = "fw_slots";
-
-/* Not declared in a header (fw_library.cpp and sample_player_port.cpp both
- * forward-declare it locally); every bulk reader of the card yields to the
- * streamer between pieces of work, and hashing a whole package image before
- * the engine is stopped is exactly that. */
-extern void sample_player_port_yield_to_streamer(uint32_t weight);
 
 static constexpr const char *kFwSlotsNs = "fw_slots";
 
@@ -72,14 +61,37 @@ static const char *key_state(char label) { return label == 'A' ? "a_state" : "b_
  * calls agree on across the restart in between. */
 static const char *kKeyPending = "pending";
 
+/* 0 for a partition that is no slot: the launcher's own, a null. */
 static char partition_label(const esp_partition_t *p)
 {
-    return (p && p->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_1) ? 'B' : 'A';
+    if (p && p->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_0) return 'A';
+    if (p && p->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_1) return 'B';
+    return 0;
+}
+
+static const esp_partition_t *slot_partition(char label)
+{
+    if (label != 'A' && label != 'B') return nullptr;
+    return esp_partition_find_first(ESP_PARTITION_TYPE_APP,
+                                    label == 'A' ? ESP_PARTITION_SUBTYPE_APP_OTA_0
+                                                 : ESP_PARTITION_SUBTYPE_APP_OTA_1, nullptr);
+}
+
+/* The slot a caller means: FW_SLOT_OTHER is the one not running, and names
+ * none (0) where neither runs. */
+static char resolve_slot(char slot)
+{
+    if (slot != FW_SLOT_OTHER) return slot;
+    switch (partition_label(esp_ota_get_running_partition())) {
+        case 'A': return 'B';
+        case 'B': return 'A';
+        default:  return 0;
+    }
 }
 
 /* ── Install status: written by fw_install_task(), polled by FW_INSTALL ── */
 
-static FwInstallStatus s_status = { FwInstallPhase::Idle, 0, "" };
+static EXT_RAM_BSS_ATTR FwInstallStatus s_status;   // zeroed: Idle, no error
 
 static SemaphoreHandle_t status_lock()
 {
@@ -158,40 +170,41 @@ static void slot_get_pkg(char label, char *out, size_t outLen)
     }
 }
 
-/* Set by fw_slots_init() when the other slot is found freshly rolled back;
- * cleared (read-once) by fw_rollback_toast_pending(). GUI-agnostic on
- * purpose — this module has no LVGL dependency of its own. */
-static bool s_rollbackToastPending = false;
-static char s_rollbackToastFailedPkg[FW_PKG_NAME_LEN] = "";
-static char s_rollbackToastRunningPkg[FW_PKG_NAME_LEN] = "";
+/* The slot fw_slots_init() found freshly rolled back, 0 for none; cleared
+ * (read-once) by fw_rollback_toast_pending(). GUI-agnostic on purpose — this
+ * module has no LVGL dependency of its own. */
+static char s_rollbackToastSlot = 0;
+static EXT_RAM_BSS_ATTR char s_rollbackToastFailedPkg[FW_PKG_NAME_LEN];
+static EXT_RAM_BSS_ATTR char s_rollbackToastRunningPkg[FW_PKG_NAME_LEN];
 
 /* ── Registry ────────────────────────────────────────────────────────── */
 
-/* The non-running slot's kit and version while it holds an image that can
- * boot (Installed, Trial or Confirmed), for fw_slots_other_holds(). A copy in
- * RAM because the updater asks from its PSRAM-stack job, which must not read
- * flash; refreshed wherever the registry or that slot's image changes on an
+/* The kit and version of each slot not running while it holds an image that
+ * can boot (Installed, Trial or Confirmed), for fw_slots_other_holds(). A copy
+ * in RAM because the updater asks from its PSRAM-stack job, which must not read
+ * flash; refreshed wherever the registry or a slot's image changes on an
  * internal stack: boot, the end of an install, a cleared rollback. */
-static portMUX_TYPE s_otherMux = portMUX_INITIALIZER_UNLOCKED;
-static char s_otherKit[FW_KIT_ID_LEN];
-static char s_otherVersion[sizeof(FwSlotInfo::version)];
+struct IdleSlot {
+    char kit[FW_KIT_ID_LEN];
+    char version[sizeof(FwSlotInfo::version)];
+};
+static portMUX_TYPE s_idleMux = portMUX_INITIALIZER_UNLOCKED;
+static EXT_RAM_BSS_ATTR IdleSlot s_idle[2];
 
-static void other_slot_refresh(void);
+static void idle_slots_refresh(void);
 
-void fw_slots_init(void)
+/* The running slot's entry against the image that runs, and against how the
+ * bootloader started it. False: the image could not be read, nothing done. */
+static bool reconcile_running(const esp_partition_t *running, char label)
 {
-    const esp_partition_t *running = esp_ota_get_running_partition();
-    if (!running) return;
-    const char label = partition_label(running);
-
     uint8_t actualSha[32];
     if (esp_partition_get_sha256(running, actualSha) != ESP_OK) {
         ESP_LOGW(TAG, "could not hash the running partition");
-        return;
+        return false;
     }
 
     nvs_handle_t h;
-    if (nvs_open(kFwSlotsNs, NVS_READWRITE, &h) != ESP_OK) return;
+    if (nvs_open(kFwSlotsNs, NVS_READWRITE, &h) != ESP_OK) return false;
 
     uint8_t storedSha[32];
     size_t shaLen = sizeof(storedSha);
@@ -236,8 +249,19 @@ void fw_slots_init(void)
             }
         }
     }
+    return true;
+}
 
-    /* The other slot rolled back on its own since the last time this ran —
+void fw_slots_init(void)
+{
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    if (!running) return;
+    const char label = partition_label(running);
+    /* From outside the slots (the launcher's partition) no entry is the
+     * running image's: both are left as they are. */
+    if (label && !reconcile_running(running, label)) return;
+
+    /* A slot rolled back on its own since the last time this ran —
      * queue one toast for the GUI and record it in the registry so
      * fw_switch_request() refuses to switch back into it. Never the running
      * partition itself: a manual UART reflash (tools/bench.py recover) writes
@@ -254,13 +278,13 @@ void fw_slots_init(void)
             const char otherLabel = partition_label(lastInvalid);
             if (slot_get_state(otherLabel) != FwSlotState::RolledBack) {
                 slot_get_pkg(otherLabel, s_rollbackToastFailedPkg, sizeof(s_rollbackToastFailedPkg));
-                slot_get_pkg(label, s_rollbackToastRunningPkg, sizeof(s_rollbackToastRunningPkg));
+                if (label) slot_get_pkg(label, s_rollbackToastRunningPkg, sizeof(s_rollbackToastRunningPkg));
                 slot_set_state(otherLabel, FwSlotState::RolledBack);
-                s_rollbackToastPending = true;
+                s_rollbackToastSlot = otherLabel;
             }
         }
     }
-    other_slot_refresh();
+    idle_slots_refresh();
 }
 
 static void fill_slot(const esp_partition_t *part, char label, FwSlotInfo *info)
@@ -296,45 +320,45 @@ static void fill_slot(const esp_partition_t *part, char label, FwSlotInfo *info)
 
 void fw_slots_get(FwSlotInfo out[2])
 {
-    const esp_partition_t *a =
-        esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, nullptr);
-    const esp_partition_t *b =
-        esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_1, nullptr);
-    fill_slot(a, 'A', &out[0]);
-    fill_slot(b, 'B', &out[1]);
+    fill_slot(slot_partition('A'), 'A', &out[0]);
+    fill_slot(slot_partition('B'), 'B', &out[1]);
 }
 
-static void other_slot_refresh(void)
+static void idle_slots_refresh(void)
 {
     FwSlotInfo slots[2];
     fw_slots_get(slots);
-    const FwSlotInfo &other = slots[slots[0].running ? 1 : 0];
-    const bool bootable = other.state == FwSlotState::Installed || other.state == FwSlotState::Trial ||
-                          other.state == FwSlotState::Confirmed;
-    portENTER_CRITICAL(&s_otherMux);
-    strlcpy(s_otherKit, bootable ? other.kit : "", sizeof(s_otherKit));
-    strlcpy(s_otherVersion, bootable ? other.version : "", sizeof(s_otherVersion));
-    portEXIT_CRITICAL(&s_otherMux);
+    for (int i = 0; i < 2; i++) {
+        const FwSlotInfo &slot = slots[i];
+        const bool bootable = !slot.running &&
+                              (slot.state == FwSlotState::Installed || slot.state == FwSlotState::Trial ||
+                               slot.state == FwSlotState::Confirmed);
+        portENTER_CRITICAL(&s_idleMux);
+        strlcpy(s_idle[i].kit, bootable ? slot.kit : "", sizeof(s_idle[i].kit));
+        strlcpy(s_idle[i].version, bootable ? slot.version : "", sizeof(s_idle[i].version));
+        portEXIT_CRITICAL(&s_idleMux);
+    }
 }
 
 bool fw_slots_other_holds(const char *kit, const char *version)
 {
-    char k[sizeof(s_otherKit)];
-    char v[sizeof(s_otherVersion)];
-    portENTER_CRITICAL(&s_otherMux);
-    memcpy(k, s_otherKit, sizeof(k));
-    memcpy(v, s_otherVersion, sizeof(v));
-    portEXIT_CRITICAL(&s_otherMux);
-    const char *bare = v[0] == 'v' ? v + 1 : v;   // image versions carry the tag's 'v', catalog ones do not
     if (version[0] == 'v') ++version;
-    return k[0] && bare[0] && strcmp(k, kit) == 0 && strcmp(bare, version) == 0;
+    for (const IdleSlot &idle : s_idle) {
+        IdleSlot slot;
+        portENTER_CRITICAL(&s_idleMux);
+        memcpy(&slot, &idle, sizeof(slot));
+        portEXIT_CRITICAL(&s_idleMux);
+        const char *bare = slot.version[0] == 'v' ? slot.version + 1 : slot.version;   // image versions carry the tag's 'v', catalog ones do not
+        if (slot.kit[0] && bare[0] && strcmp(slot.kit, kit) == 0 && strcmp(bare, version) == 0) return true;
+    }
+    return false;
 }
 
 void fw_slot_clear_rollback(char label)
 {
     if (slot_get_state(label) != FwSlotState::RolledBack) return;
     slot_set_state(label, FwSlotState::Installed);
-    other_slot_refresh();
+    idle_slots_refresh();
     ESP_LOGW(TAG, "slot %c: rolled-back state cleared, it may be tried again", label);
 }
 
@@ -347,6 +371,31 @@ static void slot_store(char label, const char *pkgName, const uint8_t sha[32], F
     nvs_set_u8(h, key_state(label), static_cast<uint8_t>(state));
     nvs_commit(h);
     nvs_close(h);
+}
+
+/* The kits a recovery goes back to: the ones with a home screen. "lite" is
+ * the kit minimal replaced; a slot may still hold it. */
+static constexpr const char *kFwMainKits[] = {"full", "minimal", "lite"};
+
+static bool is_main_kit(const char *kit)
+{
+    for (const char *k : kFwMainKits)
+        if (strcmp(kit, k) == 0) return true;
+    return false;
+}
+
+bool fw_slots_write_would_replace_main(char slot, char *mainKit, size_t mainKitLen)
+{
+    const char label = resolve_slot(slot);
+    if (label != 'A' && label != 'B') return false;
+    FwSlotInfo slots[2];
+    fw_slots_get(slots);
+    const FwSlotInfo &target = slots[label == 'A' ? 0 : 1];
+    const FwSlotInfo &stays  = slots[label == 'A' ? 1 : 0];
+    if (is_main_kit(stays.kit) || !is_main_kit(target.kit) || target.state == FwSlotState::Empty)
+        return false;
+    if (mainKit && mainKitLen) snprintf(mainKit, mainKitLen, "%s", target.kit);
+    return true;
 }
 
 /* ── Install ─────────────────────────────────────────────────────────── */
@@ -371,7 +420,7 @@ static bool sha256_matches(const char *path, const char *hexWant, uint8_t *chunk
     size_t n;
     while ((n = fread(chunk, 1, kInstallChunk, f)) > 0) {
         mbedtls_sha256_update(&ctx, chunk, n);
-        if (n == kInstallChunk) sample_player_port_yield_to_streamer(1);
+        if (n == kInstallChunk) fw_card_yield(1);
     }
     fclose(f);
 
@@ -388,7 +437,8 @@ static bool sha256_matches(const char *path, const char *hexWant, uint8_t *chunk
  * the top of fw_install_task(). Safe unguarded: the phase check in
  * fw_install_start() refuses a second install before a new value could ever
  * be written here while a task is still reading the old one. */
-static FwPackage s_installPkg;
+static EXT_RAM_BSS_ATTR FwPackage s_installPkg;
+static EXT_RAM_BSS_ATTR char s_installSlot;   // likewise, 'A' or 'B'
 
 /* Set alongside s_installPkg: whether the package just handed to
  * fw_install_start() was built against an older STM32 protocol than the one
@@ -397,73 +447,11 @@ static FwPackage s_installPkg;
  * warn about before the switch that would actually apply it. */
 static bool s_installStmProtoOlder = false;
 
-static void reload_kit_async_cb(void *arg)
-{
-    crosspad_sampler::kit_load_task_start(false, static_cast<int>(reinterpret_cast<intptr_t>(arg)));
-}
-
-/* How hard reload_current_kit() tries to reach the LVGL thread. It runs on the
- * install task with nothing waiting on it, and the alternative to waiting is
- * silent pads until the user changes kit by hand — so a held display lock (a
- * long render, or a kit load of its own finishing) is worth sitting out. */
-static constexpr int      kReloadAttempts   = 10;
-static constexpr uint32_t kReloadRetryMs    = 100;
-static constexpr uint32_t kReloadLockWaitMs = 3000;
-
-/* marcel_engine_stop() is a DeInit plus an arena reset: the engine comes back
- * from marcel_engine_start() empty, with no samples on any pad. Every other
- * stop/start pair (SamplerPlatformPort.cpp) sits inside the kit reload loop, which puts them
- * back; here the reload has to be asked for. kit_load_task_start() must run on
- * the LVGL thread, hence the async hop — taken here through lvgl_port_lock()
- * + lv_async_call() rather than lv_async_call_locked(), whose void return
- * gives this no way to know the call was ever placed. */
-static void reload_current_kit(void)
-{
-    auto *mgr = crosspad::getKitManager();
-    if (!mgr) {
-        ESP_LOGW(TAG, "no kit manager: the pads stay silent until the next kit change");
-        return;
-    }
-    const int kitId = mgr->getCurrentKitId();
-    if (kitId < 0) {
-        ESP_LOGI(TAG, "no kit was current, nothing to reload after the engine restart");
-        return;
-    }
-
-    ESP_LOGI(TAG, "reloading kit %d after the engine restart", kitId);
-    void *arg = reinterpret_cast<void *>(static_cast<intptr_t>(kitId));
-    for (int attempt = 0; attempt < kReloadAttempts; attempt++) {
-        if (lvgl_port_lock(kReloadLockWaitMs)) {
-            lv_async_call(reload_kit_async_cb, arg);
-            lvgl_port_unlock();
-            return;
-        }
-        vTaskDelay(pdMS_TO_TICKS(kReloadRetryMs));
-    }
-    ESP_LOGE(TAG, "could not reach the LVGL thread in %d attempts: kit %d not reloaded, "
-                  "the pads are silent until the next kit change", kReloadAttempts, kitId);
-}
-
 static void fw_install_task(void *)
 {
     const FwPackage pkg = s_installPkg;
-    /* Whichever engine owns the sample-playback arena right now is the one
-     * to hand back afterwards. A pitched kit leaves marcel_engine_running()
-     * false because its bank, not the prebuilt streamer, holds the arena —
-     * starting marcel back up in that case would tear the pitched bank out
-     * from under it, so this task must never call marcel_engine_start()
-     * unless it is the one that called marcel_engine_stop(). */
-#if CONFIG_CROSSPAD_SAMPLER_MARCEL
-    const bool wasRunning = marcel_engine_running();
-#else
-    /* The native engine plays on through an install, as it did beside the
-     * prebuilt streamer (which was all this ever stopped): it holds no
-     * library a DeInit could tear down, and it reads the card through the
-     * same pacing every other reader does. */
-    const bool wasRunning = false;
-    (void)wasRunning;
-#endif
-    bool stopped = false;
+    const esp_partition_t *target = slot_partition(s_installSlot);
+    bool paused = false;
 
     uint8_t *chunk = static_cast<uint8_t *>(heap_caps_malloc(kInstallChunk, MALLOC_CAP_SPIRAM));
     if (!chunk) {
@@ -473,12 +461,9 @@ static void fw_install_task(void *)
     }
 
     auto abort_with = [&](const char *why) {
-#if CONFIG_CROSSPAD_SAMPLER_MARCEL
-        if (wasRunning) marcel_engine_start();
-#endif
-        if (stopped) reload_current_kit();
+        if (paused && fw_host.engineResume) fw_host.engineResume();
         heap_caps_free(chunk);
-        other_slot_refresh();   // the write may have begun: the slot's old image is gone
+        idle_slots_refresh();   // the write may have begun: the slot's old image is gone
         set_status(FwInstallPhase::Failed, 0, why);
         vTaskDeleteWithCaps(nullptr);
     };
@@ -529,14 +514,8 @@ static void fw_install_task(void *)
     }
 
     /* Step 2 */
-#if CONFIG_CROSSPAD_SAMPLER_MARCEL
-    if (wasRunning) {
-        marcel_engine_stop();
-        stopped = true;
-    }
-#endif
+    paused = fw_host.enginePause && fw_host.enginePause();
 
-    const esp_partition_t *target = esp_ota_get_next_update_partition(nullptr);
     if (!target) {
         abort_with("no OTA slot to install into");
         return;
@@ -600,13 +579,10 @@ static void fw_install_task(void *)
     uint8_t sha[32];
     esp_partition_get_sha256(target, sha);
     slot_store(partition_label(target), pkg.name, sha, FwSlotState::Installed);
-    other_slot_refresh();
+    idle_slots_refresh();
 
     /* Step 5 */
-#if CONFIG_CROSSPAD_SAMPLER_MARCEL
-    if (wasRunning) marcel_engine_start();
-#endif
-    if (stopped) reload_current_kit();
+    if (paused && fw_host.engineResume) fw_host.engineResume();
     heap_caps_free(chunk);
     set_status(FwInstallPhase::Done, 100, nullptr);
     vTaskDeleteWithCaps(nullptr);
@@ -618,7 +594,7 @@ bool fw_package_stm_proto_older(const FwPackage &pkg)
     return stm32_hal_get_link_info(&stmLink) == ESP_OK && pkg.stmProtoMin < stmLink.proto_version;
 }
 
-bool fw_install_start(const char *packageName, bool allowUnknownBuild, const char **error)
+bool fw_install_start(const char *packageName, char slot, bool allowUnknownBuild, const char **error)
 {
     /* Held across the whole body: the phase read below and the
      * set_status(Verifying) that arms this install are one decision, and the
@@ -652,20 +628,24 @@ bool fw_install_start(const char *packageName, bool allowUnknownBuild, const cha
 
     if (battery_too_low()) return refuse("battery low, no charger", true);
 
-    /* A kit load is a long run of guarded per-pad calls into the sample
-     * library; stopping the engine between two of them tears the library
-     * down underneath the loader. */
-    if (crosspad_sampler::kit_load_task_is_loading()) return refuse("kit loading", true);
+    if (const char *why = fw_host.installRefusal ? fw_host.installRefusal() : nullptr) return refuse(why, true);
+
+    const char target = resolve_slot(slot);
+    const char running = partition_label(esp_ota_get_running_partition());
+    if (!target) return refuse("no slot named", true);
+    if (target == running) return refuse("that slot is running", true);
 
     /* From a game in the second slot the slot written is the main firmware's:
-     * Quit and the pad-16 recovery would have nothing to go back to. */
-    if (fw_slots_write_would_replace_main(nullptr, 0)) {
+     * Quit and the pad-16 recovery would have nothing to go back to. With
+     * neither running, one main firmware may take another's place. */
+    if (fw_slots_write_would_replace_main(target, nullptr, 0) && (running || !is_main_kit(pkg.kit))) {
         return refuse("would replace the main firmware: switch back to it first", true);
     }
 
     s_installStmProtoOlder = fw_package_stm_proto_older(pkg);
 
     s_installPkg = pkg;
+    s_installSlot = target;
     set_status(FwInstallPhase::Verifying, 0, nullptr);
 
     /* Stack is internal RAM on purpose (see kInstallStackBytes) — the 4 kB
@@ -686,33 +666,64 @@ bool fw_install_stm_proto_older(void)
 
 /* ── Switch ──────────────────────────────────────────────────────────── */
 
-/* The kits a recovery goes back to: the ones with a home screen. "lite" is
- * the kit minimal replaced; a slot may still hold it. */
-static constexpr const char *kFwMainKits[] = {"full", "minimal", "lite"};
-
-static bool is_main_kit(const char *kit)
+/* Why `slot` may not be started, null when it may. */
+static const char *start_refusal(const FwSlotInfo &slot, bool recovery)
 {
-    for (const char *k : kFwMainKits)
-        if (strcmp(kit, k) == 0) return true;
-    return false;
+    if (slot.state == FwSlotState::Empty) return "other slot is empty";
+    if (!recovery && slot.state == FwSlotState::RolledBack) return "other slot did not start last time";
+    /* An image that came over USB was never judged like a card package: one
+     * built for another revision would boot on the wrong pinout. */
+    if (slot.hasDesc && slot.boardRev != fw_image_desc_running()->board_rev)
+        return "other slot is for another board";
+    return nullptr;
 }
 
-bool fw_slots_write_would_replace_main(char *otherKit, size_t otherKitLen)
+/* Best-effort: the leaving firmware's own settings ride along in its own
+ * package directory. No directory (an unnamed, OTA-flashed slot) means
+ * nowhere on the card to put them — nothing to export. */
+static void export_settings(const FwSlotInfo &leaving)
 {
-    FwSlotInfo slots[2];
-    fw_slots_get(slots);
-    const FwSlotInfo &running = slots[0].running ? slots[0] : slots[1];
-    const FwSlotInfo &other   = slots[0].running ? slots[1] : slots[0];
-    if (is_main_kit(running.kit) || !is_main_kit(other.kit) || other.state == FwSlotState::Empty)
-        return false;
-    if (otherKit && otherKitLen) snprintf(otherKit, otherKitLen, "%s", other.kit);
-    return true;
+    if (leaving.package[0]) {
+        char dir[kInstallPathMax];
+        snprintf(dir, sizeof(dir), "%s/%s", FW_PKG_ROOT, leaving.package);
+        if (access(dir, F_OK) == 0) {
+            /* Built straight from FW_PKG_ROOT + leaving.package, not from
+             * `dir`: GCC bounds a %s through a fixed-size array member fine
+             * (leaving.package is FW_PKG_NAME_LEN), but not through a buffer
+             * it can only see is *up to* kInstallPathMax long — the same
+             * format-truncation trap fw_library_path() already avoids. */
+            char path[kInstallPathMax];
+            snprintf(path, sizeof(path), "%s/%s/settings.json", FW_PKG_ROOT, leaving.package);
+            crosspad::SettingsIoResult res =
+                crosspad::settingsExportAll(*crosspad::CrosspadSettings::getInstance(), path);
+            if (!res.ok) {
+                ESP_LOGW(TAG, "settings export before switch failed: %s",
+                         res.error ? res.error : "?");
+            }
+        }
+    }
+}
+
+/* What the next boot finds: the settings to take in (fw_switch_finish_boot())
+ * and, for a freshly installed slot about to get its first boot, the trial. A
+ * slot that was already Confirmed (switching back to firmware this device has
+ * run and confirmed before) gets no trial: its otadata is already VALID, so
+ * the bootloader stages no PENDING_VERIFY for it either. */
+static void note_switch(const FwSlotInfo &to)
+{
+    nvs_handle_t h;
+    if (nvs_open(kFwSlotsNs, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_str(h, kKeyPending, to.package);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    if (to.state == FwSlotState::Installed) slot_set_state(to.label, FwSlotState::Trial);
 }
 
 /* fw_switch_request() and fw_recovery_switch(): a recovery leaves a slot that
  * may not have confirmed itself (it is the one that does not work) for one
  * holding a main kit, whatever that slot's last start did. */
-static bool switch_to_other(bool recovery, const char **error)
+static bool switch_to(char slot, bool recovery, const char **error)
 {
     /* The install-phase read below and everything that follows it are one
      * decision, against a fw_install_start() that may be running on another
@@ -729,7 +740,8 @@ static bool switch_to_other(bool recovery, const char **error)
         return refuse("install running");
     }
 
-    const esp_partition_t *target = esp_ota_get_next_update_partition(nullptr);
+    const char label = resolve_slot(slot);
+    const esp_partition_t *target = slot_partition(label);
     if (!target) return refuse("no other slot");
 
     /* Leaving a slot that has not confirmed itself yet hands the bootloader a
@@ -738,6 +750,7 @@ static bool switch_to_other(bool recovery, const char **error)
      * never had a reason to distrust. */
     const esp_partition_t *runningPart = esp_ota_get_running_partition();
     esp_ota_img_states_t runSt;
+    if (target == runningPart) return refuse("that slot is running");
     if (!recovery && runningPart && esp_ota_get_state_partition(runningPart, &runSt) == ESP_OK &&
         runSt == ESP_OTA_IMG_PENDING_VERIFY) {
         return refuse("running slot not confirmed yet");
@@ -745,40 +758,14 @@ static bool switch_to_other(bool recovery, const char **error)
 
     FwSlotInfo slots[2];
     fw_slots_get(slots);
-    const FwSlotInfo &running = slots[0].running ? slots[0] : slots[1];
-    const FwSlotInfo &other   = slots[0].running ? slots[1] : slots[0];
+    const FwSlotInfo &other   = slots[label == 'A' ? 0 : 1];
+    const FwSlotInfo &running = slots[label == 'A' ? 1 : 0];
 
     if (recovery && is_main_kit(running.kit))   return refuse("the main firmware is running");
     if (recovery && !is_main_kit(other.kit))    return refuse("the other slot holds no main firmware");
-    if (other.state == FwSlotState::Empty)      return refuse("other slot is empty");
-    if (!recovery && other.state == FwSlotState::RolledBack) return refuse("other slot did not start last time");
-    /* An image that came over USB was never judged like a card package: one
-     * built for another revision would boot on the wrong pinout. */
-    if (other.hasDesc && other.boardRev != fw_image_desc_running()->board_rev)
-        return refuse("other slot is for another board");
+    if (const char *why = start_refusal(other, recovery)) return refuse(why);
 
-    /* Best-effort: the leaving firmware's own settings ride along in its own
-     * package directory. No directory (an unnamed, OTA-flashed slot) means
-     * nowhere on the card to put them — nothing to export. */
-    if (running.package[0]) {
-        char dir[kInstallPathMax];
-        snprintf(dir, sizeof(dir), "%s/%s", FW_PKG_ROOT, running.package);
-        if (access(dir, F_OK) == 0) {
-            /* Built straight from FW_PKG_ROOT + running.package, not from
-             * `dir`: GCC bounds a %s through a fixed-size array member fine
-             * (running.package is FW_PKG_NAME_LEN), but not through a buffer
-             * it can only see is *up to* kInstallPathMax long — the same
-             * format-truncation trap fw_library_path() already avoids. */
-            char path[kInstallPathMax];
-            snprintf(path, sizeof(path), "%s/%s/settings.json", FW_PKG_ROOT, running.package);
-            crosspad::SettingsIoResult res =
-                crosspad::settingsExportAll(*crosspad::CrosspadSettings::getInstance(), path);
-            if (!res.ok) {
-                ESP_LOGW(TAG, "settings export before switch failed: %s",
-                         res.error ? res.error : "?");
-            }
-        }
-    }
+    if (running.running) export_settings(running);
 
     /* Last, and only once the boot partition has actually moved: a failure
      * here used to leave `pending` pointing at a firmware that never boots
@@ -789,30 +776,38 @@ static bool switch_to_other(bool recovery, const char **error)
         return refuse("cannot set boot partition");
     }
 
-    nvs_handle_t h;
-    if (nvs_open(kFwSlotsNs, NVS_READWRITE, &h) == ESP_OK) {
-        nvs_set_str(h, kKeyPending, other.package);
-        nvs_commit(h);
-        nvs_close(h);
-    }
-
-    /* A freshly installed slot is about to get its first boot — that's the
-     * trial. A slot that was already Confirmed (switching back to firmware
-     * this device has run and confirmed before) gets no trial: its otadata
-     * is already VALID, so the bootloader stages no PENDING_VERIFY for it
-     * either. */
-    if (other.state == FwSlotState::Installed) {
-        slot_set_state(other.label, FwSlotState::Trial);
-    }
+    note_switch(other);
 
     /* Committed: the caller restarts once it has told the host, never here —
      * this module has no CDC of its own to flush first. */
     return true;
 }
 
-bool fw_switch_request(const char **error) { return switch_to_other(false, error); }
+bool fw_switch_request(char slot, const char **error) { return switch_to(slot, false, error); }
 
-bool fw_recovery_switch(const char **error) { return switch_to_other(true, error); }
+bool fw_recovery_switch(const char **error) { return switch_to(FW_SLOT_OTHER, true, error); }
+
+bool fw_switch_prepare(char from, char to, const char **error)
+{
+    OpLockGuard guard;
+    auto refuse = [&](const char *why) { if (error) *error = why; return false; };
+
+    const FwInstallStatus inst = fw_install_status();
+    if (inst.phase == FwInstallPhase::Verifying || inst.phase == FwInstallPhase::Writing) {
+        return refuse("install running");
+    }
+    if (!slot_partition(to)) return refuse("no slot named");
+
+    FwSlotInfo slots[2];
+    fw_slots_get(slots);
+    const FwSlotInfo &target = slots[to == 'A' ? 0 : 1];
+    if (const char *why = start_refusal(target, false)) return refuse(why);
+    if (from == to) return true;   // its settings are the ones in NVS already
+
+    if (from == 'A' || from == 'B') export_settings(slots[from == 'A' ? 0 : 1]);
+    note_switch(target);
+    return true;
+}
 
 namespace {
 struct FwSwitchFinishArgs {
@@ -1066,18 +1061,15 @@ bool fw_rollback_supported(void)
     return desc.version >= kMinRollbackBootloaderVer;
 }
 
-#if CROSSPAD_LAUNCHER_HANDOVER
 uint8_t fw_rollback_untold_slot(void)
 {
-    if (!s_rollbackToastPending) return 0xFF;
-    return partition_label(esp_ota_get_running_partition()) == 'A' ? 1 : 0;   // never the running one
+    return s_rollbackToastSlot ? static_cast<uint8_t>(s_rollbackToastSlot - 'A') : 0xFF;
 }
-#endif
 
 bool fw_rollback_toast_pending(char *failedPkg, size_t failedLen, char *runningPkg, size_t runningLen)
 {
-    if (!s_rollbackToastPending) return false;
-    s_rollbackToastPending = false;
+    if (!s_rollbackToastSlot) return false;
+    s_rollbackToastSlot = 0;
     strlcpy(failedPkg, s_rollbackToastFailedPkg, failedLen);
     strlcpy(runningPkg, s_rollbackToastRunningPkg, runningLen);
     return true;

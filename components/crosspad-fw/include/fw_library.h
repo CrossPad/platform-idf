@@ -1,9 +1,8 @@
 /**
  * @file fw_library.h
  * @brief Scans /sdcard/crosspad/firmware for installable packages and judges
- *        each against the running image (project, board revision, OTA slot
- *        size). Read-only: installing a package into the non-running OTA
- *        slot is fw_slots.h.
+ *        each against the board (project, board revision, OTA slot size).
+ *        Read-only: installing a package into an OTA slot is fw_slots.h.
  *
  * Threading: fw_library_scan() opens up to 16 image files off the SD card —
  * call it off the LVGL thread and off the priority-1 CDC drain loop.

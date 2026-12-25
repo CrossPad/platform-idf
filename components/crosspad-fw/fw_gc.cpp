@@ -13,10 +13,10 @@
 #include "esp_vfs_fat.h"
 
 #include "crosspad/fw/FwLibraryGc.hpp"
+#include "fw_host.h"
 #include "fw_image_desc.h"
 #include "fw_library.h"
 
-extern void sample_player_port_yield_to_streamer(uint32_t weight);
 
 static const char* TAG = "fw_gc";
 static constexpr const char* kCardRoot = "/sdcard";
@@ -120,7 +120,7 @@ FwGcResult fw_gc_run(uint64_t incoming, const char* keep, const char* slotA, con
             p.isProtected = p.isProtected || same_name(p.name, dir, keep) ||
                             same_name(p.name, dir, slotA) || same_name(p.name, dir, slotB);
             ++n;
-            sample_player_port_yield_to_streamer(1);
+            fw_card_yield(1);
         }
         closedir(d);
     }

@@ -19,6 +19,7 @@
 #include "mbedtls/sha256.h"
 
 #include "fw_gc.h"
+#include "fw_host.h"
 #include "fw_http.h"
 #include "fw_image_desc.h"
 #include "fw_library.h"
@@ -26,7 +27,6 @@
 #include "fw_verify.h"
 #include "psram_json_allocator.h"
 
-extern void sample_player_port_yield_to_streamer(uint32_t weight);
 
 static const char* TAG = "fw_download";
 static constexpr int kSha256NotSha224 = 0;
@@ -157,7 +157,7 @@ public:
     }
     bool isBlocked(const char* kit, const char* version) override { return fw_download_blocked(kit, version); }
     void block(const char* kit, const char* version) override { ::block(kit, version); }
-    void yieldIo() override { sample_player_port_yield_to_streamer(1); }
+    void yieldIo() override { fw_card_yield(1); }
     void sleepMs(uint32_t ms) override { vTaskDelay(pdMS_TO_TICKS(ms)); }
     void onEvent(const crosspad::FwDlEvent& e) override {
         using K = crosspad::FwDlEventKind;

@@ -1,6 +1,6 @@
 # The crosspad-* components that are not apps. A new one goes here and into
 # tools/twin_source_id.cmake (crosspad-pc's CMakeLists.txt keeps its own list).
-set(CROSSPAD_INFRA_COMPONENTS "^crosspad-(core|gui|platform-idf|platform-base|net)$")
+set(CROSSPAD_INFRA_COMPONENTS "^crosspad-(core|gui|platform-idf|platform-base|net|fw)$")
 
 # Include app-specific CMakeLists.txt
 include(${CMAKE_CURRENT_LIST_DIR}/app/CMakeLists.txt)
@@ -121,19 +121,8 @@ idf_component_register(
         "lvgl_stats.cpp"
         "file_transfer.cpp"
         "fw_assets_sync.cpp"
+        "fw_host.cpp"
         "fw_image_desc.c"
-        "fw_library.cpp"
-        "fw_slots.cpp"
-        "fw_catalog.cpp"
-        "fw_download.cpp"
-        "fw_store_files.cpp"
-        "fw_view_data.cpp"
-        "fw_view_service.cpp"
-        "fw_ui_state.cpp"
-        "fw_gc.cpp"
-        "fw_http.cpp"
-        "fw_updater.cpp"
-        "fw_verify.cpp"
         "fw_updater_verbs.cpp"
         "cp_account.cpp"
         "cp_remote.cpp"
@@ -175,6 +164,7 @@ idf_component_register(
         "gui/ota_overlay.cpp"
         "gui/stm_fw_overlay.cpp"
         "gui/fw_flow_overlay.cpp"
+        "gui/fw_view_host.cpp"
         "gui/charge_overlay.cpp"
         "gui/usb_serial_prompt.cpp"
         "gui/usb_transfer_screen.cpp"
@@ -208,6 +198,7 @@ idf_component_register(
         arduino_midi_library
         bblanchon__ArduinoJson
         crosspad-core
+        crosspad-fw
         crosspad-gui
         crosspad-net
         crosspad-platform-idf

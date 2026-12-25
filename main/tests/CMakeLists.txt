@@ -113,9 +113,9 @@ if(NOT MSVC)
 endif()
 
 # What a firmware download shows before its own first byte
-# (main/include/fw_dl_progress.h), header-only for exactly this test.
+# (components/crosspad-fw/include/fw_dl_progress.h), header-only for exactly this test.
 add_executable(fw_dl_progress_tests test_fw_dl_progress.cpp)
-target_include_directories(fw_dl_progress_tests PRIVATE ${MAIN_DIR}/include)
+target_include_directories(fw_dl_progress_tests PRIVATE ${MAIN_DIR}/../components/crosspad-fw/include)
 target_link_libraries(fw_dl_progress_tests PRIVATE Catch2::Catch2WithMain)
 if(NOT MSVC)
     target_compile_options(fw_dl_progress_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)

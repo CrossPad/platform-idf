@@ -16,11 +16,11 @@
 
 #include "crosspad/fw/FwStore.hpp"
 #include "fw_catalog.h"
+#include "fw_host.h"
 #include "fw_http.h"
 #include "fw_image_desc.h"
 #include "psram_json_allocator.h"
 
-extern void sample_player_port_yield_to_streamer(uint32_t weight);
 
 static const char* TAG = "fw_store_files";
 static constexpr uint8_t kLvImageMagic = 0x19;    // LV_IMAGE_HEADER_MAGIC
@@ -68,7 +68,7 @@ static bool write_atomic(const char* path, const char* data, size_t len) {
     for (size_t off = 0; wrote && off < len; off += kChunk) {
         const size_t n = len - off < kChunk ? len - off : kChunk;
         wrote = fwrite(data + off, 1, n, f) == n;
-        sample_player_port_yield_to_streamer(kYieldWeight);
+        fw_card_yield(kYieldWeight);
     }
     if (fclose(f) != 0 || !wrote) {
         unlink(tmp);
@@ -87,7 +87,7 @@ static size_t read_file(const char* path, char* buf, size_t cap) {
         const size_t room = cap - len;
         const size_t n = fread(buf + len, 1, room < kChunk ? room : kChunk, f);
         len += n;
-        sample_player_port_yield_to_streamer(kYieldWeight);
+        fw_card_yield(kYieldWeight);
         if (n == 0 || len == cap) break;
     }
     fclose(f);
@@ -180,7 +180,7 @@ static unsigned fetch_icons(const char* baseUrl, const crosspad::FwCatalog& cat,
         } else {
             ESP_LOGW(TAG, "icon of %s %s not cached (status %d)", kit.kit, v.version, reply.status);
         }
-        sample_player_port_yield_to_streamer(kYieldWeight);
+        fw_card_yield(kYieldWeight);
     }
     return fetched;
 }
@@ -218,7 +218,7 @@ static unsigned fetch_details(const char* baseUrl, const crosspad::FwCatalog& ca
                                                    PsramJsonAllocator::instance());
         if (ok && write_atomic(path, buf, len)) ++fetched;
         else ESP_LOGW(TAG, "kit text of %s refused", kit.kit);
-        sample_player_port_yield_to_streamer(kYieldWeight);
+        fw_card_yield(kYieldWeight);
     }
     return fetched;
 }

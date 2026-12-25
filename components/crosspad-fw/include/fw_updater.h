@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 /* Firmware updates: the catalog check, downloads to the SD card and installs
- * into the slot not running, each on a WiFi lease (a normal boot, or network
+ * into a slot not running, each on a WiFi lease (a normal boot, or network
  * mode as the fallback). One job at a time on one task; every call here is
  * non-blocking and safe from any task. The result of the last check persists
  * in NVS "fwupd" (shared by both slots) and lights the status bar's update
@@ -51,10 +51,10 @@ bool        fw_updater_set_url(const char *url);      /* NULL/"" = https://cross
 bool        fw_updater_forget(void);                  /* factory reset: RAM and NVS "fwupd" cleared under the lock; false = erase failed */
 uint32_t    fw_updater_stack_free(void);              /* the last job's unused stack, bytes */
 uint32_t    fw_updater_inst_stack_free(void);         /* the last install-start task's unused internal stack, bytes; 0 before the first */
-bool        fw_updater_download_start(const char *kit, const char *version, bool install, char *refusal, size_t n);   /* any catalog version of this revision ("v1.3.0" = "1.3.0"), then the install when `install`; on false `refusal` is "bad_args", "blocked", "busy" or "no_mem", for the caller to show -- the state and error stay as they were. The job takes the WiFi lease itself, first for a package this boot's last fetch saw missing from the card, otherwise only to fetch once the card has not verified it; a refused lease is a failed state with err= */
+bool        fw_updater_download_start(const char *kit, const char *version, bool install, char slot, char *refusal, size_t n);   /* any catalog version of this revision ("v1.3.0" = "1.3.0"), then the install into `slot` (fw_install_start()) when `install`; on false `refusal` is "bad_args", "blocked", "busy" or "no_mem", for the caller to show -- the state and error stay as they were. The job takes the WiFi lease itself, first for a package this boot's last fetch saw missing from the card, otherwise only to fetch once the card has not verified it; a refused lease is a failed state with err= */
 void        fw_updater_target(char *out, size_t n);          /* version the running (or last) download/install is for */
 void        fw_updater_target_kit(char *out, size_t n);      /* kit of the running (or last) download/install */
-void        fw_updater_ready_version(char *out, size_t n);   /* installed in the other slot this boot, waiting for a restart; "" otherwise */
+void        fw_updater_ready_version(char *out, size_t n);   /* installed in a slot not running this boot, waiting for a restart; "" otherwise */
 void        fw_updater_launcher_ready(void);   /* normal boot, once the launcher has painted: the boot check (when enabled) and the daily idle watch */
 bool        fw_updater_boot_check(void);       /* "Check at startup" */
 void        fw_updater_set_boot_check(bool on);   /* persisted */

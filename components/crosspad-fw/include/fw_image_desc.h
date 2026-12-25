@@ -22,6 +22,7 @@ typedef struct __attribute__((packed)) {
     uint8_t  assets_id[FW_ASSETS_ID_LEN];
 } fw_image_desc_t;
 
+/* The running image's own: each firmware defines it beside its descriptor. */
 const fw_image_desc_t *fw_image_desc_running(void);
 
 /* Reads both descriptions from an image file. Returns false when the file is

@@ -58,12 +58,12 @@ protocol bump) ships the STM with it instead of asking for an ST-Link.
   older bundle on request. ~10 s, logged under `STM32_FW`. Off-device:
   `STM_FW_INFO` (running vs bundled) and `STM_FW_UPDATE [path]` — any path,
   so an SD card file works too.
-- **Firmware-switch warning**: `fw_install_start()` (`main/fw_slots.cpp`)
+- **Firmware-switch warning**: `fw_install_start()` (`components/crosspad-fw/fw_slots.cpp`)
   compares an installing package's declared `stmProtoMin` against the
   STM32's currently running protocol (`stm32_hal_get_link_info()`); when the
   package expects an older protocol than what is running, `FW_INSTALL`
   answers `OK warn=stm_proto_older` instead of a plain `OK` and
-  `fw_install_stm_proto_older()` (`main/include/fw_slots.h`) exposes the same
+  `fw_install_stm_proto_older()` (`components/crosspad-fw/include/fw_slots.h`) exposes the same
   fact for the GUI confirm dialog to show a line ("Built for an older pad
   controller protocol — it may not work."). This is a heads-up at install
   time only — it never refuses the install, and it says nothing on its own

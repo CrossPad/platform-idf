@@ -97,8 +97,7 @@ components/
 │   │   └── platform/     ← IClock, ILedStrip, IMidiOutput, IStm32Transport
 │   └── src/              ← Implementation files
 ├── crosspad-gui/         ← [SUBMODULE] LVGL UI framework (AppBase CRTP, launcher, styles)
-├── crosspad-platform-base/ ← ESP-IDF adapters every firmware needs, the launcher too: event bus, LED strip, STM MIDI transport, settings store
-├── crosspad-platform-idf/ ← the rest of them: EspClock, BLE, audio and sampler ports, CrosspadPlatform
+├── crosspad-platform-idf/ ← ESP-IDF adapters: EspClock, EspLedStrip, EspMidiOutput, CrosspadPlatform
 ├── bsp/crosspad/         ← Hardware BSP: display, audio, I2C, IMU, SD, touch, perf monitor
 ├── stm32_hal/            ← STM32 co-processor bridge: UART HAL, C bridge, MIDI transport
 └── (other: midi libs, lsm6dso, ArduinoJson, lcd_touch, nvs, usb_device_uac, etc.)
@@ -709,7 +708,7 @@ documentation ships with the code. Full text: [docs/MANIFESTO.md](docs/MANIFESTO
 | Performance monitor docs | `components/bsp/crosspad/PERFMON.md` |
 | Example app (template) | `main/app/example/` |
 | Settings app | `main/app/settings/` |
-| Platform adapters | `components/crosspad-platform-base/`, `components/crosspad-platform-idf/` |
+| Platform adapters | `components/crosspad-platform-idf/` |
 | LVGL→PSRAM allocator wrap | `main/lvgl_mem_psram.c` |
 | Audio task creation | `main/audio/audio_task.cpp` |
 | Factory provisioning | `tools/factory_provision.py` |

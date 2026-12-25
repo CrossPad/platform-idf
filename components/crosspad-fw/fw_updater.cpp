@@ -11,6 +11,7 @@
 #include <ctime>
 
 #include "esp_app_desc.h"
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -25,26 +26,16 @@
 #include "crosspad/fw/FwSchedule.hpp"
 #include "crosspad/fw/Semver.hpp"
 #include "crosspad/net/WifiTypes.hpp"
-#include "crosspad/status/CrosspadStatus.hpp"
-#include "crosspad-gui/components/app_orchestrator.h"
-#include "crosspad-sampler/logic/kit_load_task.hpp"
-#include "crosspad-sampler/ui/kit_selector.hpp"
 #include "bsp_worker.h"
 #include "fw_catalog.h"
 #include "fw_dl_progress.h"
 #include "fw_download.h"
-#include "fw_flow_overlay.h"
+#include "fw_host.h"
 #include "fw_image_desc.h"
 #include "fw_library.h"
 #include "fw_slots.h"
 #include "fw_store_files.h"
-#include "host_info.h"
-#include "net_mode.h"
-#include "song_sounds.h"
-#include "usb_transfer.h"
 #include "wifi_link.h"
-
-extern crosspad::CrosspadStatus status;
 
 static const char* TAG = "fw_updater";
 
@@ -82,7 +73,7 @@ static constexpr uint32_t kWifiUpTimeoutMs = 20000;
 static constexpr uint32_t kWifiUpSliceMs = 250;
 static constexpr uint32_t kInstallPollMs = 250;
 /* fw_install_start() looks the package up (an image header off the card),
- * judges it against the next OTA partition and reads the charger over the STM
+ * judges it against the slots and reads the charger over the STM
  * link: internal stack, like the settings writer. Transient, so the size is
  * what the CDC install command's own 8 kB showed to be comfortable. */
 static constexpr uint32_t kInstallStartStackBytes = 6144;
@@ -103,6 +94,7 @@ struct Job {
     bool leaseFirst;  // the job's first step takes a WiFi lease (a check, a package seen missing)
     bool lease;       // a WiFi lease is held for it; the job task takes it and releases it
     bool install;
+    char slot;        // the slot an install writes, fw_slots.h
     char kit[FWU_KIT_LEN];
     char version[FWU_VERSION_LEN];
     char slotPkg[2][FW_PKG_NAME_LEN];   // filled by start_job(), see there
@@ -120,6 +112,7 @@ static FwDlProgress s_dl;
 
 struct InstallStart {
     char name[FW_PKG_NAME_LEN];
+    char slot;
     char why[FW_INSTALL_ERROR_LEN];
     bool ok;
     std::atomic<bool> done;
@@ -128,7 +121,7 @@ static InstallStart s_installStart;
 static std::atomic<uint32_t> s_instStackFree{0};
 static std::atomic<bool> s_persistDirty{false};
 static std::atomic<bool> s_persistRunning{false};
-static bool s_publishLatest;   // under s_lock: a check finished, host_info takes its result
+static bool s_publishLatest;   // under s_lock: a check finished, the firmware takes its result
 static Job s_job;
 static bool s_bootCheck = true;                        // under s_lock
 /* A background job is silent: while s_jobBackground is set its errors are
@@ -145,24 +138,15 @@ static int64_t s_launcherSinceUs;                      // the idle job's own, on
 /* The boot check of a trial boot, held until the image has confirmed itself:
  * a crash in the check (the radio, TLS) would otherwise roll a good image back. */
 static std::atomic<bool> s_bootCheckHeld{false};
-/* main.cpp: the boot's kit scan has finished. The boot check waits for it:
- * the WiFi radio and the scan's file handles asked internal RAM for the same
- * moment, and newlib aborted on a FILE lock it could not have (kit_scan,
- * lock_init_generic, about one boot in five -- 2026-10-28). */
-extern std::atomic<bool> g_kit_scan_done;
-/* main.cpp: a boot that mounted no card has probed it once more. A card that
- * came up a second late was mounted by the hotplug probe and rescanned with
- * the boot check's radio up -- the same abort, in kit_rescan (2026-10-30). */
-extern std::atomic<bool> g_sd_probed;
 static bsp_worker_job_t* s_idleJob;
 
 static SemaphoreHandle_t s_lock;
-static char s_err[FWU_ERROR_LEN];
+static EXT_RAM_BSS_ATTR char s_err[FWU_ERROR_LEN];
 static char s_latest[FWU_VERSION_LEN];
-static char s_target[FWU_VERSION_LEN];
-static char s_targetKit[FWU_KIT_LEN];
+static EXT_RAM_BSS_ATTR char s_target[FWU_VERSION_LEN];
+static EXT_RAM_BSS_ATTR char s_targetKit[FWU_KIT_LEN];
 static char s_ready[FWU_VERSION_LEN];
-static char s_url[FWU_URL_LEN];
+static EXT_RAM_BSS_ATTR char s_url[FWU_URL_LEN];
 static char s_betaKits[crosspad::kFwBetaListMax];
 /* The kit and version the other slot last rolled back from (it did not start):
  * a check does not offer that version again, also after the slot was
@@ -219,8 +203,11 @@ static void clear_error() {
     s_err[0] = '\0';
 }
 
-static const char* running_kit() { return fw_image_desc_running()->kit_id; }
-static const char* running_version() { return esp_app_get_description()->version; }
+/* The firmware updates are looked for: the running one, or the one the host names. */
+static const char* own_kit() { return fw_host.updateKit ? fw_host.updateKit() : fw_image_desc_running()->kit_id; }
+static const char* own_version() {
+    return fw_host.updateVersion ? fw_host.updateVersion() : esp_app_get_description()->version;
+}
 
 static void nvs_put_str(nvs_handle_t h, const char* key, const char* value) {
     const esp_err_t err = value[0] ? nvs_set_str(h, key, value) : nvs_erase_key(h, key);
@@ -228,8 +215,8 @@ static void nvs_put_str(nvs_handle_t h, const char* key, const char* value) {
 }
 
 /* Writes every fwupd key from RAM, then -- after a successful check -- hands
- * its result to host_info (status.fwLatest, the orange glyph; it persists its
- * own copy) -- both NVS writers, both here on an internal stack. A change made while this
+ * its result to the firmware (FwHost::latestChanged, which may persist a copy
+ * of its own) -- both NVS writers, both here on an internal stack. A change made while this
  * runs marks the keys dirty again and the loop writes once more, so nothing
  * is lost and at most one writer exists. */
 static void persist_task(void*) {
@@ -267,7 +254,7 @@ static void persist_task(void*) {
             nvs_commit(h);
             nvs_close(h);
         }
-        if (publish) host_info_set_latest(latest);
+        if (publish && fw_host.latestChanged) fw_host.latestChanged(latest);
         s_persistRunning.store(false);
         bool expected = false;
         if (!s_persistDirty.load() || !s_persistRunning.compare_exchange_strong(expected, true)) break;
@@ -372,8 +359,8 @@ static bool skip_version(const char* kit, const char* version, void* ctx) {
 
 static bool find_update(const crosspad::FwCatalog& cat, crosspad::FwCatalogVersion* out) {
     crosspad::Semver running;
-    crosspad::Semver::parse(running_version(), running);   // unparseable: 0.0.0, every release is newer
-    const auto channel = fw_updater_channel_beta(running_kit()) ? crosspad::FwChannel::Beta
+    crosspad::Semver::parse(own_version(), running);   // unparseable: 0.0.0, every release is newer
+    const auto channel = fw_updater_channel_beta(own_kit()) ? crosspad::FwChannel::Beta
                                                                 : crosspad::FwChannel::Stable;
     RolledBack rb{};
     {
@@ -381,7 +368,7 @@ static bool find_update(const crosspad::FwCatalog& cat, crosspad::FwCatalogVersi
         strlcpy(rb.kit, s_rbKit, sizeof rb.kit);
         rb.known = s_rbKit[0] && crosspad::Semver::parse(s_rbVersion, rb.version);
     }
-    const crosspad::FwCatalogVersion* v = crosspad::fwCatalogPickUpdate(cat, running_kit(), channel, running, skip_version, &rb);
+    const crosspad::FwCatalogVersion* v = crosspad::fwCatalogPickUpdate(cat, own_kit(), channel, running, skip_version, &rb);
     if (!v) return false;
     *out = *v;
     return true;
@@ -465,7 +452,7 @@ static FwDlResult download_version(const Job& job, const crosspad::FwCatalogVers
 
 static void install_start_task(void*) {
     const char* why = nullptr;
-    s_installStart.ok = fw_install_start(s_installStart.name, false, &why);
+    s_installStart.ok = fw_install_start(s_installStart.name, s_installStart.slot, false, &why);
     strlcpy(s_installStart.why, why ? why : "", sizeof s_installStart.why);
     s_instStackFree.store(uxTaskGetStackHighWaterMark(nullptr));
     s_installStart.done.store(true);
@@ -494,15 +481,15 @@ static bool clear_rolled_back(const char* why) {
 /* The job's stack is PSRAM and must not reach flash, and fw_install_start()
  * reaches the OTA partition table and the STM link: it runs on a task of its
  * own and the job waits for its answer. fw_install_start() then writes the
- * slot on yet another task, stopping the sample engine meanwhile and
- * reloading the kit after (network mode has no engine to stop); this waits
- * for that too. */
-static bool install_package(const char* kit, const char* version) {
+ * slot on yet another task, with playback stopped meanwhile where it has to be
+ * (FwHost::enginePause); this waits for that too. */
+static bool install_package(const char* kit, const char* version, char slot) {
     char name[FW_PKG_NAME_LEN];
     fw_library_package_name(kit, version, name, sizeof name);
     s_installPct.store(0);
     set_state(FWU_INSTALLING);
     strlcpy(s_installStart.name, name, sizeof s_installStart.name);
+    s_installStart.slot = slot;
     s_installStart.done.store(false);
     if (xTaskCreatePinnedToCoreWithCaps(install_start_task, "fw_upd_inst", kInstallStartStackBytes, nullptr,
                                         kPersistPrio, nullptr, kJobCore,
@@ -599,7 +586,7 @@ static void run_download(const Job& job) {
         s_job.lease = false;
     }
     if (job.install) {
-        install_package(job.kit, version);
+        install_package(job.kit, version, job.slot);
         return;
     }
     char latest[FWU_VERSION_LEN];
@@ -644,7 +631,7 @@ static void run_check() {
     persist();
     // Installed earlier and still the newest: it waits for Run, not for Install. The other
     // slot says so across a restart too, where this boot's s_ready knows nothing of it.
-    const bool installed = found && fw_slots_other_holds(running_kit(), update.version);
+    const bool installed = found && fw_slots_other_holds(own_kit(), update.version);
     if (installed) {
         Lock l;
         strlcpy(s_ready, update.version, sizeof s_ready);
@@ -653,7 +640,7 @@ static void run_check() {
     fw_updater_ready_version(ready, sizeof ready);
     if (installed || (ready[0] && (!found || strcmp(ready, update.version) == 0))) set_state(FWU_READY_TO_RESTART);
     else set_state(found ? FWU_AVAILABLE : FWU_UP_TO_DATE);
-    ESP_LOGI(TAG, "kit %s: %s (running %s)", running_kit(), found ? update.version : "up to date", running_version());
+    ESP_LOGI(TAG, "kit %s: %s (running %s)", own_kit(), found ? update.version : "up to date", own_version());
 }
 
 static void job_task(void*) {
@@ -712,7 +699,7 @@ static bool start_job(const Job& job, fwu_state_t first, char* refusal = nullptr
     s_jobBackground.store(job.background);
     /* What a refused start puts back. Static: only the holder of s_busy gets
      * here, and FW_CHECK calls this on the 5 kB main task. */
-    static char prevErr[FWU_ERROR_LEN];
+    static EXT_RAM_BSS_ATTR char prevErr[FWU_ERROR_LEN];
     const uint8_t prevState = s_state.load();
     if (!job.background) {
         fw_updater_error(prevErr, sizeof prevErr);
@@ -741,32 +728,11 @@ static bool start_job(const Job& job, fwu_state_t first, char* refusal = nullptr
     return true;
 }
 
-/* Background work runs only with the launcher in front: no app (so no
- * recording -- the Recorder and the Sequencer are apps), no kit selector (the
- * gate a kit-less Sampler or Sequencer opens, and the one an app opens over
- * itself, both with no running app), no kit loading (one asked for over CDC or
- * SysEx opens nothing, and a kit's copy beside the check's TLS session was
- * more PSRAM than there is), no firmware flow overlay, not in USB transfer or
- * network mode. getRunningApp() and kit_selector_is_open() are pointer reads,
- * the same kind APP_LIST makes from the CDC loop; kit_load_task_is_loading()
- * a flag. */
-static bool launcher_in_front() {
-    return status.isGuiInitialised && !usb_transfer_active() && !net_mode_active() && !fw_flow_active() &&
-           !crosspad_sampler::kit_selector_is_open() && !crosspad_sampler::kit_load_task_is_loading() &&
-           crosspad_gui::AppOrchestrator::getInstance().getRunningApp() == nullptr;
-}
-
-/* A kit scan -- the boot's, or the rescan of a card mounted later -- or the
- * boot kit load after it is running, or a card-less boot has not probed the
- * card again yet: no background check takes the radio now. Nor between the
- * scan and that load, which the open song asks for a moment later and which
- * waits for a check already running (song_sounds.cpp): the kit came 6 s late.
- * Bounded, for a song whose sounds never load. */
-constexpr int64_t kBootSoundsWaitUs = 30 * 1000 * 1000;
-static bool kits_settling() {
-    return !g_kit_scan_done.load() || !g_sd_probed.load() || crosspad_sampler::kit_load_task_is_loading() ||
-           (CROSSPAD_FW_SAMPLE_ENGINE && song_sounds_pending() && esp_timer_get_time() < kBootSoundsWaitUs);
-}
+/* Whether a check nobody asked for may run, and whether the boot still loads
+ * (no background check takes the radio then): the firmware's answers. */
+static bool board_idle() { return fw_host.idle && fw_host.idle(); }
+static bool boot_settling() { return fw_host.settling && fw_host.settling(); }
+static bool no_background_checks() { return fw_host.noBackgroundChecks && fw_host.noBackgroundChecks(); }
 
 static bool start_background_check() {
     Job job{};
@@ -787,7 +753,15 @@ static void on_pad_pressed(const void*, crosspad::EventType, void*) {
 /* An app opening abandons it at once; the idle job's 1 s poll is the backstop
  * for the event arriving before the orchestrator has a running app. */
 static void on_app_changed(const void*, crosspad::EventType, void*) {
-    if (!launcher_in_front() && s_busy.load() && s_jobBackground.load()) s_cancel.store(true);
+    if (!board_idle() && s_busy.load() && s_jobBackground.load()) s_cancel.store(true);
+}
+
+/* The slot a rollback is looked for in: the one not running; with neither
+ * running, the rolled-back one. */
+static const FwSlotInfo& idle_slot(const FwSlotInfo (&slots)[2]) {
+    if (slots[0].running) return slots[1];
+    if (slots[1].running) return slots[0];
+    return slots[slots[0].state == FwSlotState::RolledBack ? 0 : 1];
 }
 
 /* rb_kit / rb_version follow fw_slots: recorded while the other slot is marked
@@ -798,11 +772,11 @@ static void on_app_changed(const void*, crosspad::EventType, void*) {
 static void note_rolled_back(void) {
     FwSlotInfo slots[2];
     fw_slots_get(slots);
-    const FwSlotInfo& other = slots[slots[0].running ? 1 : 0];
+    const FwSlotInfo& other = idle_slot(slots);
     const char* otherVersion = other.version[0] == 'v' ? other.version + 1 : other.version;   // catalog versions carry no 'v'
     const bool otherRolledBack = other.state == FwSlotState::RolledBack && other.hasDesc &&
                                  crosspad::fwKitIdValid(other.kit) && crosspad::fwVersionValid(otherVersion);
-    if (otherRolledBack && !is_build(running_kit(), running_version(), other.kit, otherVersion)) {
+    if (otherRolledBack && !is_build(own_kit(), own_version(), other.kit, otherVersion)) {
         {
             Lock l;
             if (strcmp(s_rbKit, other.kit) == 0 && strcmp(s_rbVersion, otherVersion) == 0) return;
@@ -820,7 +794,7 @@ static void note_rolled_back(void) {
         strlcpy(rbVersion, s_rbVersion, sizeof rbVersion);
     }
     if (!rbKit[0]) return;
-    if (is_build(running_kit(), running_version(), rbKit, rbVersion)) {
+    if (is_build(own_kit(), own_version(), rbKit, rbVersion)) {
         // On a trial boot the idle job clears it once the image has confirmed itself.
         if (fw_running_on_trial() || !clear_rolled_back("it runs here, confirmed")) s_rbClearOnConfirm.store(true);
         return;
@@ -838,12 +812,12 @@ static uint32_t idle_job(void*) {
     if (s_rbClearOnConfirm.load()) clear_rolled_back("it runs here, confirmed");
     // Once, as at a boot that is not a trial: dropped if the board is in use by then (the daily check covers it).
     /* The boot's kit load follows the scan: waited out too, it is no player. */
-    const bool settling = kits_settling();
-    if (!settling && s_bootCheckHeld.exchange(false) && launcher_in_front() && !s_busy.load() &&
+    const bool settling = boot_settling();
+    if (!settling && s_bootCheckHeld.exchange(false) && board_idle() && !s_busy.load() &&
         !start_background_check())
         ESP_LOGI(TAG, "boot check not started");
     const int64_t now = esp_timer_get_time();
-    if (!launcher_in_front()) {
+    if (!board_idle()) {
         s_launcherSinceUs = 0;
         if (s_busy.load() && s_jobBackground.load()) s_cancel.store(true);
         return 0;
@@ -870,13 +844,13 @@ void fw_updater_init(void) {
     crosspad::getEventBus().subscribe(crosspad::EventType::AppChanged, on_app_changed, nullptr);
     s_entries = static_cast<FwCatalogEntry*>(heap_caps_calloc(kEntriesMax, sizeof(FwCatalogEntry), MALLOC_CAP_SPIRAM));
     // The last check's update already sits in the other slot (installed, "Later", a restart since): offer Run.
-    if (s_latest[0] && fw_slots_other_holds(running_kit(), s_latest)) {
+    if (s_latest[0] && fw_slots_other_holds(own_kit(), s_latest)) {
         strlcpy(s_ready, s_latest, sizeof s_ready);
         s_state.store(FWU_READY_TO_RESTART);
     }
     char url[FWU_URL_LEN];
     fw_updater_get_url(url, sizeof url);
-    ESP_LOGI(TAG, "kit %s, running %s, latest %s, catalog %s", running_kit(), running_version(),
+    ESP_LOGI(TAG, "kit %s, running %s, latest %s, catalog %s", own_kit(), own_version(),
              s_latest[0] ? s_latest : "-", url);
 }
 
@@ -999,7 +973,7 @@ bool fw_updater_forget(void) {
         s_persistDirty.store(false);
         s_state.store(FWU_IDLE);
     }
-    host_info_set_latest("");   // the status bar's glyph and status.fwLatest follow the erased result
+    if (fw_host.latestChanged) fw_host.latestChanged("");   // the status bar's glyph and status.fwLatest follow the erased result
     Lock l;
     nvs_handle_t h;
     esp_err_t err = nvs_open(kNs, NVS_READWRITE, &h);
@@ -1026,7 +1000,7 @@ static CardHint card_hint(const char* kit, const char* version) {
     return CardHint::Unknown;
 }
 
-bool fw_updater_download_start(const char* kit, const char* version, bool install, char* refusal, size_t n) {
+bool fw_updater_download_start(const char* kit, const char* version, bool install, char slot, char* refusal, size_t n) {
     if (version && version[0] == 'v') ++version;   // catalog versions carry no 'v'
     // fwVersionValid: the version becomes part of a directory name and a URL.
     if (!crosspad::fwKitIdValid(kit) || !version || !crosspad::fwVersionValid(version)) {
@@ -1046,6 +1020,7 @@ bool fw_updater_download_start(const char* kit, const char* version, bool instal
     // Either way a refused lease ends the job failed with the lease's reason as err.
     job.leaseFirst = card_hint(kit, version) == CardHint::Missing;
     job.install = install;
+    job.slot = slot;
     strlcpy(job.kit, kit, sizeof job.kit);
     strlcpy(job.version, version, sizeof job.version);
     return start_job(job, FWU_DOWNLOADING, refusal, n);
@@ -1080,15 +1055,15 @@ void fw_updater_set_boot_check(bool on) {
 }
 
 void fw_updater_launcher_ready(void) {
-    if (s_idleJob || net_mode_active()) return;
+    if (s_idleJob || no_background_checks()) return;
     s_idleJob = bsp_worker_add("fw_upd_idle", kIdleJobPeriodMs, idle_job, nullptr);
     if (!s_idleJob) ESP_LOGW(TAG, "idle watch not started: no worker slot");
     if (!fw_updater_boot_check()) return;
-    if (fw_running_on_trial() || kits_settling()) {   // the idle job starts it once both have landed
+    if (fw_running_on_trial() || boot_settling()) {   // the idle job starts it once both have landed
         s_bootCheckHeld.store(true);
         ESP_LOGI(TAG, "boot check held: %s", fw_running_on_trial() ? "this image has not confirmed itself yet"
                                                                     : "the kits are still settling");
         return;
     }
-    if (launcher_in_front() && !start_background_check()) ESP_LOGI(TAG, "boot check not started");
+    if (board_idle() && !start_background_check()) ESP_LOGI(TAG, "boot check not started");
 }
