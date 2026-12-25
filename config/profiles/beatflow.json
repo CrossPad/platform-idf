@@ -1,0 +1,16 @@
+{
+  "name": "beatflow",
+  "display_name": "Beat Flow",
+  "icon": "icons/beatflow.png",
+  "description": "A beat in minutes on one loop: a kit, a sliced take, an 808 and a Pitch Play instrument at once. Overdub, undo, saves itself. No radio.",
+  "category": "music",
+  "platform": "esp-idf",
+  "features": {},
+  "standalone": "BeatFlow",
+  "top_bar": false,
+  "sample_engine": false,
+  "radio": false,
+  "apps": {
+    "beatflow": { "track": "branch" }
+  }
+}

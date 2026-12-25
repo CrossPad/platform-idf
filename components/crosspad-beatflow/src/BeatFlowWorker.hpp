@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+/* Everything Beat Flow does with the card, on a task of its own: the lists
+ * (kits, Pitch Play's instruments, the Slicer's kits, takes, beats), the sounds read whole into PSRAM
+ * and handed to the sampler, the sample's cuts, a beat saved and opened, the
+ * export. The screen asks (latest wins per kind) and reads a snapshot; it
+ * never waits for the card.
+ *
+ * The worker is the only one that changes the sampler's sets: a set goes to
+ * the render, and only once the render has taken the next one (or nothing)
+ * is the memory under the old one freed. */
+
+#include "beatflow/BeatFile.hpp"
+#include "beatflow/BeatPlayer.hpp"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace beatflow {
+
+struct ListEntry {
+    std::string path;   ///< kit.json (logical), a WAV or a beat's folder (full)
+    std::string name;
+};
+
+class Worker {
+public:
+    /// Starts the task; @p player is the live one the sets go to.
+    bool start(BeatPlayer& player);
+
+    // ── requests (the LVGL thread) ───────────────────────────────────────
+    void scanLists();
+    void loadKit(int index);
+    /// @p track: kBass (from View::basses) or kPitch (from View::pitches).
+    void loadInstrument(uint8_t track, int index);
+    /// A WAV, or a Slicer kit's kit.json with the cuts it was saved with.
+    void loadSample(const std::string& path);
+    void rechop(ChopMode mode);
+    void moveCut(int slice, int32_t frames);
+    void clearSample();
+    /// @p meta: what the screen owns (name, scale, root, levels); the rest is filled in.
+    /// @p quiet: an autosave, which only speaks when it fails.
+    void save(const BeatMeta& meta, bool quiet = false);
+    void openBeat(const std::string& folder);
+    void exportBeat(const BeatMeta& meta, uint8_t seq);
+    /// MIX → ZAMROŹ: @p track of sequence @p seq to audio; the result comes
+    /// back in View::frozen (the screen hands it to the engine).
+    void freeze(uint8_t track, uint8_t seq);
+    /// A freeze the engine no longer holds: its memory back.
+    void releaseFrozen(const FrozenAudio* f);
+
+    // ── what the screen reads ────────────────────────────────────────────
+    struct View {
+        uint32_t rev = 0;               ///< moves with every change below
+        uint32_t listsRev = 0;          ///< moves when the lists do (copied only then)
+        bool     listsReady = false;
+        std::vector<ListEntry> kits, basses, pitches, samples, beats;
+        int      kit = -1, bass = -1, pitch = -1;
+        std::string kitName, sampleName;
+        bool     hasSample = false;
+        float    sampleSeconds = 0;
+        ChopMode chopMode = ChopMode::Equal16;
+        Slices   slices;
+        uint8_t  wave[152] = {};
+        uint32_t sampleFrames = 0;
+        std::string busy;               ///< what it is doing now ("" idle)
+        uint8_t  progress = 0;          ///< percent, while busy with a long job
+        std::string message;            ///< the last result, for a moment on screen
+        uint32_t messageRev = 0;
+        uint32_t psramFree = 0;
+        // A beat opened: the screen hands it to the engine and takes its meta.
+        uint32_t openedRev = 0;
+        const BeatData* opened = nullptr;
+        BeatMeta openedMeta;
+        std::string folder;             ///< where the beat was last saved or opened from
+        uint32_t saveRev = 0;           ///< moves when a save is over
+        bool     saveOk = false;        ///< ... and whether it went through
+        uint32_t frozenRev = 0;         ///< moves with every freeze rendered
+        const FrozenAudio* frozen = nullptr;   ///< the last one rendered
+    };
+    /// A copy, when it moved past @p rev; false otherwise.
+    bool view(uint32_t rev, View& out);
+
+private:
+    static void taskEntry(void* self);
+    void run();
+    void post(uint32_t bit);
+    // jobs
+    void doScan();
+    void doBoot();
+    bool doLoadKit(int index);
+    bool doLoadInstrument(uint8_t track, int index);
+    bool doLoadSample(const std::string& path, const Slices* cuts, ChopMode mode);
+    void doRechop(ChopMode mode);
+    void doMoveCut(int slice, int32_t frames);
+    void doClearSample();
+    void doSave(const BeatMeta& meta, bool quiet);
+    void doOpen(const std::string& folder);
+    void doExport(const BeatMeta& meta, uint8_t seq);
+    void doFreeze(uint8_t track, uint8_t seq);
+    void doRelease();
+    // sets
+    void detach(uint8_t track);
+    void attach(uint8_t track, const SoundSet* set);
+    void publishSlices();
+    void setBusy(const char* what);
+    void done(const std::string& message);
+    void touch();
+
+    BeatPlayer* player_ = nullptr;
+    void* task_ = nullptr;
+    void* lock_ = nullptr;
+    View view_;
+    // Requests (under lock_).
+    uint32_t pending_ = 0;
+    int      reqKit_ = -1, reqBass_ = -1, reqPitch_ = -1, reqSlice_ = 0;
+    int32_t  reqCutFrames_ = 0;
+    ChopMode reqChop_ = ChopMode::Equal16;
+    std::string reqSample_, reqFolder_;
+    BeatMeta reqMeta_;
+    bool     reqQuiet_ = false;
+    uint8_t  reqSeq_ = 0;
+    uint8_t  reqFreezeTrack_ = 0, reqFreezeSeq_ = 0;
+    static constexpr int kMaxRetired = 8;
+    const FrozenAudio* retired_[kMaxRetired] = {};
+    // Sounds (the worker's own).
+    SampleBuf drumBuf_[SoundSet::kSounds];
+    SoundSet  drums_;
+    SampleBuf noteBuf_[2][SoundSet::kSounds];   ///< 808, PITCH
+    SoundSet  notes_[2];
+    SampleBuf sampleBuf_;
+    SoundSet  slices_[2];
+    int       slicesAt_ = 0;
+    std::string kitPath_, notePath_[2], sampleFrom_;
+    BeatData* opened_ = nullptr;
+};
+
+} // namespace beatflow
