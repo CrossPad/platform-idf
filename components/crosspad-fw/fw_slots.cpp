@@ -667,9 +667,9 @@ bool fw_install_stm_proto_older(void)
 /* ── Switch ──────────────────────────────────────────────────────────── */
 
 /* Why `slot` may not be started, null when it may. */
-static const char *start_refusal(const FwSlotInfo &slot, bool recovery)
+static const char *start_refusal(const FwSlotInfo &slot, bool empty, bool recovery)
 {
-    if (slot.state == FwSlotState::Empty) return "other slot is empty";
+    if (empty) return "other slot is empty";
     if (!recovery && slot.state == FwSlotState::RolledBack) return "other slot did not start last time";
     /* An image that came over USB was never judged like a card package: one
      * built for another revision would boot on the wrong pinout. */
@@ -763,7 +763,7 @@ static bool switch_to(char slot, bool recovery, const char **error)
 
     if (recovery && is_main_kit(running.kit))   return refuse("the main firmware is running");
     if (recovery && !is_main_kit(other.kit))    return refuse("the other slot holds no main firmware");
-    if (const char *why = start_refusal(other, recovery)) return refuse(why);
+    if (const char *why = start_refusal(other, other.state == FwSlotState::Empty, recovery)) return refuse(why);
 
     if (running.running) export_settings(running);
 
@@ -801,7 +801,10 @@ bool fw_switch_prepare(char from, char to, const char **error)
     FwSlotInfo slots[2];
     fw_slots_get(slots);
     const FwSlotInfo &target = slots[to == 'A' ? 0 : 1];
-    if (const char *why = start_refusal(target, false)) return refuse(why);
+    /* A board flashed over USB: the registry never heard of a firmware that
+     * runs all the same, and nothing of it is running here to say so. */
+    const bool empty = target.state == FwSlotState::Empty && !target.version[0];
+    if (const char *why = start_refusal(target, empty, false)) return refuse(why);
     if (from == to) return true;   // its settings are the ones in NVS already
 
     if (from == 'A' || from == 'B') export_settings(slots[from == 'A' ? 0 : 1]);

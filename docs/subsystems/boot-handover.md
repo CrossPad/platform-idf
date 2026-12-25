@@ -11,7 +11,7 @@ empty otadata starts the launcher, an entry starts its slot. So a firmware in a 
 by erasing otadata, and the launcher starts a slot by writing it.
 
 **Off by default**: `-DCROSSPAD_LAUNCHER_HANDOVER=ON` builds a firmware that hands over. Off, nothing here
-runs. There is no launcher with a screen yet; `launcher/stub` is one with a console, for the bench.
+runs. The launcher is `launcher/`, a project of its own; it has no screen yet and is driven from the console.
 
 Code:
 
@@ -21,6 +21,7 @@ Code:
   from the charge screen in `app_pwr_state_cb()` (`main/main.cpp`); `reset_log_init()`
 - Host tests: `main/tests/test_boot_handover.cpp`, sequences against a model of the bootloader, with the power
   cut after every single write
+- The launcher: `launcher/main/`, see [The launcher project](#the-launcher-project)
 - Stub launcher and a stub firmware for the slots: `launcher/stub`; type `help` on its console, `talk.py` runs a
   list of steps against it
 
@@ -60,6 +61,30 @@ partition, NVS. Then the STM link with its heartbeat, the wake gate, `boot_hando
   itself, copies itself to `0xC60000`, reads it back, erases otadata, restarts. A power cut while copying copies
   again, up to 8 starts of any cause, then the firmware in the other slot starts. `boot_handover_launcher_menu_up()` comes after the copy, or a copy that crashes has no way out.
 - A launcher image is known by its project name, `CrossPadLauncher...`; it is never started as a firmware.
+
+## The launcher project
+
+```
+cd launcher && idf.py -B build_launcher build      # CrossPadLauncher.bin, at most 0x1D0000 bytes
+```
+
+It links the components Studio links and none of its own copies: `boot_handover`, `power_gate`,
+`crosspad-platform-base` (event bus, settings store, LED strip, STM transport), `crosspad-net` (Wi-Fi),
+`crosspad-fw` (catalog, download, slots, card library), `crosspad-core`, the BSP. What a component asks of its
+firmware is answered in `launcher/main/hosts.cpp` (`net_host`, `fw_host`), as `main/net_host.cpp` and
+`main/fw_host.cpp` answer it in Studio.
+
+- `launcher_main.cpp`: decide, start, the console. `board.cpp`: STM link, power gate, inputs.
+  `services.cpp`: NVS, settings, card, Wi-Fi, updater, in that order, after the decision.
+- Console, a line each: `stay`, `start A|B`, `check`, `catalog`, `install <kit> <version> A|B`, `status`, `off`,
+  `restart`. Any key stops the countdown.
+- `sdkconfig.defaults` is the only configuration kept; each build directory has its own `sdkconfig`. Board, flash,
+  PSRAM, FatFs, NVS and pixel format follow `sdkconfig.v2`.
+- It never installs over `last_good`, the slot a failed update falls back to, and it saves and restores the
+  settings of the firmware it leaves and the one it starts, as a switch in Studio does.
+- `LAUNCHER: boot ...`, `LAUNCHER: starting slot ...` and `LAUNCHER: on trial in slot ...` are printed at any log
+  level: crosspad-hil tells the restarts of a launcher from a crash loop by them. Changing them means changing
+  `crosspad_hil/knowledge/markers.yaml`.
 
 ## The record
 

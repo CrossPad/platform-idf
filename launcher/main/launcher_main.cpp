@@ -1,0 +1,225 @@
+// The launcher: gets the board at power-up, looks for updates and starts the
+// firmware that ran last, or the one it is told to. It has no screen yet: the
+// console is where it shows its state and takes orders. Type `help`.
+//
+// The "LAUNCHER: ..." lines are printf, whatever the log level is: crosspad-hil
+// tells a launcher's restarts from a crash loop by them.
+
+#include <stdio.h>
+#include <string.h>
+
+#include "esp_app_desc.h"
+#include "esp_ota_ops.h"
+#include "esp_system.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+#include "board.h"
+#include "boot_handover.h"
+#include "fw_slots.h"
+#include "fw_updater.h"
+#include "power_gate.h"
+#include "services.h"
+#include "stm32_i2c.h"
+#include "stm32_reg_map.h"
+#include "wifi_link.h"
+
+using namespace boot_handover;
+
+static uint32_t now_ms() { return (uint32_t)(esp_timer_get_time() / 1000); }
+static char slot_letter(uint8_t slot) { return slot < 2 ? (char)('A' + slot) : '-'; }
+
+static const PowerGateHooks kHooks = {
+    .flushSettings = nullptr,
+    .afterMarker = boot_handover_launcher_off,
+    .beforeSleep = boot_handover_launcher_off,
+    .padsDark = nullptr,
+    .padsDim = nullptr,
+    .holdBegin = nullptr,
+    .holdProgress = nullptr,
+    .sendPowerOff = board_send_power_off,
+};
+
+static void boot_line()
+{
+    static const char *const kReason[] = {"UNKNOWN", "POWERON", "EXT", "SW", "PANIC", "INT_WDT", "TASK_WDT", "WDT",
+                                          "DEEPSLEEP", "BROWNOUT"};
+    const unsigned r = esp_reset_reason();
+    printf("\nLAUNCHER: boot version=%s from=%s reset=%s at=%lu ms\n", esp_app_get_description()->version,
+           esp_ota_get_running_partition()->label, r < sizeof(kReason) / sizeof(kReason[0]) ? kReason[r] : "OTHER",
+           (unsigned long)now_ms());
+}
+
+/* The slot whose settings are in NVS: the one that ran last, and that is the
+ * failed one while a failure is on record. */
+static uint8_t s_settingsOf = kNoSlot;
+/* Never written to while the other slot will do: what a bad update falls back to. */
+static uint8_t s_lastGood = kNoSlot;
+
+static void start(uint8_t slot, StartBy by)
+{
+    const char *why = nullptr;
+    /* A charge start changes nothing the user has, and has no card to save to. */
+    if (by != StartBy::Charge) {
+        if (by == StartBy::Person) fw_slot_clear_rollback(slot_letter(slot));   // asked for: tried again
+        if (!fw_switch_prepare(s_settingsOf < 2 ? slot_letter(s_settingsOf) : 0, slot_letter(slot), &why)) {
+            printf("LAUNCHER: slot %c refused: %s\n", slot_letter(slot), why);
+            return;
+        }
+        services_stop();
+    }
+    printf("LAUNCHER: starting slot %c (%s)\n", slot_letter(slot), by == StartBy::Countdown ? "countdown" : "asked");
+    fflush(stdout);
+    vTaskDelay(pdMS_TO_TICKS(20));
+    if (!boot_handover_start_slot(slot, by)) printf("LAUNCHER: slot %c not started\n", slot_letter(slot));
+}
+
+static void print_status()
+{
+    static const char *const kState[] = {"empty", "installed", "trial", "confirmed", "rolledback"};
+    FwSlotInfo slots[2];
+    fw_slots_get(slots);
+    for (const FwSlotInfo &s : slots)
+        printf("LAUNCHER: slot %c kit=%s version=%s state=%s package=%s\n", s.label, s.kit[0] ? s.kit : "-",
+               s.version[0] ? s.version : "-", (unsigned)s.state < 5 ? kState[(unsigned)s.state] : "?",
+               s.package[0] ? s.package : "-");
+    char latest[FWU_VERSION_LEN], err[FWU_ERROR_LEN];
+    fw_updater_latest(latest, sizeof(latest));
+    fw_updater_error(err, sizeof(err));
+    printf("LAUNCHER: updates state=%s progress=%u kit=%s running=%s latest=%s err=%s\n",
+           fw_updater_state_name(fw_updater_state()), fw_updater_progress(), services_kit(), services_version(),
+           latest[0] ? latest : "-", err[0] ? err : "-");
+    printf("LAUNCHER: wifi state=%u internal_free=%lu\n", wifi_link_state(),
+           (unsigned long)esp_get_free_internal_heap_size());
+}
+
+static void print_catalog()
+{
+    size_t n = 0;
+    fw_updater_catalog_each([](const FwCatalogEntry *e, void *ctx) {
+        ++*static_cast<size_t *>(ctx);
+        printf("LAUNCHER: catalog %s %s%s%s%s\n", e->kit, e->version, e->beta ? " beta" : "",
+               e->community ? " community" : "", e->onCard ? " on_card" : "");
+        return true;
+    }, &n);
+    printf("LAUNCHER: catalog end count=%u\n", (unsigned)n);
+}
+
+static void command(const char *line)
+{
+    char kit[FWU_KIT_LEN], version[FWU_VERSION_LEN], slot[2], refusal[FWU_ERROR_LEN] = "";
+    if (sscanf(line, "start %1[AB]", slot) == 1) {
+        start((uint8_t)(slot[0] - 'A'), StartBy::Person);
+    } else if (sscanf(line, "install %15s %23s %1[AB]", kit, version, slot) == 3) {
+        if (slot[0] == slot_letter(s_lastGood))
+            printf("LAUNCHER: install refused: slot %c is the one to fall back to\n", slot[0]);
+        else if (fw_updater_download_start(kit, version, true, slot[0], refusal, sizeof(refusal)))
+            printf("LAUNCHER: installing %s %s into slot %c\n", kit, version, slot[0]);
+        else
+            printf("LAUNCHER: install refused: %s\n", refusal);
+    } else if (!strcmp(line, "check")) {
+        const bool ok = fw_updater_check_start(refusal, sizeof(refusal));
+        printf("LAUNCHER: check %s\n", ok ? "started" : refusal);
+    } else if (!strcmp(line, "catalog")) {
+        print_catalog();
+    } else if (!strcmp(line, "status")) {
+        print_status();
+    } else if (!strcmp(line, "stay")) {
+        printf("LAUNCHER: staying\n");
+    } else if (!strcmp(line, "off")) {
+        printf("LAUNCHER: power off: %s\n", board_send_power_off() ? "asked" : "the STM does not answer");
+    } else if (!strcmp(line, "restart")) {
+        esp_restart();
+    } else {
+        printf("LAUNCHER: stay | start A|B | check | catalog | install <kit> <version> A|B | status | off | restart\n");
+    }
+}
+
+/* Tells what the updater does, once per state: a check ends in a line. */
+static void watch_updater()
+{
+    static fwu_state_t said = FWU_IDLE;
+    const fwu_state_t state = fw_updater_state();
+    if (state == said) return;
+    said = state;
+    print_status();
+}
+
+[[noreturn]] static void menu(const LauncherDecision &d)
+{
+    static const char *const kCause[] = {"none", "user", "crash", "watchdog", "launcher_failed", "trial_failed",
+                                         "launcher_updated"};
+    bool counting = d.outcome == Outcome::MenuCountdown;
+    printf("LAUNCHER: menu %s slot=%c cause=%s at=%lu ms\n",
+           counting ? "countdown" : d.outcome == Outcome::DidNotStart ? "did_not_start" : "waiting",
+           slot_letter(d.slot), (uint8_t)d.cause < 7 ? kCause[(uint8_t)d.cause] : "?", (unsigned long)now_ms());
+
+    Inputs in;
+    in.read();
+    Countdown countdown(now_ms());
+    countdown.update(now_ms(), in.held, in.detent);   // what is down now does not count
+    uint32_t said = kCountdownMs / 1000 + 1;
+    uint32_t typed = 0;
+    while (true) {
+        if (board_power_off_pending()) {
+            printf("LAUNCHER: switched off\n");
+            power_gate_soft_off();
+        }
+        in.read();
+        const char *line = board_console_line();
+        if (line) typed += 16;   // any change counts, see Countdown::update()
+        if (counting) {
+            const uint32_t left = (countdown.leftMs(now_ms()) + 999) / 1000;
+            switch (countdown.update(now_ms(), in.held, in.detent + typed)) {
+                case Countdown::State::Running:
+                    if (left < said) printf("LAUNCHER: countdown %lu\n", (unsigned long)(said = left));
+                    break;
+                case Countdown::State::Stopped:
+                    counting = false;
+                    printf("LAUNCHER: countdown stopped\n");
+                    break;
+                case Countdown::State::Expired:
+                    counting = false;
+                    start(d.slot, StartBy::Countdown);
+                    break;
+            }
+        }
+        if (line) command(line);
+        watch_updater();
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
+
+extern "C" void app_main(void)
+{
+    boot_handover_launcher_begin();
+    boot_line();
+    const uint8_t self = boot_handover_self();
+    power_gate_stop_ulp();
+    const bool charge = board_start(kHooks) == PowerGateWake::Charge;
+
+    uint8_t wd[2];
+    const bool wdKnown = stm32_i2c_read(REG_ESP_RST_WD_TOTAL_HI, wd, sizeof(wd)) == ESP_OK;
+    const LauncherDecision d =
+        boot_handover_launcher_decide(charge, wdKnown, wdKnown ? (uint16_t)(wd[0] << 8 | wd[1]) : 0);
+    s_lastGood = d.rec.lastGood;
+    s_settingsOf = d.rec.failed != kNoSlot ? d.rec.failed : d.rec.lastGood;
+
+    if (d.outcome == Outcome::PassCharge) {
+        printf("LAUNCHER: charge screen, passed on\n");
+        start(d.slot, StartBy::Charge);
+    }
+
+    services_start(d.slot < 2 ? d.slot : d.rec.lastGood);
+    if (d.outcome == Outcome::InstallSelf) {
+        /* Only now: a launcher that cannot bring up what it needs must not
+         * take the place of one that can. */
+        printf("LAUNCHER: on trial in slot %c, installing itself\n", slot_letter(self));
+        const Install r = boot_handover_install_self();
+        printf("LAUNCHER: not installed: %d\n", (int)r);
+    }
+    boot_handover_launcher_menu_up();
+    services_menu_up();
+    menu(d);
+}
