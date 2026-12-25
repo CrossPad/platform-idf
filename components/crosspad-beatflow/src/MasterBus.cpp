@@ -177,7 +177,9 @@ void MasterBus::echo(float* io, uint32_t frames, uint32_t beat, uint16_t held) {
     if (in) tail_ = rate_ * 8;
     for (uint32_t i = 0; i < frames; ++i, ++lw_) {
         const uint32_t r = 2 * ((lw_ - d) & (kRing - 1)), at = 2 * (lw_ & (kRing - 1));
-        const float l = fromPcm(line_[r]), rr = fromPcm(line_[r + 1]);
+        const bool there = rung_ >= d;
+        const float l = there ? fromPcm(line_[r]) : 0.0f, rr = there ? fromPcm(line_[r + 1]) : 0.0f;
+        if (rung_ < kRing) ++rung_;
         dubLp_[0] += (l - dubLp_[0]) * lp;
         dubLp_[1] += (rr - dubLp_[1]) * lp;
         const float m = 0.5f * (io[2 * i] + io[2 * i + 1]) * send;
@@ -187,7 +189,7 @@ void MasterBus::echo(float* io, uint32_t frames, uint32_t beat, uint16_t held) {
         io[2 * i + 1] += dubLp_[1];
     }
     tail_ = tail_ > frames ? tail_ - frames : 0;
-    if (!tail_) std::fill(line_, line_ + kRing * 2, (int16_t)0);
+    if (!tail_) rung_ = 0;
 }
 
 void MasterBus::master(float* io, uint32_t frames) {

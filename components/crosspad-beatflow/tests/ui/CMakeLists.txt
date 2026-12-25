@@ -25,6 +25,8 @@ list(FILTER CORE_SOURCES EXCLUDE REGEX "/Stm32Manager\\.cpp$")
 file(GLOB_RECURSE GUI_SOURCES ${GUI_DIR}/src/*.cpp ${GUI_DIR}/src/*.c)
 file(GLOB BF_SOURCES ${BF_DIR}/src/*.cpp)
 list(FILTER BF_SOURCES EXCLUDE REGEX "/BeatFlowApp\\.cpp$")   # included by ui_main.cpp
+# The host's stack is 8 MB, a task's here 5 to 16 kB: a big frame is an error, as on the board.
+set_source_files_properties(${BF_SOURCES} PROPERTIES COMPILE_OPTIONS "-Werror=frame-larger-than=8192")
 add_executable(beatflow_ui ui_main.cpp ${BF_SOURCES} ${CORE_SOURCES} ${GUI_SOURCES}
     ${GUI_DIR}/tests/lvgl_headless.cpp ${GUI_DIR}/tests/gui_test_platform.cpp ${GUI_DIR}/tests/png_write.cpp
     ${GUI_DIR}/tests/fw_fake_service.cpp)

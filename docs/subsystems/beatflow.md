@@ -108,6 +108,11 @@ and returned to the worker once `Status::frozen` no longer names it; any edit
 of the frozen track (a hit recorded, undo, clear, copy onto it, a new length)
 thaws it, and a tempo change silences the freeze until it matches again.
 
+A beat (`BeatData`) is over 100 kB: it is built where it lies (`new (p) BeatData()`),
+never assigned from a temporary, which would stand on the task's stack. The build
+refuses a frame over 6.4 kB. `BEATS/.last` is removed while the beat it names is
+opened at boot, so a beat the board goes down on is not opened again by itself.
+
 ## On the card
 
 - Kits and instruments: the table at the top. No 808 on the card: a built-in sine. A loop's

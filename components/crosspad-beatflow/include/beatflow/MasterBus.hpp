@@ -69,6 +69,7 @@ private:
     int16_t* past_ = nullptr;
     int16_t* line_ = nullptr;
     uint32_t w_ = 0, lw_ = 0, tail_ = 0;
+    uint32_t rung_ = 0;          // frames in the line since it was last silent; what is older is not heard
     uint16_t was_ = 0;
     uint32_t loopAt_ = 0, loopPos_ = 0;       ///< a stutter's or the reverse's end, and where in it
     float    tapeLag_ = 0, tapeSpeed_ = 1;

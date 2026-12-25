@@ -399,6 +399,9 @@ void Worker::doBoot() {
     if (readText(root + "/.last", last)) {
         while (!last.empty() && (last.back() == '\n' || last.back() == '\r' || last.back() == ' ')) last.pop_back();
         const std::string folder = root + "/" + last;
+        /* Named again once it is open: a beat the board went down on is not
+         * opened by itself on every start after. */
+        crosspad::getFileSystem().remove((root + "/.last").c_str());
         if (!last.empty() && crosspad::getFileSystem().exists(beatFile(folder + "/beat.json").c_str())) {
             doOpen(folder);
             return;
@@ -910,7 +913,7 @@ void Worker::doOpen(const std::string& folder) {
     if (!opened_) opened_ = new (std::nothrow) BeatData();
     BeatMeta meta;
     if (!opened_ || !readText(beatFile(folder + "/beat.json"), text)) { done("nie mogę otworzyć beatu"); return; }
-    *opened_ = BeatData{};
+    new (opened_) BeatData();    // built where it lies: over 100 kB, no stack here holds a copy
     if (!parseBeatJson(text, *opened_, meta, &why)) { done(why); return; }
     if (std::FILE* f = std::fopen(beatFile(folder + "/seq.bin").c_str(), "rb")) {
         if (!readSeqBin(f, *opened_)) std::printf("[BeatFlow] %s/seq.bin: unreadable, events left out\n", folder.c_str());

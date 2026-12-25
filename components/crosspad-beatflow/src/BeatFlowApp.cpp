@@ -608,9 +608,9 @@ void freshName() {
 
 void newBeat() {
     static BeatData* blank = nullptr;
-    if (!blank) blank = new (std::nothrow) BeatData();
+    if (!blank) blank = static_cast<BeatData*>(::operator new(sizeof(BeatData), std::nothrow));
     if (!blank) return;
-    *blank = BeatData{};
+    new (blank) BeatData();      // built where it lies: over 100 kB, no stack here holds a copy
     blank->seqs[0].used = true;
     blank->bpm = s_ui->st.bpm;
     Cmd c;
@@ -2199,8 +2199,7 @@ lv_obj_t* lv_CreateBeatFlow(lv_obj_t* parent, App*) {
     }
     u.ledsStale = true;
     applyPads();
-    s_timer = lv_timer_create(tick, kTickMs, nullptr);
-    tick(nullptr);
+    s_timer = lv_timer_create(tick, kTickMs, nullptr);   // draws the first picture too, on LVGL's own stack
     std::printf("[BeatFlow] ready\n");
     return s_screen;
 }

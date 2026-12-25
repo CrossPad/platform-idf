@@ -35,6 +35,9 @@ idf_component_register(
 )
 
 if(_bf_srcs)
+    # A task's stack here is 5 to 16 kB and the host's is 8 MB: a function that puts a
+    # beat on it passes every host test and takes the board down.
+    target_compile_options(${COMPONENT_LIB} PRIVATE -Werror=frame-larger-than=6400)
     # WHOLE_ARCHIVE keeps the REGISTER_APP-generated _register_BeatFlow_app()
     # alive through linking -- main calls it via AppRegistry_InitAll().
     set_property(TARGET ${COMPONENT_LIB} PROPERTY WHOLE_ARCHIVE ON)

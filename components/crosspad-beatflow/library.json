@@ -1,6 +1,6 @@
 {
     "name": "crosspad-beatflow",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "license": "GPL-3.0-or-later",
     "description": "Beat Flow: a beat in a few minutes on one loop -- drums, a chopped sample, an 808, a melody, eight sequences and a chain, played from RAM, saved to the card; the one app of the beatflow firmware kit",
     "keywords": [
