@@ -11,6 +11,6 @@
   "sample_engine": true,
   "radio": false,
   "apps": {
-    "grain": { "track": "pinned", "commit": "6451bd1ecfc94b85dc604121a947e9c83a487686" }
+    "grain": { "track": "pinned", "commit": "9a6f7b3ececd30c5c5d879cb715cecd7407f4ed2" }
   }
 }
