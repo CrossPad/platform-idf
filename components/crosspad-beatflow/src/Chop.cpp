@@ -93,8 +93,36 @@ void overview(const SampleBuf& buf, uint8_t* cols, int n) {
     }
 }
 
+void trimTake(SampleBuf& buf) {
+    const uint32_t ch = buf.channels == 2 ? 2 : 1;
+    auto level = [&](uint32_t f) {
+        int v = std::abs((int)buf.data[f * ch]);
+        return ch == 2 ? std::max(v, std::abs((int)buf.data[f * ch + 1])) : v;
+    };
+    int peak = 0;
+    for (uint32_t f = 0; f < buf.frames; ++f) peak = std::max(peak, level(f));
+    if (peak < 200) return;   // nothing but noise: as it is
+    const uint32_t lead = buf.rate / 330, rest = buf.rate / 40;   // 3 ms, 25 ms
+    uint32_t a = 0, b = buf.frames;
+    while (a < b && level(a) < peak / 25) ++a;
+    while (b > a && level(b - 1) < peak / 100) --b;
+    a = a > lead ? a - lead : 0;
+    b = std::min(buf.frames, b + rest);
+    const float g = 29200.0f / (float)peak;
+    const uint32_t n = b - a, in = std::min<uint32_t>(n / 4, 32), out = std::min<uint32_t>(n / 4, rest / 2);
+    for (uint32_t f = 0; f < n; ++f) {
+        float e = g;
+        if (f < in) e *= (float)f / (float)in;
+        if (n - f <= out) e *= (float)(n - f) / (float)out;
+        for (uint32_t c = 0; c < ch; ++c) buf.data[f * ch + c] = (int16_t)((float)buf.data[(a + f) * ch + c] * e);
+    }
+    buf.frames = n;
+}
+
 void slicesToSet(const SampleBuf* buf, const Slices& s, SoundSet& out) {
     out = SoundSet{};
+    out.whole.buf = buf;
+    out.whole.choke = 1;
     for (int i = 0; i < s.count && i < SoundSet::kSounds; ++i) {
         Sound& p = out.pad[i];
         p.buf = buf;

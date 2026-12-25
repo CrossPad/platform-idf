@@ -126,6 +126,9 @@ public:
     bool audible(uint8_t track) const;
     /// Frames of sequence @p s's loop at the tempo and rate set now.
     uint32_t loopFrames(int s) const;
+    /// The render's: frames a quarter, and into the loop.
+    uint32_t beatFrames() const { return tickToSample(kPpq); }
+    uint32_t position() const { return pos_; }
 
 private:
     struct UndoEntry { uint8_t seq, track; uint16_t first, count; };

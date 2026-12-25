@@ -47,6 +47,24 @@ std::string beatJson(const BeatData& beat, const BeatMeta& meta) {
     std::snprintf(num, sizeof num, "  \"mix\": [%u, %u, %u, %u],\n", meta.level[0], meta.level[1], meta.level[2],
                   meta.level[3]);
     o += num;
+    o += "  \"master\": [";
+    for (int i = 0; i < kMasterKnobs; ++i) {
+        std::snprintf(num, sizeof num, "%s%u", i ? ", " : "", meta.master.knob[i]);
+        o += num;
+    }
+    std::snprintf(num, sizeof num, "],\n  \"master_on\": %s,\n  \"pads\": [", meta.master.on ? "true" : "false");
+    o += num;
+    for (int p = 0; p < kPads; ++p) {
+        const PadMix& m = meta.pads[p];
+        std::snprintf(num, sizeof num, "%s[%u, %d, %d", p ? ", " : "", m.level, m.pan, m.semis);
+        o += num;
+        if (meta.ownPads & (1u << p)) {
+            o += ", ";
+            jsonString(o, meta.padName[p]);
+        }
+        o += ']';
+    }
+    o += "],\n";
     o += "  \"sample\": ";
     if (meta.hasSample) {
         o += "{\"file\": \"sample.wav\", \"from\": ";
@@ -99,6 +117,20 @@ bool parseBeatJson(const std::string& text, BeatData& beat, BeatMeta& meta, std:
     meta.pitchOct = (uint8_t)std::clamp<int>(doc["pitch_oct"] | 2, 0, kPitchOctMax);
     JsonArrayConst mix = doc["mix"].as<JsonArrayConst>();
     for (int t = 0; t < kTracks && t < (int)mix.size(); ++t) meta.level[t] = (uint8_t)std::min<int>(mix[t] | 80, 100);
+    JsonArrayConst knobs = doc["master"].as<JsonArrayConst>();
+    for (int i = 0; i < kMasterKnobs && i < (int)knobs.size(); ++i)
+        meta.master.knob[i] = (uint8_t)std::clamp<int>(knobs[i] | 50, 0, 100);
+    meta.master.on = doc["master_on"] | true;
+    JsonArrayConst pads = doc["pads"].as<JsonArrayConst>();
+    for (int p = 0; p < kPads && p < (int)pads.size(); ++p) {
+        meta.pads[p].level = (uint8_t)std::clamp<int>(pads[p][0] | 100, 0, kPadLevelMax);
+        meta.pads[p].pan = (int8_t)std::clamp<int>(pads[p][1] | 0, -50, 50);
+        meta.pads[p].semis = (int8_t)std::clamp<int>(pads[p][2] | 0, -12, 12);
+        if (const char* own = pads[p][3].as<const char*>()) {
+            meta.ownPads |= (uint16_t)(1u << p);
+            meta.padName[p] = own;
+        }
+    }
     beat.bpm = std::clamp<float>(doc["bpm"] | 90.0f, 40.0f, 240.0f);
     beat.swing = (uint8_t)std::min<int>(doc["swing"] | 0, 100);
     beat.quant = (Quant)std::min<unsigned>(doc["quant"] | 2u, (unsigned)Quant::SixteenthT);

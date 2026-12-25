@@ -11,9 +11,11 @@
  * note plays the nearest zone sped up or slowed down to it -- held while the
  * note is, looping where the zone has a loop, faded out on its release.
  *
- * A track's sounds change by publishing a new SoundSet: the render drops that
- * track's voices on the next block and says so (acked()), and only then may
- * the loader free what the old set pointed at. */
+ * A track's sounds change by publishing a new SoundSet: the render drops the
+ * track's voices whose buffer the new set no longer has and says so (acked()),
+ * and only then may the loader free what only the old set pointed at. */
+
+#include "beatflow/BeatTypes.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -44,6 +46,9 @@ struct Sound {
 struct SoundSet {
     static constexpr int kSounds = 16;
     Sound    pad[kSounds];
+    /// The sample uncut, played by the id kWhole: what it is cut to by hand.
+    static constexpr uint8_t kWhole = kSounds;
+    Sound    whole;
     /// Pitched (the bass): pad[] are zones, a trigger's id is a MIDI note.
     bool     pitched = false;
     /// Frames a released note fades over (pitched only).
@@ -52,13 +57,19 @@ struct SoundSet {
 
 class RamSampler {
 public:
+    RamSampler();
     static constexpr int kVoices = 24;
-    static constexpr int kTracks = 4;     ///< drums, sample, 808, pitch
+    static constexpr int kTracks = beatflow::kTracks;
 
     /// Any thread: @p track plays @p set from the next block (nullptr: nothing).
     void publish(uint8_t track, const SoundSet* set);
     /// The set the render has taken for @p track: the one before it is free.
     const SoundSet* acked(uint8_t track) const { return acked_[track].load(std::memory_order_acquire); }
+
+    /// Any thread: drum pad @p pad's mix, from its next hit.
+    void setPadMix(uint8_t pad, const PadMix& m);
+    /// Where the whole sample sounds now, in its frames; -1 when it does not.
+    int32_t wholeAt() const { return wholeAt_.load(std::memory_order_relaxed); }
 
     // ── the render ───────────────────────────────────────────────────────
     void setOutputRate(uint32_t rate) { outRate_ = rate ? rate : 44100; }
@@ -100,6 +111,9 @@ private:
     uint32_t ages_ = 0;
     uint32_t outRate_ = 44100;
     std::atomic<uint8_t> active_{0};
+    std::atomic<int32_t> wholeAt_{-1};
+    std::atomic<uint8_t> padLevel_[SoundSet::kSounds];
+    std::atomic<int8_t>  padPan_[SoundSet::kSounds], padSemis_[SoundSet::kSounds];
 };
 
 } // namespace beatflow

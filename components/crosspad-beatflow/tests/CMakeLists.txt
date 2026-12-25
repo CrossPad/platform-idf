@@ -26,6 +26,7 @@ add_executable(beatflow_tests ${TEST_SOURCES}
     ${BF_DIR}/src/BeatPlayer.cpp
     ${BF_DIR}/src/Chop.cpp
     ${BF_DIR}/src/Export.cpp
+    ${BF_DIR}/src/MasterBus.cpp
     ${BF_DIR}/src/RamSampler.cpp
     ${BF_DIR}/src/WavLoad.cpp)
 target_include_directories(beatflow_tests PRIVATE ${BF_DIR}/include ${CROSSPAD_CORE_DIR}/include ${ARDUINOJSON_DIR})

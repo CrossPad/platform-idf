@@ -6,6 +6,7 @@
  * there is one, else the sequence on screen once -- with a second of tail. */
 
 #include "beatflow/BeatEngine.hpp"
+#include "beatflow/MasterBus.hpp"
 #include "beatflow/RamSampler.hpp"
 #include "beatflow/WavLoad.hpp"
 
@@ -17,6 +18,8 @@ struct ExportJob {
     const BeatData* beat = nullptr;
     const SoundSet* sets[kTracks] = {};
     float    level[kTracks] = {0.8f, 0.8f, 0.8f, 0.8f};   ///< 0 for a track muted (or left out by a solo)
+    PadMix   pads[kPads];
+    MasterSettings master;
     uint32_t rate  = 44100;
     uint8_t  seq   = 0;      ///< played when the chain is empty
 };

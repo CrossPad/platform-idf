@@ -6,10 +6,12 @@
  *               which kit and instruments, the sample's cuts
  *   seq.bin     every sequence's events, binary
  *   sample.wav  the sample, as it was in RAM
+ *   pad_NN.wav  a drum pad recorded or picked over the kit's
  * Read only when a beat is opened, written only when it is saved. */
 
 #include "beatflow/BeatEngine.hpp"
 #include "beatflow/Chop.hpp"
+#include "beatflow/MasterBus.hpp"
 
 #include <cstdio>
 #include <string>
@@ -32,6 +34,11 @@ struct BeatMeta {
     uint8_t     root      = 36;     ///< pad 1's note on 808: C1
     uint8_t     pitchOct  = 2;      ///< PITCH's pad 1 is this many octaves above it: C3, in the same scale
     uint8_t     level[kTracks] = {80, 80, 80, 80};   ///< percent
+    PadMix      pads[kPads];
+    /// Pads with a sound of their own over the kit's: pad_NN.wav in the beat's folder.
+    uint16_t    ownPads = 0;
+    std::string padName[kPads];
+    MasterSettings master;
 };
 
 std::string beatJson(const BeatData& beat, const BeatMeta& meta);

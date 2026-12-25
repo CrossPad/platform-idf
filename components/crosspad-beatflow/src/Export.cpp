@@ -63,6 +63,8 @@ bool exportBeat(const ExportJob& job, const char* path, ExportProgress progress,
     if (!player) return fail("not enough memory to export");
     player->setRate(job.rate);
     player->setClickEnabled(false);
+    for (uint8_t p = 0; p < kPads; ++p) player->sampler().setPadMix(p, job.pads[p]);
+    player->master().set(job.master);
     for (uint8_t t = 0; t < kTracks; ++t) {
         player->setLevel(t, job.level[t]);
         player->sampler().publish(t, job.sets[t]);
@@ -139,6 +141,7 @@ bool renderFreeze(const ExportJob& job, uint8_t track, FrozenAudio& out, const A
     if (!player) return fail("not enough memory to freeze");
     player->setRate(job.rate);
     player->setClickEnabled(false);
+    for (uint8_t p = 0; p < kPads; ++p) player->sampler().setPadMix(p, job.pads[p]);
     for (uint8_t t = 0; t < kTracks; ++t) player->setLevel(t, t == track ? 1.0f : 0.0f);
     player->sampler().publish(track, job.sets[track]);
     Cmd c;

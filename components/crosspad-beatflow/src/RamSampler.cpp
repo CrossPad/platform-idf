@@ -10,20 +10,38 @@ namespace {
 constexpr float kAttackFrames = 32.0f;     // ~0.7 ms: a hit starts without a click
 constexpr float kCutFrames    = 220.0f;    // ~5 ms: a choke or a steal fades out
 constexpr uint64_t kOne       = 1ull << 32;
+
+bool holds(const SoundSet* set, const int16_t* data) {
+    if (!set) return false;
+    for (const Sound& s : set->pad)
+        if (s.buf && s.buf->data == data) return true;
+    return false;
+}
 } // namespace
+
+RamSampler::RamSampler() {
+    for (uint8_t p = 0; p < SoundSet::kSounds; ++p) setPadMix(p, PadMix{});
+}
+
+void RamSampler::setPadMix(uint8_t pad, const PadMix& m) {
+    if (pad >= SoundSet::kSounds) return;
+    padLevel_[pad].store(std::min(m.level, kPadLevelMax), std::memory_order_relaxed);
+    padPan_[pad].store(m.pan, std::memory_order_relaxed);
+    padSemis_[pad].store(m.semis, std::memory_order_relaxed);
+}
 
 void RamSampler::publish(uint8_t track, const SoundSet* set) {
     if (track < kTracks) want_[track].store(set, std::memory_order_release);
 }
 
-/* A track whose set changed loses its voices at once: they point into the
- * buffers the loader is about to free. */
+/* A track whose set changed loses at once the voices whose buffers the new
+ * set does not have: the loader is about to free them. */
 void RamSampler::takeSets() {
     for (uint8_t t = 0; t < kTracks; ++t) {
         const SoundSet* w = want_[t].load(std::memory_order_acquire);
         if (w == set_[t]) continue;
         for (auto& v : voices_)
-            if (v.on && v.track == t) v.on = false;
+            if (v.on && v.track == t && !holds(w, v.data)) v.on = false;
         set_[t] = w;
         acked_[t].store(w, std::memory_order_release);
     }
@@ -58,8 +76,8 @@ void RamSampler::trigger(uint8_t track, uint8_t id, uint8_t vel, uint32_t offset
         for (auto& v : voices_)
             if (v.on && v.track == track && v.id == id && v.fadeStep == 0.0f) v.fadeStep = 1.0f / kCutFrames;
     } else {
-        if (id >= SoundSet::kSounds) return;
-        s = &set.pad[id];
+        if (id > SoundSet::kWhole) return;
+        s = id == SoundSet::kWhole ? &set.whole : &set.pad[id];
     }
     if (!s->buf || !s->buf->data || !s->buf->frames) return;
     const uint32_t end = s->end && s->end <= s->buf->frames ? s->end : s->buf->frames;
@@ -70,8 +88,13 @@ void RamSampler::trigger(uint8_t track, uint8_t id, uint8_t vel, uint32_t offset
     }
     Voice* v = claim();
     v->on = false;   // stolen: cut where it is, not faded -- its slot is wanted now
-    const float g = s->gain * (float)vel / 127.0f / 32768.0f;
-    const float pan = std::clamp(s->pan, -1.0f, 1.0f);
+    float g = s->gain * (float)vel / 127.0f / 32768.0f, pan = s->pan;
+    if (track == kDrums) {
+        g *= (float)padLevel_[id].load(std::memory_order_relaxed) / 100.0f;
+        pan += (float)padPan_[id].load(std::memory_order_relaxed) / 50.0f;
+        semis = (float)padSemis_[id].load(std::memory_order_relaxed);
+    }
+    pan = std::clamp(pan, -1.0f, 1.0f);
     double ratio = (double)(s->ratio > 0.0f ? s->ratio : 1.0f) * (double)s->buf->rate / (double)outRate_;
     if (semis != 0.0f) ratio *= std::pow(2.0, (double)semis / 12.0);
     v->on = true;
@@ -109,6 +132,7 @@ void RamSampler::release(uint8_t track, uint8_t id, uint32_t offset) {
 void RamSampler::render(float* out, uint32_t frames, const float gain[kTracks]) {
     takeSets();
     uint8_t n = 0;
+    int32_t whole = -1;
     for (auto& v : voices_) {
         if (!v.on) continue;
         const float tg = gain[v.track];
@@ -164,8 +188,10 @@ void RamSampler::render(float* out, uint32_t frames, const float gain[kTracks]) 
         v.env = env;
         v.fade = fade;
         if (v.on) ++n;
+        if (v.on && v.track == kSample && v.id == SoundSet::kWhole) whole = (int32_t)(pos >> 32);
     }
     active_.store(n, std::memory_order_relaxed);
+    wholeAt_.store(whole, std::memory_order_relaxed);
 }
 
 void RamSampler::stopAll() {

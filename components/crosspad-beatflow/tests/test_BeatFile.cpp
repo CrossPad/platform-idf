@@ -51,6 +51,11 @@ TEST_CASE("BeatFile: a beat comes back as it was saved", "[beatflow]") {
     m.level[3] = 70;
     m.pitch = "/crosspad/pitchplay/EPIANO_Rhodes/instrument.json";
     m.pitchOct = 3;
+    m.pads[4] = PadMix{70, -20, 5};
+    m.ownPads = 1u << 4;
+    m.padName[4] = "TAKE \"7\"";
+    m.master.knob[kPress] = 88;
+    m.master.on = false;
 
     const std::string json = beatJson(*a, m);
     const std::string bin = tmpPath("bf_seq.bin");
@@ -95,6 +100,14 @@ TEST_CASE("BeatFile: a beat comes back as it was saved", "[beatflow]") {
     CHECK(n.level[3] == 70);
     CHECK(n.pitch == m.pitch);
     CHECK(n.pitchOct == 3);
+    CHECK(n.pads[4].level == 70);
+    CHECK(n.pads[4].pan == -20);
+    CHECK(n.pads[4].semis == 5);
+    CHECK(n.pads[3].level == 100);
+    CHECK(n.ownPads == 1u << 4);
+    CHECK(n.padName[4] == "TAKE \"7\"");
+    CHECK(n.master.knob[kPress] == 88);
+    CHECK(!n.master.on);
     REQUIRE(b->seqs[0].tracks[kPitch].count == 1);
     CHECK(b->seqs[0].tracks[kPitch].ev[0].id == 63);
     CHECK(beatFolderName("my beat 2!") == "MY_BEAT_2");

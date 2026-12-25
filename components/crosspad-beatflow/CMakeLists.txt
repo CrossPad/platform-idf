@@ -42,6 +42,7 @@ if(_bf_srcs)
     set_source_files_properties(
         ${CMAKE_CURRENT_LIST_DIR}/src/BeatEngine.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/BeatPlayer.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/MasterBus.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/RamSampler.cpp
         PROPERTIES COMPILE_OPTIONS "-O2")
 endif()

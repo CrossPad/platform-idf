@@ -48,7 +48,8 @@ constexpr size_t   kUiReserve = 512 * 1024;         // PSRAM left to the screen 
 enum : uint32_t {
     kJobScan = 1u << 0, kJobKit = 1u << 1, kJobBass = 1u << 2, kJobSample = 1u << 3, kJobChop = 1u << 4,
     kJobCut = 1u << 5, kJobClear = 1u << 6, kJobSave = 1u << 7, kJobOpen = 1u << 8, kJobExport = 1u << 9,
-    kJobFreeze = 1u << 10, kJobRelease = 1u << 11, kJobPitch = 1u << 12,
+    kJobFreeze = 1u << 10, kJobRelease = 1u << 11, kJobPitch = 1u << 12, kJobPad = 1u << 13,
+    kJobHand = 1u << 14,
 };
 
 void* psramAlloc(size_t n) {
@@ -114,6 +115,12 @@ bool writeText(const std::string& path, const std::string& text) {
 std::string beatFile(const std::string& path) {
     crosspad::IFileSystem& fs = crosspad::getFileSystem();
     return !fs.exists(path.c_str()) && fs.exists((path + ".bak").c_str()) ? path + ".bak" : path;
+}
+
+std::string padFile(const std::string& folder, int pad) {
+    char n[24];
+    std::snprintf(n, sizeof n, "/pad_%02d.wav", pad + 1);
+    return folder + n;
 }
 
 /// @p path.part in @p path's place, which stays as .bak until it is there.
@@ -204,6 +211,21 @@ void Worker::loadKit(int index) {
     post(kJobKit);
 }
 
+void Worker::loadPad(uint8_t pad, const std::string& path, bool take) {
+    if (pad >= SoundSet::kSounds || path.empty()) return;
+    xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
+    reqPads_.push_back(PadJob{pad, path, take});
+    xSemaphoreGive((SemaphoreHandle_t)lock_);
+    post(kJobPad);
+}
+
+void Worker::setCuts(const Slices& cuts) {
+    xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
+    reqCuts_ = cuts;
+    xSemaphoreGive((SemaphoreHandle_t)lock_);
+    post(kJobHand);
+}
+
 void Worker::loadInstrument(uint8_t track, int index) {
     if (!isMelodic(track)) return;
     xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
@@ -260,8 +282,9 @@ void Worker::exportBeat(const BeatMeta& meta, uint8_t seq) {
     post(kJobExport);
 }
 
-void Worker::freeze(uint8_t track, uint8_t seq) {
+void Worker::freeze(uint8_t track, uint8_t seq, const PadMix (&pads)[kPads]) {
     xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
+    for (int p = 0; p < kPads; ++p) reqMix_[p] = pads[p];
     reqFreezeTrack_ = track;
     reqFreezeSeq_ = seq;
     xSemaphoreGive((SemaphoreHandle_t)lock_);
@@ -312,6 +335,9 @@ bool Worker::view(uint32_t rev, View& out) {
         out.bass = v.bass;
         out.pitch = v.pitch;
         out.kitName = v.kitName;
+        out.ownPads = v.ownPads;
+        for (int p = 0; p < kPads; ++p) out.padName[p] = v.padName[p];
+        out.padsRev = v.padsRev;
         out.sampleName = v.sampleName;
         out.hasSample = v.hasSample;
         out.sampleSeconds = v.sampleSeconds;
@@ -396,6 +422,9 @@ void Worker::run() {
             const int32_t cut = reqCutFrames_;
             reqCutFrames_ = 0;
             const ChopMode mode = reqChop_;
+            const Slices hand = reqCuts_;
+            std::vector<PadJob> pads;
+            pads.swap(reqPads_);
             const std::string sample = reqSample_, folder = reqFolder_;
             const BeatMeta meta = reqMeta_;
             const bool quiet = reqQuiet_;
@@ -412,12 +441,14 @@ void Worker::run() {
             }
             if (jobs & kJobScan) doScan();
             if (jobs & kJobKit) doLoadKit(kit);
+            for (const PadJob& p : pads) doLoadPad(p, baseName(p.path));
             if (jobs & kJobBass) doLoadInstrument(kBass, bass);
             if (jobs & kJobPitch) doLoadInstrument(kPitch, pitch);
             if (jobs & kJobClear) doClearSample();
             if (jobs & kJobSample) doLoadSample(sample, nullptr, view_.chopMode);
             if (jobs & kJobChop) doRechop(mode);
             if ((jobs & kJobCut) && cut) doMoveCut(slice, cut);
+            if (jobs & kJobHand) doSetCuts(hand);
             if (jobs & kJobSave) doSave(meta, quiet);
             if (jobs & kJobExport) doExport(meta, seq);
             if (jobs & kJobRelease) doRelease();
@@ -437,6 +468,11 @@ void Worker::attach(uint8_t track, const SoundSet* set) {
 }
 
 void Worker::detach(uint8_t track) { attach(track, nullptr); }
+
+void Worker::publishDrums(int next) {
+    attach(kDrums, &drums_[next]);
+    drumsAt_ = next;
+}
 
 void Worker::publishSlices() {
     const int next = slicesAt_ ^ 1;
@@ -473,6 +509,7 @@ void Worker::doScan() {
     }
     auto byName = [](const ListEntry& a, const ListEntry& b) { return a.name < b.name; };
     drumKits.insert(drumKits.end(), kits.begin(), kits.end());
+    drumKits.push_back(ListEntry{"", "PUSTY KIT"});   // sixteen pads to record and pick for
 
     crosspad::IFileSystem& fs = crosspad::getFileSystem();
     const std::string sd = crosspad::kitFsPath("/");
@@ -544,13 +581,17 @@ bool Worker::doLoadKit(int index) {
     setBusy("wczytuję kit");
     std::unique_ptr<crosspad::KitInfo> kit(new (std::nothrow) crosspad::KitInfo());
     crosspad::IKitManager* km = crosspad::getKitManager();
-    if (!kit || !km || !km->readKitCopy(e.path, *kit)) {
+    if (!kit || (!e.path.empty() && (!km || !km->readKitCopy(e.path, *kit)))) {
         done("nie mogę odczytać kitu " + e.name);
         return false;
     }
     detach(kDrums);
-    for (auto& b : drumBuf_) freeWav(b, kPsram);
-    drums_ = SoundSet{};
+    for (auto& b : drumBuf_) {
+        if (b) freeWav(*b, kPsram);
+        b.reset(new SampleBuf());
+    }
+    SoundSet& set = drums_[drumsAt_];
+    set = SoundSet{};
     int loaded = 0;
     std::string why;
     for (int p = 0; p < SoundSet::kSounds; ++p) {
@@ -558,14 +599,14 @@ bool Worker::doLoadKit(int index) {
         if (pad.samples.empty() || pad.samples[0].sample.empty()) continue;
         const crosspad::SampleSlot& slot = pad.samples[0];
         const std::string path = crosspad::kitFsPath(crosspad::resolveKitSamplePath(kit->path, slot.sample));
-        if (!loadWav(crosspad::getFileSystem(), path, drumBuf_[p], kPsram, kMaxDrumFrames, &why)) {
+        if (!loadWav(crosspad::getFileSystem(), path, *drumBuf_[p], kPsram, kMaxDrumFrames, &why)) {
             std::printf("[BeatFlow] pad %d: %s (%s)\n", p + 1, why.c_str(), path.c_str());
             continue;
         }
-        Sound& s = drums_.pad[p];
-        s.buf = &drumBuf_[p];
-        s.start = slot.start < drumBuf_[p].frames ? slot.start : 0;
-        s.end = slot.end > s.start && slot.end <= drumBuf_[p].frames ? slot.end : 0;
+        Sound& s = set.pad[p];
+        s.buf = drumBuf_[p].get();
+        s.start = slot.start < s.buf->frames ? slot.start : 0;
+        s.end = slot.end > s.start && slot.end <= s.buf->frames ? slot.end : 0;
         s.gain = crosspad::SamplerKit::volumeToGain(pad.volume);
         s.pan = crosspad::SamplerKit::panToBalance(pad.pan + 64);
         s.ratio = pad.pitch ? std::pow(2.0f, (float)pad.pitch / 12.0f) : 1.0f;
@@ -576,9 +617,11 @@ bool Worker::doLoadKit(int index) {
         touch();
         xSemaphoreGive((SemaphoreHandle_t)lock_);
     }
-    attach(kDrums, &drums_);
+    publishDrums(drumsAt_);
     kitPath_ = e.path;
     xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
+    view_.ownPads = 0;
+    ++view_.padsRev;
     view_.kit = index;
     view_.kitName = e.name;
     xSemaphoreGive((SemaphoreHandle_t)lock_);
@@ -586,6 +629,37 @@ bool Worker::doLoadKit(int index) {
     std::snprintf(msg, sizeof msg, "kit %s: %d padów", e.name.c_str(), loaded);
     done(msg);
     return loaded > 0;
+}
+
+/* The rest of the kit plays on: the pad's new sound goes in with a new set,
+ * and its old one is freed once the render has let go of it. */
+bool Worker::doLoadPad(const PadJob& job, const std::string& name) {
+    const uint8_t p = job.pad;
+    setBusy("wczytuję pad");
+    std::unique_ptr<SampleBuf> buf(new SampleBuf());
+    std::string why;
+    if (!loadWav(crosspad::getFileSystem(), job.path, *buf, kPsram, kMaxDrumFrames, &why)) {
+        done("pad " + std::to_string(p + 1) + ": " + why);
+        return false;
+    }
+    if (job.take) trimTake(*buf);
+    const int next = drumsAt_ ^ 1;
+    drums_[next] = drums_[drumsAt_];
+    Sound s;
+    s.buf = buf.get();
+    s.choke = drums_[next].pad[p].choke;   // a hat stays a hat
+    drums_[next].pad[p] = s;
+    publishDrums(next);
+    if (drumBuf_[p]) freeWav(*drumBuf_[p], kPsram);
+    drumBuf_[p] = std::move(buf);
+    padFrom_[p] = job.take ? std::string() : job.path;
+    xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
+    view_.ownPads |= (uint16_t)(1u << p);
+    view_.padName[p] = name;
+    ++view_.padsRev;
+    xSemaphoreGive((SemaphoreHandle_t)lock_);
+    done("pad " + std::to_string(p + 1) + ": " + name);
+    return true;
 }
 
 bool Worker::doLoadInstrument(uint8_t track, int index) {
@@ -727,6 +801,16 @@ void Worker::doMoveCut(int slice, int32_t frames) {
     publishSlices();
 }
 
+void Worker::doSetCuts(const Slices& cuts) {
+    if (!sampleBuf_.data || !cuts.count) return;
+    xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
+    view_.chopMode = ChopMode::Hand;
+    view_.slices = cuts;
+    touch();
+    xSemaphoreGive((SemaphoreHandle_t)lock_);
+    publishSlices();
+}
+
 void Worker::doClearSample() {
     detach(kSample);
     freeWav(sampleBuf_, kPsram);
@@ -768,6 +852,8 @@ void Worker::doSave(const BeatMeta& in, bool quiet) {
     meta.sampleFrom = view_.sampleName;
     meta.chopMode = view_.chopMode;
     meta.slices = view_.slices;
+    meta.ownPads = view_.ownPads;
+    for (int p = 0; p < kPads; ++p) meta.padName[p] = view_.padName[p];
     const std::string sd = crosspad::kitFsPath("/");
     const std::string root = (sd.size() > 1 && sd.back() == '/' ? sd.substr(0, sd.size() - 1) : sd) + "/BEATS";
     const std::string folder = root + "/" + beatFolderName(meta.name);
@@ -783,6 +869,13 @@ void Worker::doSave(const BeatMeta& in, bool quiet) {
     /* The sample only when it is not the one already there (an opened beat's). */
     const std::string wav = folder + "/sample.wav";
     if (ok && meta.hasSample && sampleFrom_ != wav) ok = writeWav((wav + ".part").c_str(), sampleBuf_);
+    for (int p = 0; ok && p < kPads; ++p) {
+        if (!(meta.ownPads & (1u << p))) continue;
+        const std::string path = padFile(folder, p);
+        if (padFrom_[p] == path) continue;
+        ok = writeWav((path + ".part").c_str(), *drumBuf_[p]) && swapIn(path);
+        if (ok) padFrom_[p] = path;
+    }
     if (ok) {
         for (const char* n : {"/seq.bin", "/beat.json"}) ok = swapIn(folder + n) && ok;
         if (meta.hasSample && sampleFrom_ != wav) {
@@ -830,7 +923,9 @@ void Worker::doOpen(const std::string& folder) {
     };
     const int kit = find(view_.kits, meta.kit);
     const int bass = find(view_.basses, meta.bass);
-    if (kit >= 0 && kit != view_.kit) doLoadKit(kit);
+    if (kit >= 0 && (kit != view_.kit || view_.ownPads)) doLoadKit(kit);
+    for (int p = 0; p < kPads; ++p)
+        if (meta.ownPads & (1u << p)) doLoadPad(PadJob{(uint8_t)p, beatFile(padFile(folder, p)), false}, meta.padName[p]);
     const int pitch = find(view_.pitches, meta.pitch);
     if (bass >= 0 && bass != view_.bass) doLoadInstrument(kBass, bass);
     if (pitch >= 0 && pitch != view_.pitch) doLoadInstrument(kPitch, pitch);
@@ -868,6 +963,8 @@ void Worker::doExport(const BeatMeta& meta, uint8_t seq) {
     ExportJob job;
     job.beat = beat.get();
     for (uint8_t t = 0; t < kTracks; ++t) job.sets[t] = player_->sampler().acked(t);
+    for (int p = 0; p < kPads; ++p) job.pads[p] = meta.pads[p];
+    job.master = meta.master;
     for (uint8_t t = 0; t < kTracks; ++t)
         job.level[t] = player_->engine().audible(t) ? (float)meta.level[t] / 100.0f : 0.0f;
     job.rate = player_->rate();
@@ -902,6 +999,10 @@ void Worker::doExport(const BeatMeta& meta, uint8_t seq) {
 }
 
 void Worker::doFreeze(uint8_t track, uint8_t seq) {
+    PadMix pads[kPads];
+    xSemaphoreTake((SemaphoreHandle_t)lock_, portMAX_DELAY);
+    for (int p = 0; p < kPads; ++p) pads[p] = reqMix_[p];
+    xSemaphoreGive((SemaphoreHandle_t)lock_);
     setBusy("zamrażam");
     std::unique_ptr<BeatData> beat(new (std::nothrow) BeatData());
     auto* fz = new (std::nothrow) FrozenAudio();
@@ -914,6 +1015,8 @@ void Worker::doFreeze(uint8_t track, uint8_t seq) {
     ExportJob job;
     job.beat = beat.get();
     for (uint8_t t = 0; t < kTracks; ++t) job.sets[t] = player_->sampler().acked(t);
+    for (int p = 0; p < kPads; ++p) job.pads[p] = pads[p];
+    job.master.on = false;
     job.rate = player_->rate();
     job.seq = seq;
     std::string why;

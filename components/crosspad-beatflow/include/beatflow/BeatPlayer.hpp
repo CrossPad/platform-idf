@@ -7,6 +7,7 @@
  * the voices are summed. */
 
 #include "beatflow/BeatEngine.hpp"
+#include "beatflow/MasterBus.hpp"
 #include "beatflow/RamSampler.hpp"
 
 #include <atomic>
@@ -20,6 +21,8 @@ public:
 
     BeatEngine& engine() { return e_; }
     RamSampler& sampler() { return s_; }
+    /// Everything but the metronome goes through it.
+    MasterBus& master() { return m_; }
 
     /// The render's thread (or before it runs).
     void setRate(uint32_t rate);
@@ -49,6 +52,8 @@ public:
 private:
     BeatEngine& e_;
     RamSampler  s_;
+    MasterBus   m_;
+    uint32_t    idle_ = 0;              ///< the effects' clock while the beat is stopped
     float*      out_ = nullptr;         ///< the block being rendered (for stream())
     float       gainNow_[kTracks] = {};
     uint32_t    rate_ = 44100;

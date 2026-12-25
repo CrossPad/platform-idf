@@ -1,7 +1,7 @@
 {
   "name": "Beat Flow",
   "id": "beatflow",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Beat Flow: a beat in a few minutes on one loop, from what the studio's apps make -- a kit's drums, a take from the Recorder or a Slicer kit on the pads, an 808 and a Pitch Play instrument in one scale; eight sequences and a chain, overdub with undo, everything played from RAM, saved to BEATS by itself; the one app of the beatflow firmware kit",
   "category": "music",
   "icon": "beatflow.png",
@@ -17,6 +17,7 @@
     "crosspad-gui": ">=2.0.0,<3.0.0"
   },
   "changelog": [
+    "0.3.0: a new screen -- zones edge to edge, a touch acts as it lands, only what changed is drawn, and the encoder walks over everything on it. REC to a pad: hold the pad in REC, let go, it is there (trimmed, as loud as it can be, saved with the beat); a file on a pad from MIX. SLICER is cut by hand on the pads while the sample plays, and each cut can be moved. MIX has the tracks, the pads' own mixer (level, pan, tuning), a MASTER (DOCISK, BRUD, DÓŁ, GÓRA, SZEROKOŚĆ, GŁOŚNO, a limiter) that the export has too, and sixteen effects held on the pads. A file is heard in the list before it is loaded; an empty kit to record from nothing. Beats of 0.1 and 0.2 open.",
     "0.2.0: the studio's sounds on four tracks that play at once -- BĘBNY (kits), SLICER (Slicer kits with their cuts, takes, WAVs), 808 and PITCH (Pitch Play's instruments, one scale and key) -- and REC, the Recorder with a meter, whose take lands cut in SLICER. The beat saves itself once stopped; a new beat, another beat and leaving save it first; a save cut short leaves the last one readable. Kits are read from /crosspad/kits, /drums and /slicer, instruments from /crosspad/pitchplay; a loop's crossfade is kept; a sound that does not fit leaves the screen its memory. Beats of 0.1 open.",
     "0.1.0: Beat Flow as a CrossPad app: five tabs (SEKW, BĘBNY, SAMPLE, BAS, MIX), a sample-exact sequencer in the audio node (96 PPQN, overdub, undo a pass, quantize, swing, sequences switched at the loop's end, chain), a 24-voice RAM sampler for drums, slices and a pitched bass, sample from a file or the input chopped 16/8/AUTO, beats saved as beat.json + seq.bin + sample.wav, export of the chain to WAV off the clock"
   ]

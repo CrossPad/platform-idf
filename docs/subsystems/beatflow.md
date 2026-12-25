@@ -7,11 +7,12 @@ kit and one Pitch instrument live, the rest frozen) do not do:
 | Tab | Sound | From |
 |---|---|---|
 | BĘBNY | a kit | `/crosspad/drums`, `/crosspad/kits` |
-| REC | a take (LINE, MIC, MIC + LINE, USB), straight to SLICER | the Recorder's engine (`ISampleTools`) |
-| SLICER | sixteen slices | `/crosspad/slicer` kits with their cuts, takes, WAVs |
+| REC | a take (LINE, MIC, MIC + LINE, USB): on a pad while the pad is held, or to SLICER | the Recorder's engine (`ISampleTools`) |
+| SLICER | up to sixteen slices | `/crosspad/slicer` kits with their cuts, takes, WAVs |
 | 808 | an instrument named 808 or bass | `/crosspad/pitchplay` |
 | PITCH | any other instrument, chords too | `/crosspad/pitchplay` |
-| BEAT | eight sequences A-H and a chain; tapped again, the mix | |
+| SEKW | eight sequences A-H and a chain | |
+| MIX | the tracks, the pads, the master, the effects | |
 
 808 and PITCH share one scale and key (each its own octave). The beat saves
 itself 2 s after the last change with the transport stopped -- never while it
@@ -35,22 +36,54 @@ switches even to a slot marked rolled back (an OTA's trial can leave the
 other slot so), and FW_SWITCH over CDC does not -- from Beat Flow the way back
 over USB is an OTA of the full image, which lands in the other slot.
 
-## The encoder's pad
+## The screen
 
-In BĘBNY, SLICER, 808 and PITCH the encoder's turn moves a focus over the sixteen
-pads (in SLICER: over the slices); a pad hit moves it too. The focused pad
-blinks on its LED and is marked on screen (its lane in BĘBNY, its row in 808 and PITCH,
-its slice in SLICER); BĘBNY's CZYŚĆ PAD clears its events, and the source row
-says how often it plays. The kit and the instruments are picked with a tap on
-the name above the content (the kit with KIT too).
+Five zones that touch each other: the top bar (PLAY, BPM, the sequence, MENU),
+the head (what the tab plays with: tap the name to change it; the value at the
+right), the content, four keys, seven tabs. A touch acts on
+`LV_EVENT_PRESSED`, wherever in the cell it lands; a value is slid sideways.
+`paint()` hashes what each zone shows and invalidates it only when that has
+changed: a screen redrawn every tick keeps LVGL from reading the touch.
 
-## USTAWIENIA
+The encoder walks over everything (`objects()`: the bar, the head, the content,
+the keys, the tabs, round the end); a click does what a touch does, or opens a
+value to turn and closes it. A tab opens on its first key, REC where there is
+one. A hold is PLAY / STOP everywhere; the power button is one step back.
 
-A tap on the top bar, or pad 16 in MIX: the USB profile (MIDI + AUDIO, which
+## REC to a pad, and cuts by hand
+
+In REC a held pad records onto itself; let go, the take is trimmed of the
+silence round it, brought up to full level (`trimTake`) and stands on the pad
+in place of the kit's sound. Under 200 ms it is a tap: the pad only plays and
+the take is deleted. NAGRAJ records until pressed again and goes to SLICER.
+PUSTY KIT, the last in the kit list, is sixteen empty pads to record on.
+A file from the card goes on a pad from MIX / PADY: choose the pad, tap its name.
+
+TNIJ RĘKĄ in SLICER plays the sample whole; each pad hit cuts where it is
+heard, GOTOWE or the end of the sample keeps the cuts (the power button does
+not). CIĘCIE at the top right moves the chosen slice's start.
+
+## MIX
+
+- ŚCIEŻKI: level, mute, solo a track; ZAMROŹ freezes the chosen one.
+- PADY: each pad's level (to 150 %), pan and tuning (+-12); the value at the top
+  right says which. Loading a kit resets them.
+- MASTER: DOCISK (parallel compression), BRUD (saturation), DÓŁ and GÓRA
+  (shelves), SZEROKOŚĆ, GŁOŚNO, then a limiter at -0.3 dBFS. Saved with the beat
+  and in the export. A new beat starts at DOCISK 35, BRUD 15; the value at the
+  top right turns it all off.
+- EFEKTY: sixteen on the pads for as long as they are held, on the beat's clock:
+  filters, telephone, crush / stutters / tape stop, reverse, gates / echo, dub,
+  pump, silence. A finger holds one too, the encoder's click latches it; MOC is
+  how much. They are played, not recorded.
+
+## MENU
+
+Saving, a new beat, the beats, the export, the sequence's name, the metronome
+while recording, the outputs and the brightness, the USB profile (MIDI + AUDIO, which
 the USB input of REC needs, or SERIAL + MIDI, which OTA and the host
-tools need; persisted, the board re-enumerates), the metronome while
-recording, the 1/16 swing (0/25/50/75 %, saved with the beat) and the way back
-to the full firmware.
+tools need; persisted, the board re-enumerates) and the way back to the full
+firmware.
 
 ## How it is built
 
@@ -58,9 +91,10 @@ to the full firmware.
 |---|---|---|
 | Sequencer: 96 PPQN, overdub, undo a pass, quantize, swing, queue at the loop's end, chain, freeze | `BeatEngine` | audio node (the only writer of the beat) |
 | 24 voices from RAM: pads, slices, two pitched instruments (zones, loops, release) | `RamSampler` | audio node |
-| Engine + sampler + metronome + frozen audio | `BeatPlayer` | audio node / export |
-| Chop 16 / 8 / AUTO (attacks), waveform | `Chop` | worker |
-| `beat.json` + `seq.bin` + `sample.wav` | `BeatFile` | worker |
+| Master chain, limiter, the effects held (2 x 256 kB of PSRAM for the live one) | `MasterBus` | audio node / export |
+| Engine + sampler + master + metronome + frozen audio | `BeatPlayer` | audio node / export |
+| Chop 16 / 8 / AUTO (attacks), cuts by hand, a pad's take trimmed, waveform | `Chop` | worker |
+| `beat.json` + `seq.bin` + `sample.wav` + `pad_NN.wav` | `BeatFile` | worker |
 | Export of the chain to WAV, freeze of a track, off the clock | `Export` | worker |
 | Lists, loading into PSRAM, save/open, REC take | `BeatFlowWorker` | `bf_work`, 16 kB PSRAM stack |
 | Screen, pads, encoder, LEDs | `BeatFlowApp` | LVGL timer, 33 ms |
@@ -78,10 +112,10 @@ thaws it, and a tempo change silences the freeze until it matches again.
 
 - Kits and instruments: the table at the top. No 808 on the card: a built-in sine. A loop's
   `loop_xfade` is written into the sample when it loads.
-- Samples (PLIK): WAVs in `crosspad/recordings`, `BEATS/SAMPLES`, `SAMPLES`,
+- Samples: WAVs in `crosspad/recordings`, `BEATS/SAMPLES`, `SAMPLES`,
   `crosspad/samples` (one level of folders). REC records through
-  `ISampleTools` (REC cycles LINE, MIC, USB -- what the computer plays
-  into the board, only in the MIDI+UAC2 USB profile) and loads the take.
+  `ISampleTools` (USB, what the computer plays into the board, only in the
+  MIDI+UAC2 USB profile) and loads the take.
 - Beats: `BEATS/<NAME>/`; `BEATS/.last` is opened at boot. EKSPORT writes
   `BEATS/<NAME>/export_NN.wav`.
 

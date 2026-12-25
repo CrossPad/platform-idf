@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * @file BeatFlowApp.cpp
- * @brief Beat Flow: a beat in a few minutes on one loop -- drums, a chopped
- *        sample, an 808, a melody, eight sequences and a chain, saved to the card
- *        (FIRMWARE PROTO/crosspad-beatflow 2/BEATFLOW.md). The one app of the
- *        beatflow firmware kit.
+ * @brief Beat Flow: a beat in a few minutes on one loop, from the sounds the
+ *        studio's apps make. The one app of the beatflow firmware kit.
  *
- * Its sounds are what the studio's apps make: the kits, the Recorder's takes,
- * the Slicer's kits, Pitch Play's instruments. Six tabs, always on screen:
- * BĘBNY, REC, SLICER, 808, PITCH, BEAT (the sequences; tapped again, the mix).
- * The pads change role with the tab; the encoder's click records (PLAY/STOP in BEAT),
- * its turn and hold depend on the tab; the power click stops, closes, steps
- * back. The sequencer runs inside the audio node (BeatEngine, sample-exact),
- * every sound plays from PSRAM (RamSampler), the card is the worker's
+ * The screen is five zones that touch each other, edge to edge: the top bar
+ * (PLAY, BPM, the sequence, the menu), what the tab plays with, its content,
+ * four keys, seven tabs. A touch acts the moment it lands.
+ *
+ * The encoder walks over everything on the screen in reading order (objects());
+ * a click does what a touch does; on a value it opens it -- turn, click to
+ * leave. A hold is PLAY / STOP on every tab, the power button one step back.
+ * A tab opens with the encoder on its first key: REC where there is one.
+ *
+ * The sequencer runs inside the audio node (BeatEngine, sample-exact), every
+ * sound plays from PSRAM (RamSampler), the card is the worker's
  * (BeatFlowWorker). This file is the screen, the pads, the encoder and the
- * LEDs, on an lv_timer on the LVGL thread.
+ * LEDs, on an lv_timer on the LVGL thread. A zone is drawn again only when
+ * what it shows has changed: the panel is slow, and a screen redrawn all the
+ * time leaves no time to read the touch.
  */
 
 #if USE_LVGL
@@ -27,6 +31,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <vector>
 
 #if defined(ESP_PLATFORM)
   #include <freertos/FreeRTOS.h>
@@ -42,6 +47,7 @@
 #include <crosspad/pad/IPadLogicHandler.hpp>
 #include <crosspad/pad/PadManager.hpp>
 #include <crosspad/platform/IClock.hpp>
+#include <crosspad/platform/IFileSystem.hpp>
 #include <crosspad/platform/PlatformServices.hpp>
 #include <crosspad/sampletools/ISampleTools.hpp>
 #include <crosspad/pad/PadLedController.hpp>
@@ -73,26 +79,33 @@ constexpr uint32_t kToastMs = 2500;
 constexpr uint32_t kFlashMs = 90;           // a pad lit brighter after a hit
 constexpr uint32_t kMaxRecMs = 20000;       // NAGRAJ IN stops itself here (the RAM's limit)
 
-/* ── Palette (BEATFLOW.md, section 3) ─────────────────────────────────── */
-constexpr uint32_t C_BG = 0x0B0C0E, C_BAR = 0x15171A, C_LINE = 0x24272C, C_TEXT = 0xE8E6E1, C_MUTED = 0x9A9DA3;
-constexpr uint32_t C_DARK = 0x111111, C_BTN = 0x17191D, C_BTN_BD = 0x2C2F35, C_REC = 0xFF5A4E;
-constexpr uint32_t C_DRUMS = 0xF2A93B, C_SNARE = 0x5B9BFF, C_HAT = 0xE8D44D, C_PERC = 0xA97BFF, C_FX = 0x45D19B;
-constexpr uint32_t C_SAMPLE = 0xFF6B5A, C_BASS = 0x9C8CFF, C_SEQ = 0x6FD3FF, C_MIX = 0x3CC7B4, C_PITCH = 0xFF8AD8;
+/* ── Palette: black, one accent; colours belong to sounds ──────────────── */
+constexpr uint32_t C_BG = 0x000000, C_KEY = 0x17191C, C_LINE = 0x2C3035, C_TEXT = 0xF2F3EE, C_MUTED = 0x9AA0A6;
+constexpr uint32_t C_LOW = 0x5C6268, C_DARK = 0x0A0C08, C_ACCENT = 0xD0F009, C_REC = 0xFF453A, C_PLAY = 0x3FD06A;
+constexpr uint32_t C_DRUMS = 0xFF9A2E, C_SNARE = 0x5AA2FF, C_HAT = 0xF0DC4E, C_PERC = 0xB18CFF, C_FX = 0x3FD6A0;
+constexpr uint32_t C_SAMPLE = 0xFF7461, C_BASS = 0x9C8CFF, C_PITCH = 0xFF8AD8, C_SEQ = 0x7FD6FF, C_MIX = 0x3CC7B4;
 
 enum Tab : uint8_t { kTabDrums = 0, kTabRec, kTabSample, kTabBass, kTabPitch, kTabSeq, kTabMix, kTabCount };
 constexpr uint32_t kTabAccent[kTabCount] = {C_DRUMS, C_REC, C_SAMPLE, C_BASS, C_PITCH, C_SEQ, C_MIX};
-/* The tabs' buttons: the last is SEKW and MIX, one tap further. */
-constexpr int kTabButtons = 6;
-constexpr const char* kTabLabel[kTabButtons] = {"BĘBNY", "REC", "SLICER", "808", "PITCH", "BEAT"};
-constexpr int buttonOf(Tab t) { return t < kTabSeq ? (int)t : kTabButtons - 1; }
+constexpr const char* kTabLabel[kTabCount] = {"BĘBNY", "REC", "SLICER", "808", "PITCH", "SEKW", "MIX"};
+/// MIX's four pages, its keys.
+enum Page : uint8_t { kPageTracks = 0, kPagePads, kPageMaster, kPageFx, kPageCount };
+constexpr const char* kPageLabel[kPageCount] = {"ŚCIEŻKI", "PADY", "MASTER", "EFEKTY"};
+enum PadParam : uint8_t { kPadLevel = 0, kPadPan, kPadTune, kPadParams };
+constexpr const char* kPadParamLabel[kPadParams] = {"GŁOŚNOŚĆ", "PAN", "STRÓJ"};
+constexpr const char* kKnobLabel[kMasterKnobs] = {"DOCISK", "BRUD", "DÓŁ", "GÓRA", "SZEROKOŚĆ", "GŁOŚNO"};
+constexpr const char* kFxLabel[kMasterFxCount] = {"LOWPASS", "HIGHPASS", "TELEFON", "CRUSH", "STUT 1/4", "STUT 1/8",
+                                                  "STUT 1/16", "STUT 1/32", "TAPE STOP", "REVERSE", "GATE 1/8",
+                                                  "GATE 1/16", "ECHO", "DUB", "PUMP", "CISZA"};
+constexpr uint32_t kFxColor[4] = {C_SEQ, C_HAT, C_SAMPLE, C_PERC};   // a row of pads each
 constexpr uint32_t kTrackColor[kTracks] = {C_DRUMS, C_SAMPLE, C_BASS, C_PITCH};
 constexpr const char* kTrackName[kTracks] = {"BĘBNY", "SLICER", "808", "PITCH"};
-/// The track a tab's pads play; -1 where they do not. REC's play the last take, cut.
+/// The track a tab's pads play; -1 where they do something else.
 constexpr int trackOf(uint8_t tab) {
-    return tab == kTabDrums ? kDrums : tab == kTabRec || tab == kTabSample ? kSample : tab == kTabBass ? kBass
-           : tab == kTabPitch ? kPitch : -1;
+    return tab == kTabDrums ? kDrums : tab == kTabSample ? kSample : tab == kTabBass ? kBass : tab == kTabPitch ? kPitch : -1;
 }
 constexpr uint32_t kAutosaveMs = 2000;      // stopped and untouched this long: the beat is saved
+constexpr uint32_t kTapMs = 200;            // REC: a pad let go sooner only plays
 
 constexpr const char* kDrumLabel[16] = {"KICK",  "SNARE", "CLAP",  "RIM",   "KICK 2", "SNARE 2", "HAT",   "OPEN HAT",
                                         "KICK 3", "GHOST", "HAT 2", "PERC", "TOM L",  "TOM H",   "CRASH", "FX"};
@@ -102,7 +115,7 @@ constexpr const char* kSeqNames[] = {"", "INTRO", "ZWROTKA", "REFREN", "BRIDGE",
 constexpr const char* kScaleName[] = {"moll", "dur", "dorycka", "penta moll"};
 constexpr const char* kNoteName[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
 constexpr const char* kQuantName[] = {"Q OFF", "Q 1/8", "Q 1/16", "Q 1/16T"};
-constexpr const char* kChopName[] = {"CHOP 16", "CHOP 8", "CHOP AUTO"};
+constexpr const char* kChopName[] = {"TNIJ 16", "TNIJ 8", "TNIJ AUTO", "RĘCZNIE"};
 
 /* ── The engine, the node, the worker ─────────────────────────────────── */
 
@@ -132,15 +145,18 @@ BeatNode* s_node = nullptr;
 
 /* ── Pads → engine (at once) and → screen (a ring) ────────────────────── */
 
-std::atomic<uint8_t> s_tabNow{kTabDrums};
-std::atomic<bool> s_padsToScreen{false};   // CZYŚĆ PAD / KOPIUJ: the pads choose, they do not play
+/// What the pads do, for their own task: the track they play, or one of these.
+enum : int8_t { kPadsScreen = -1, kPadsFx = -2 };
+std::atomic<int8_t> s_padsDo{kDrums};
 std::atomic<uint8_t> s_scale{0}, s_root{36}, s_pitchRoot{60};
-std::atomic<uint16_t> s_heldNote[16];         // the track << 8 | the note a held pad plays
+std::atomic<uint16_t> s_heldNote[16];      // the track << 8 | the note a held pad plays
+std::atomic<uint16_t> s_heldFx{0};         // the effects held by pads, not by the screen
 SemaphoreHandle_t s_padLock = nullptr;     // the pads' producers: STM task, HIL verbs
 
 struct PadEv {
     uint8_t pad;
-    uint8_t vel;   // 0: release
+    uint8_t vel;       // 0: release
+    int32_t whole;     // where the sample was, played whole (TNIJ RĘKĄ); -1 not
 };
 constexpr int kPadRing = 32;
 PadEv s_padRing[kPadRing];
@@ -151,7 +167,7 @@ uint32_t nowMs() { return static_cast<uint32_t>(crosspad::getClock().getTimeUs()
 void pushPadEv(uint8_t pad, uint8_t vel) {
     const int next = (s_padHead + 1) % kPadRing;
     if (next != s_padTail) {
-        s_padRing[s_padHead] = {pad, vel};
+        s_padRing[s_padHead] = {pad, vel, s_player->sampler().wholeAt()};
         s_padHead = next;
     }
 }
@@ -172,15 +188,16 @@ public:
         if (pad >= 16 || !s_engine) return;
         const uint8_t vel = velocity ? velocity : 1;
         xSemaphoreTake(s_padLock, portMAX_DELAY);
-        if (!s_padsToScreen.load()) {
-            const int track = trackOf(s_tabNow.load());
-            if (track == kBass || track == kPitch) {
-                const uint8_t note = noteForPad((uint8_t)track, pad);
-                s_heldNote[pad].store((uint16_t)(track << 8 | note));
-                s_engine->pushHit(Hit{(uint8_t)track, note, vel});
-            } else if (track >= 0) {
-                s_engine->pushHit(Hit{(uint8_t)track, pad, vel});
-            }
+        const int8_t does = s_padsDo.load();
+        if (does == kPadsFx) {
+            s_heldFx.fetch_or((uint16_t)(1u << pad));
+            s_player->master().holdFx(pad, true);
+        } else if (does == kBass || does == kPitch) {
+            const uint8_t note = noteForPad((uint8_t)does, pad);
+            s_heldNote[pad].store((uint16_t)(does << 8 | note));
+            s_engine->pushHit(Hit{(uint8_t)does, note, vel});
+        } else if (does >= 0) {
+            s_engine->pushHit(Hit{(uint8_t)does, pad, vel});
         }
         pushPadEv(pad, vel);
         xSemaphoreGive(s_padLock);
@@ -190,6 +207,7 @@ public:
         xSemaphoreTake(s_padLock, portMAX_DELAY);
         const uint16_t held = s_heldNote[pad].exchange(0);
         if (held) s_engine->pushHit(Hit{(uint8_t)(held >> 8), (uint8_t)held, 0});
+        if (s_heldFx.fetch_and((uint16_t)~(1u << pad)) & (1u << pad)) s_player->master().holdFx(pad, false);
         pushPadEv(pad, 0);
         xSemaphoreGive(s_padLock);
     }
@@ -200,28 +218,48 @@ std::shared_ptr<BeatPadLogic> s_padLogic;
 /* ── Screen state (LVGL thread) ───────────────────────────────────────── */
 
 enum class RecIn : uint8_t { Off, Recording, Waiting };
-enum class Picker : uint8_t { None, Kit, Bass, Pitch, Sample, Beat, Settings };
+enum class Picker : uint8_t { None, Kit, Bass, Pitch, Sample, PadFile, Beat, Menu };
+enum class Confirm : uint8_t { None, NewBeat, Leave };
 /// What waits for the beat to be on the card.
 enum class After : uint8_t { None, NewBeat, Open, Leave };
-enum class Confirm : uint8_t { None, NewBeat, Leave };
+
+/// Something the encoder can stand on and a finger can touch.
+enum class Obj : uint8_t { Play, Bpm, Sequence, Menu, Name, Chip, Item, Key, Tab };
+struct Ref {
+    Obj o = Obj::Key;
+    uint8_t i = 0;
+    bool operator==(const Ref& r) const { return o == r.o && i == r.i; }
+};
 
 struct Ui {
     Tab tab = kTabDrums;
-    bool alt = false;            // the hold's mode: BPM (BĘBNY), cut (SAMPLE), key (BAS)
+    Page page = kPageTracks;
+    PadParam padParam = kPadLevel;
+    Ref focus;
+    bool edit = false;           // the encoder turns the focus's value
     bool swallowEnter = false;   // the click LVGL sends after a long press
     bool copyArmed = false;
-    // The encoder's pad: the one the turn moves to (BĘBNY, BAS; SAMPLE's is its slice).
-    int seqSel = 0, sliceSel = 0, mixSel = 0, drumFocus = 0;
-    int noteFocus[2] = {};       // 808, PITCH
+    int sliceSel = 0, drumSel = 0, trackSel = 0;
+    int noteSel[2] = {};         // 808, PITCH
+    uint8_t fxAmount = 60;
     BeatMeta meta;
+    // REC: a take to SLICER (recPad -1), or to the pad held down.
     RecIn recIn = RecIn::Off;
+    int recPad = -1;
+    bool recDrop = false;        // let go at once: the pad was only played
     crosspad::RecInput recSrc = crosspad::RecInput::Line;
     uint32_t recStart = 0;
     float peak = 0;              // REC's meter, falling
+    bool handCut = false;        // TNIJ RĘKĄ: the sample plays, the pads cut it
+    uint32_t handAt = 0;
+    Slices hand;
     Picker picker = Picker::None;
     int pickSel = 0;
+    uint32_t pickAt = 0;         // the last turn: a file is heard once it rests
+    std::string heard;
     Confirm confirm = Confirm::None;
-    uint32_t toastUntil = 0, toastRev = 0;
+    std::string toast;
+    uint32_t toastUntil = 0;
     // Saving (autosave()): keys of what the beat is made of (saveKey()).
     uint32_t savedKey = 0, askedKey = 0, seenKey = 0, seenAt = 0;
     uint32_t adoptAt = 1;        // != 0: from then on what is there counts as saved (a beat opened, a new one)
@@ -237,7 +275,12 @@ struct Ui {
     uint32_t flashAt[16] = {};
     uint32_t leds[16] = {};
     bool ledsStale = true;
-    uint32_t contentKey = 0;     // what the tab's content was built from
+    // A finger on a value: from where, and what it was.
+    Ref drag;
+    bool dragging = false;
+    int32_t dragX = 0;
+    int dragFrom = 0;
+    int touchFx = -1;            // the effect the finger holds
     // Freezes handed to the engine: held until it lets go, then back to the worker.
     const FrozenAudio* frozenHeld[kTracks] = {};
     bool frozenSeen[kTracks] = {};
@@ -246,67 +289,47 @@ struct Ui {
 Ui* s_ui = nullptr;
 Seq* s_seq = nullptr;            // the sequence on screen, a copy (PSRAM)
 
-struct Widgets {
-    lv_obj_t *root, *input;
-    lv_obj_t *recBadge, *recLbl, *bpm, *dots, *dot[4], *seqLbl, *voices;
-    lv_obj_t *srcName, *srcInfo, *content, *toast;
-    lv_obj_t *actBtn[4], *actLbl[4], *tabBtn[kTabButtons], *tabLbl[kTabButtons];
-    lv_obj_t *recSrc, *recTime, *recBar;
-    lv_obj_t *grid[6];
-    int nGrids;
-    lv_obj_t *mixBar[kTracks], *mixDb[kTracks], *mixM[kTracks], *mixS[kTracks], *mixZ[kTracks], *mixRow[kTracks];
-    lv_obj_t *hint;
-    lv_obj_t *overlay, *ovTitle, *ovRows[7], *ovHint;
+/* ── Zones ─────────────────────────────────────────────────────────────── */
+
+constexpr int32_t kW = 320, kTopH = 32, kHeadH = 28, kKeysH = 38, kTabsH = 40;
+constexpr int32_t kContentY = kTopH + kHeadH, kContentH = 240 - kTopH - kHeadH - kKeysH - kTabsH;   // 102
+
+struct Cell {
+    int16_t x = 0, w = 0;
+    std::string text;
+    uint32_t bg = C_KEY, fg = C_TEXT;
+    Ref ref;
+    bool small = false, left = false;
 };
-Widgets w{};
+struct Zone {
+    lv_obj_t* obj = nullptr;
+    std::vector<Cell> cells;
+    uint32_t key = 0;
+};
+enum : int { kZTop = 0, kZHead, kZKeys, kZTabs, kZones };
+Zone s_zone[kZones];
+lv_obj_t *s_screen = nullptr, *s_input = nullptr, *s_content = nullptr, *s_overlay = nullptr;
+uint32_t s_contentKey = 0, s_overlayKey = 0;
 lv_group_t* s_group = nullptr;
 lv_group_t* s_prevGroup = nullptr;
 lv_timer_t* s_timer = nullptr;
 uint32_t s_backToken = 0;
 
-/* ── Small helpers ────────────────────────────────────────────────────── */
+struct Hash {
+    uint32_t k = 2166136261u;
+    void add(uint32_t v) { k = (k ^ v) * 16777619u; k ^= k >> 13; }
+    void add(const std::string& s) { for (char c : s) add((uint8_t)c); add(0x100); }
+};
 
-lv_obj_t* box(lv_obj_t* parent) {
-    lv_obj_t* o = lv_obj_create(parent);
-    lv_obj_remove_style_all(o);
-    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
-    return o;
-}
-
-void bg(lv_obj_t* o, uint32_t c) {
-    lv_obj_set_style_bg_color(o, lv_color_hex(c), 0);
-    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-}
-
-void row(lv_obj_t* o, int32_t gap, lv_flex_align_t cross) {
-    lv_obj_set_flex_flow(o, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(o, LV_FLEX_ALIGN_START, cross, cross);
-    lv_obj_set_style_pad_column(o, gap, 0);
-}
-
-lv_obj_t* label(lv_obj_t* parent, const char* text, const lv_font_t* font, uint32_t color) {
-    lv_obj_t* l = lv_label_create(parent);
-    lv_label_set_text(l, text);
-    lv_obj_set_style_text_font(l, font, 0);
-    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
-    return l;
-}
-
-void setText(lv_obj_t* l, const char* t) {
-    if (l && std::strcmp(lv_label_get_text(l), t) != 0) lv_label_set_text(l, t);
-}
-
-void show(lv_obj_t* o, bool on) {
-    if (!o) return;
-    if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
-}
+const lv_font_t* const kFont = &lv_font_montserrat_14;
+const lv_font_t* const kSmall = &lv_font_montserrat_10;
 
 uint32_t dim(uint32_t c, int div) {
     return (((c >> 16) & 0xFF) / div) << 16 | (((c >> 8) & 0xFF) / div) << 8 | ((c & 0xFF) / div);
 }
 
 void rect(lv_layer_t* layer, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t color, int32_t radius = 0) {
+    if (x2 < x1 || y2 < y1) return;
     lv_draw_rect_dsc_t d;
     lv_draw_rect_dsc_init(&d);
     d.bg_color = lv_color_hex(color);
@@ -314,6 +337,41 @@ void rect(lv_layer_t* layer, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uin
     d.radius = radius;
     lv_area_t a = {x1, y1, x2, y2};
     lv_draw_rect(layer, &d, &a);
+}
+
+void frame(lv_layer_t* layer, int32_t x1, int32_t y1, int32_t x2, int32_t y2, uint32_t color) {
+    rect(layer, x1, y1, x2, y1 + 1, color);
+    rect(layer, x1, y2 - 1, x2, y2, color);
+    rect(layer, x1, y1, x1 + 1, y2, color);
+    rect(layer, x2 - 1, y1, x2, y2, color);
+}
+
+int32_t textW(const std::string& t, const lv_font_t* f) { return lv_text_get_width(t.c_str(), (uint32_t)t.size(), f, 0); }
+
+/// @p t cut to @p width with dots when it is longer.
+std::string fit(std::string t, const lv_font_t* f, int32_t width) {
+    if (textW(t, f) <= width) return t;
+    while (!t.empty() && textW(t + "...", f) > width) {
+        while (!t.empty() && ((uint8_t)t.back() & 0xC0) == 0x80) t.pop_back();
+        if (!t.empty()) t.pop_back();
+    }
+    return t + "...";
+}
+
+/// One line in [x, x + width), on the middle of [y, y + h).
+void write(lv_layer_t* layer, int32_t x, int32_t y, int32_t width, int32_t h, const std::string& t, uint32_t color,
+           const lv_font_t* f = kFont, lv_text_align_t align = LV_TEXT_ALIGN_LEFT) {
+    const std::string s = fit(t, f, width);
+    lv_draw_label_dsc_t d;
+    lv_draw_label_dsc_init(&d);
+    d.text = s.c_str();
+    d.text_local = 1;
+    d.font = f;
+    d.color = lv_color_hex(color);
+    d.align = align;
+    const int32_t lh = lv_font_get_line_height(f), top = y + (h - lh) / 2;
+    lv_area_t a = {x, top, x + width - 1, top + lh - 1};
+    lv_draw_label(layer, &d, &a);
 }
 
 void cmd(CmdType t, uint8_t a = 0, uint8_t b = 0, float f = 0.0f, const char* text = nullptr) {
@@ -327,34 +385,30 @@ void cmd(CmdType t, uint8_t a = 0, uint8_t b = 0, float f = 0.0f, const char* te
 }
 
 void toast(const char* text) {
-    if (!w.toast) return;
-    setText(w.toast, text);
-    show(w.toast, true);
+    s_ui->toast = text;
     s_ui->toastUntil = nowMs() + kToastMs;
 }
 
-std::string noteName(int note) {
-    char b[16];
-    std::snprintf(b, sizeof b, "%s%d", kNoteName[note % 12], note / 12 - 2);
-    return b;
-}
+std::string noteName(int note) { return std::string(kNoteName[note % 12]) + std::to_string(note / 12 - 2); }
 
 uint8_t scaleSteps(Scale s) { return s == Scale::MinorPenta ? 5 : 7; }
 
-/// What REC records from, as the screen names it.
 const char* recSrcName(crosspad::RecInput in) {
     switch (in) {
         case crosspad::RecInput::Mic: return "MIC";
-        case crosspad::RecInput::Usb: return "USB (komputer)";
-        case crosspad::RecInput::MicLine: return "MIC + LINE";
+        case crosspad::RecInput::Usb: return "USB";
+        case crosspad::RecInput::MicLine: return "MIC+LINE";
         default: return "LINE IN";
     }
 }
 
 crosspad::ISampleTools* tools() { return crosspad::getPlatformServices().sampleTools; }
 
+/// The mix as the beat has it: tracks, pads, master.
 void applyLevels() {
     for (uint8_t t = 0; t < kTracks; ++t) s_player->setLevel(t, s_ui->meta.level[t] / 100.0f);
+    for (uint8_t p = 0; p < kPads; ++p) s_player->sampler().setPadMix(p, s_ui->meta.pads[p]);
+    s_player->master().set(s_ui->meta.master);
 }
 
 /// The key moves for 808 and PITCH together.
@@ -365,22 +419,25 @@ void applyKey() {
     s_pitchRoot.store((uint8_t)std::min(m.root + 12 * m.pitchOct, 96));
 }
 
-/// The melodic tab's track, and its place in the arrays of two.
 uint8_t noteTrack() { return s_ui->tab == kTabPitch ? kPitch : kBass; }
 int noteIndex() { return s_ui->tab == kTabPitch ? 1 : 0; }
 uint8_t noteRoot() { return (noteTrack() == kPitch ? s_pitchRoot : s_root).load(); }
+int sliceCount() { return s_ui->view.hasSample ? s_ui->view.slices.count : 0; }
 
-/// The input REC stands on, metered from now on.
-void selectRecInput() {
-    crosspad::ISampleTools* t = tools();
-    if (!t) { toast("brak wejścia audio w tym firmware"); return; }
-    if (s_ui->recSrc == crosspad::RecInput::Usb && !t->inputAvailable(crosspad::RecInput::Usb)) {
-        t->releaseInput();
-        toast("USB: włącz MIDI + AUDIO w ustawieniach");
-        return;
-    }
-    if (!t->selectInput(s_ui->recSrc)) toast("to wejście jest zajęte");
+/// The pads' job on this tab.
+void applyPads() {
+    const Ui& u = *s_ui;
+    int8_t does = (int8_t)trackOf(u.tab);
+    if (u.tab == kTabMix) does = u.page == kPageFx ? (int8_t)kPadsFx : u.page == kPagePads ? (int8_t)kDrums : (int8_t)kPadsScreen;
+    if (u.handCut || u.copyArmed) does = kPadsScreen;
+    s_padsDo.store(does);
 }
+
+void setTab(Tab t);
+void openPicker(Picker p);
+void closeOverlay();
+void applyInput();
+bool usbAudioOn();
 
 void nextRecInput(int d) {
     static constexpr crosspad::RecInput kInputs[] = {crosspad::RecInput::Line, crosspad::RecInput::Mic,
@@ -391,430 +448,112 @@ void nextRecInput(int d) {
     for (int i = 0; i < 4; ++i)
         if (kInputs[i] == u.recSrc) at = i;
     u.recSrc = kInputs[(at + d + 4) % 4];
-    selectRecInput();
+    applyInput();
 }
 
-void setTab(Tab t);
-void openPicker(Picker p);
-void closeOverlay();
+/// The input REC stands on, metered from now on.
+void applyInput() {
+    crosspad::ISampleTools* t = tools();
+    if (!t) { toast("brak wejścia audio w tym firmware"); return; }
+    if (s_ui->recSrc == crosspad::RecInput::Usb && !t->inputAvailable(crosspad::RecInput::Usb)) {
+        t->releaseInput();
+        toast("USB: włącz MIDI + AUDIO w MENU");
+        return;
+    }
+    if (!t->selectInput(s_ui->recSrc)) toast("to wejście jest zajęte");
+}
 
-/* ── Drawing the grids (one object, one draw callback) ─────────────────── */
+/* ── Values: everything a turn or a finger can move ───────────────────── */
 
-struct Lane {
-    uint8_t track, id;
-    const char* name;
-    uint32_t color;
+struct Value {
+    int v = 0, lo = 0, hi = 0, step = 1;
+    bool ok() const { return hi > lo; }
 };
-Lane s_lanes[4];
-int s_laneCount = 0;
 
-uint16_t steps() { return (uint16_t)(s_seq->bars * 16); }
+/// The pad a cell of the 4 x 4 pages stands for: as the pads lie, pad 1 bottom left.
+int padOfCell(int i) { return (3 - i / 4) * 4 + i % 4; }
+int cellOfPad(int p) { return (3 - p / 4) * 4 + p % 4; }
 
-uint32_t stepBg(uint16_t step, uint16_t n) {
-    if (s_ui->st.playing && step == s_ui->step % n) return 0x3A3B3E;
-    return (step / 4) % 2 == 0 ? 0x14161A : 0x0F1013;
-}
-
-void laneDraw(lv_event_t* e) {
-    lv_obj_t* obj = lv_event_get_target_obj(e);
-    lv_layer_t* layer = lv_event_get_layer(e);
-    const Lane& ln = s_lanes[(intptr_t)lv_event_get_user_data(e)];
-    lv_area_t c;
-    lv_obj_get_coords(obj, &c);
-    const uint16_t n = steps();
-    const int32_t cw = lv_area_get_width(&c) / n;
-    bool hit[64] = {};
-    const EventList& list = s_seq->tracks[ln.track];
-    for (uint16_t i = 0; i < list.count; ++i) {
-        const Event& ev = list.ev[i];
-        if (ln.track == kSample || ev.id == ln.id) hit[std::min<int>(ev.tick / (kPpq / 4), n - 1)] = true;
-    }
-    for (uint16_t i = 0; i < n; ++i) {
-        const int32_t x = c.x1 + i * cw;
-        rect(layer, x, c.y1, x + cw - 1, c.y2, stepBg(i, n));
-        if (hit[i]) rect(layer, x + (cw > 4 ? 2 : 1), c.y1 + 4, x + cw - (cw > 4 ? 3 : 1), c.y2 - 4, ln.color, 1);
-    }
-}
-
-void waveDraw(lv_event_t* e) {
-    lv_obj_t* obj = lv_event_get_target_obj(e);
-    lv_layer_t* layer = lv_event_get_layer(e);
-    lv_area_t c;
-    lv_obj_get_coords(obj, &c);
-    const Worker::View& v = s_ui->view;
-    const int32_t wd = lv_area_get_width(&c), h = lv_area_get_height(&c), mid = c.y1 + h / 2;
-    if (!v.hasSample || !v.sampleFrames) return;
-    auto xOf = [&](uint32_t frame) { return c.x1 + (int32_t)((uint64_t)frame * wd / v.sampleFrames); };
-    const int sel = s_ui->sliceSel;
-    if (sel < v.slices.count) rect(layer, xOf(v.slices.start[sel]), c.y1, xOf(v.slices.endOf(sel)) - 1, c.y2, 0x2A1A18);
-    const int cols = (int)sizeof v.wave;
-    for (int i = 0; i < cols; ++i) {
-        const int32_t x = c.x1 + i * wd / cols;
-        const uint32_t frame = (uint32_t)((uint64_t)v.sampleFrames * i / cols);
-        const bool inSel = sel < v.slices.count && frame >= v.slices.start[sel] && frame < v.slices.endOf(sel);
-        const int32_t bh = 2 + v.wave[i] * (h - 6) / 100;
-        rect(layer, x, mid - bh / 2, x + 1, mid + bh / 2, inSel ? C_SAMPLE : 0x8A8D93);
-    }
-    for (int i = 1; i < v.slices.count; ++i) {
-        const int32_t x = xOf(v.slices.start[i]);
-        rect(layer, x, c.y1, x, c.y2, i == sel || i == sel + 1 ? C_SAMPLE : 0x3E4148);
+Value valueOf(Ref r) {
+    const Ui& u = *s_ui;
+    switch (r.o) {
+        case Obj::Bpm: return {(int)std::lround(u.st.bpm), 40, 240, 1};
+        case Obj::Chip:
+            if (u.tab == kTabDrums) return {u.st.swing, 0, 100, 5};
+            if (u.tab == kTabSample && sliceCount()) return {0, -1, 1, 1};
+            if (u.tab == kTabBass || u.tab == kTabPitch) return {u.meta.root, 24, 60, 1};
+            if (u.tab == kTabMix && u.page == kPageFx) return {u.fxAmount, 0, 100, 5};
+            return {};
+        case Obj::Key:
+            if (r.i == 3 && u.tab == kTabPitch) return {u.meta.pitchOct, 0, kPitchOctMax, 1};
+            if (r.i == 3 && u.tab == kTabBass) return {u.meta.root / 12, 2, 4, 1};
+            return {};
+        case Obj::Item:
+            if (u.tab == kTabSample && sliceCount()) return {u.sliceSel, 0, sliceCount() - 1, 1};
+            if (u.tab != kTabMix) return {};
+            if (u.page == kPageTracks && r.i % 3 == 0) return {u.meta.level[r.i / 3], 0, 100, 2};
+            if (u.page == kPageMaster) return {u.meta.master.knob[r.i], 0, 100, 2};
+            if (u.page == kPagePads) {
+                const PadMix& m = u.meta.pads[padOfCell(r.i)];
+                if (u.padParam == kPadLevel) return {m.level, 0, kPadLevelMax, 5};
+                if (u.padParam == kPadPan) return {m.pan, -50, 50, 5};
+                return {m.semis, -12, 12, 1};
+            }
+            return {};
+        default: return {};
     }
 }
 
-void rollDraw(lv_event_t* e) {
-    lv_obj_t* obj = lv_event_get_target_obj(e);
-    lv_layer_t* layer = lv_event_get_layer(e);
-    lv_area_t c;
-    lv_obj_get_coords(obj, &c);
-    const Scale scale = s_ui->meta.scale;
-    const uint8_t rows = scaleSteps(scale) + 1;   // the scale and its octave
-    const int32_t rh = (lv_area_get_height(&c) + 1) / rows;
-    const uint16_t n = steps();
-    const int32_t cw = lv_area_get_width(&c) / n;
-    for (uint8_t r = 0; r < rows; ++r) {
-        const uint8_t pad = rows - 1 - r;   // the top row is the highest
-        const int32_t y1 = c.y1 + r * rh, y2 = y1 + rh - 2;
-        const bool root = scaleIsRoot(scale, pad);
-        for (uint16_t s = 0; s < n; ++s) {
-            const int32_t x = c.x1 + s * cw;
-            const bool head = s_ui->st.playing && s == s_ui->step % n;
-            rect(layer, x, y1, x + cw - 1, y2, head ? 0x2A2B30 : root ? 0x17161F : 0x101114);
-        }
-    }
-    const EventList& list = s_seq->tracks[noteTrack()];
-    const uint32_t color = kTrackColor[noteTrack()];
-    const uint8_t steps0 = scaleSteps(scale);
-    for (uint16_t i = 0; i < list.count; ++i) {
-        const Event& ev = list.ev[i];
-        // The row of the note's degree; a note an octave or more up is drawn lighter.
-        int pad = -1;
-        for (uint8_t p = 0; p < 16; ++p)
-            if (scaleNote(scale, noteRoot(), p) == ev.id) { pad = p; break; }
-        if (pad < 0) continue;
-        const uint8_t r0 = pad == steps0 ? steps0 : pad % steps0;
-        const uint8_t r = rows - 1 - r0;
-        const int32_t y1 = c.y1 + r * rh, y2 = y1 + rh - 2;
-        const int32_t x1 = c.x1 + (int32_t)ev.tick * cw * 4 / kPpq;
-        const int32_t x2 = std::min<int32_t>(c.x2, x1 + std::max<int32_t>(cw - 1, (int32_t)ev.len * cw * 4 / kPpq - 1));
-        rect(layer, x1, y1, x2, y2, pad > steps0 ? 0xFFFFFF : color, 1);
-    }
-}
-
-/* ── Tab contents ─────────────────────────────────────────────────────── */
-
-constexpr int32_t kInnerW = 304;
-
-void addGrid(lv_obj_t* o) {
-    if (w.nGrids < 6) w.grid[w.nGrids++] = o;
-}
-
-void chooseLanes() {
-    /* The encoder's pad first, then the two pads this sequence plays most
-     * (else the kick, the snare, the hat), in pad order; the sample last. */
-    uint16_t count[16] = {};
-    const EventList& d = s_seq->tracks[kDrums];
-    for (uint16_t i = 0; i < d.count; ++i) if (d.ev[i].id < 16) ++count[d.ev[i].id];
-    uint8_t pick[3] = {(uint8_t)s_ui->drumFocus, 0, 0};
-    int got = 1;
-    auto taken = [&](int p) {
-        for (int j = 0; j < got; ++j) if (pick[j] == p) return true;
-        return false;
-    };
-    while (got < 3) {
-        int best = -1;
-        for (int p = 0; p < 16; ++p)
-            if (!taken(p) && count[p] && (best < 0 || count[p] > count[best])) best = p;
-        if (best < 0) break;
-        pick[got++] = (uint8_t)best;
-    }
-    for (uint8_t def : {0, 1, 6, 2, 3}) {
-        if (got == 3) break;
-        if (!taken(def)) pick[got++] = def;
-    }
-    std::sort(pick, pick + 3);
-    for (int k = 0; k < 3; ++k) s_lanes[k] = Lane{kDrums, pick[k], kDrumLabel[pick[k]], kDrumColor[pick[k]]};
-    s_lanes[3] = Lane{kSample, 0, "SLICER", C_SAMPLE};
-    s_laneCount = 4;
-}
-
-void buildSeq(lv_obj_t* p) {
-    const auto& st = s_ui->st;
-    lv_obj_t* grid = box(p);
-    lv_obj_set_size(grid, kInnerW, 72);
-    lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_style_pad_column(grid, 4, 0);
-    lv_obj_set_style_pad_row(grid, 4, 0);
-    BeatEngine::SeqInfo tmp;
-    for (uint8_t i = 0; i < kSeqs; ++i) {
-        s_engine->readSeqInfo(i, tmp);
-        const bool used = tmp.used, play = i == st.current, queued = i == st.queued, sel = i == s_ui->seqSel;
-        lv_obj_t* slot = box(grid);
-        lv_obj_set_size(slot, (kInnerW - 12) / 4, 34);
-        lv_obj_set_style_radius(slot, 4, 0);
-        bg(slot, play ? C_SEQ : used ? 0x16242D : 0x111214);
-        lv_obj_set_style_border_width(slot, queued || sel ? 2 : 1, 0);
-        lv_obj_set_style_border_color(
-            slot, lv_color_hex(queued ? C_SEQ : sel ? 0xFFFFFF : used ? 0x24414F : 0x2A2D32), 0);
-        const uint32_t fg = play ? C_DARK : used ? 0xCDEEFF : 0x5D6066;
-        char letter[2] = {(char)('A' + i), 0};
-        lv_obj_align(label(slot, letter, &lv_font_montserrat_14, fg), LV_ALIGN_TOP_LEFT, 5, 2);
-        if (used) {
-            char len[12];
-            std::snprintf(len, sizeof len, "%uT", tmp.bars);
-            lv_obj_align(label(slot, len, &lv_font_montserrat_10, fg), LV_ALIGN_TOP_RIGHT, -5, 4);
-        }
-        lv_obj_align(label(slot, used ? tmp.name : "", &lv_font_montserrat_10, fg), LV_ALIGN_BOTTOM_LEFT, 5, -3);
-    }
-    lv_obj_t* chain = box(p);
-    lv_obj_set_size(chain, kInnerW, LV_SIZE_CONTENT);
-    row(chain, 3, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_flex_flow(chain, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_style_pad_top(chain, 4, 0);
-    lv_obj_set_style_pad_row(chain, 3, 0);
-    label(chain, st.chainOn ? "ŁAŃCUCH " LV_SYMBOL_PLAY : "ŁAŃCUCH", &lv_font_montserrat_10, st.chainOn ? C_SEQ : C_MUTED);
-    ChainStep steps[kChainMax];
-    const uint8_t len = s_engine->readChain(steps);
-    if (!len) label(chain, "pusty: przytrzymaj gałkę, by dodać sekwencję", &lv_font_montserrat_10, 0x5D6066);
-    for (uint8_t i = 0; i < len; ++i) {
-        const bool cur = st.chainOn && i == st.chainPos;
-        lv_obj_t* chip = box(chain);
-        lv_obj_set_size(chip, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-        lv_obj_set_style_pad_hor(chip, 4, 0);
-        lv_obj_set_style_pad_ver(chip, 2, 0);
-        lv_obj_set_style_radius(chip, 3, 0);
-        bg(chip, cur ? C_SEQ : 0x1B1D21);
-        char b[24];
-        std::snprintf(b, sizeof b, "%c×%u", 'A' + steps[i].seq, steps[i].repeats);
-        label(chip, b, &lv_font_montserrat_10, cur ? C_DARK : 0xCDEEFF);
-    }
-    w.hint = label(p, "SEKW jeszcze raz: MIX · pady 1-8 kolejka, 9-12 mute",
-                   &lv_font_montserrat_10, 0x5D6066);
-    lv_label_set_long_mode(w.hint, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(w.hint, kInnerW);
-}
-
-void buildDrums(lv_obj_t* p) {
-    chooseLanes();
-    for (int i = 0; i < s_laneCount; ++i) {
-        lv_obj_t* r = box(p);
-        lv_obj_set_size(r, kInnerW, 20);
-        row(r, 0, LV_FLEX_ALIGN_CENTER);
-        const bool focus = s_lanes[i].track == kDrums && s_lanes[i].id == s_ui->drumFocus;
-        lv_obj_t* l = label(r, s_lanes[i].name, &lv_font_montserrat_10, focus ? C_DARK : s_lanes[i].color);
-        lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP);
-        lv_obj_set_width(l, 46);
-        if (focus) {
-            bg(l, s_lanes[i].color);
-            lv_obj_set_style_radius(l, 3, 0);
-            lv_obj_set_style_pad_left(l, 2, 0);
-        }
-        lv_obj_t* g = box(r);
-        lv_obj_set_size(g, 256, 20);
-        lv_obj_add_event_cb(g, laneDraw, LV_EVENT_DRAW_MAIN, (void*)(intptr_t)i);
-        addGrid(g);
-    }
-    w.hint = label(p, "", &lv_font_montserrat_10, C_MUTED);
-}
-
-void buildSample(lv_obj_t* p) {
-    lv_obj_t* nums = box(p);
-    lv_obj_set_size(nums, kInnerW, 12);
-    row(nums, 0, LV_FLEX_ALIGN_CENTER);
-    const int count = s_ui->view.slices.count ? s_ui->view.slices.count : 16;
-    for (int i = 1; i <= 16; ++i) {
-        char b[12];
-        std::snprintf(b, sizeof b, "%d", i);
-        lv_obj_t* l = label(nums, i <= count ? b : "", &lv_font_montserrat_10,
-                            i - 1 == s_ui->sliceSel ? C_SAMPLE : C_MUTED);
-        lv_obj_set_width(l, kInnerW / 16);
-    }
-    lv_obj_t* wv = box(p);
-    lv_obj_set_size(wv, kInnerW, 70);
-    bg(wv, 0x101114);
-    lv_obj_set_style_radius(wv, 3, 0);
-    lv_obj_add_event_cb(wv, waveDraw, LV_EVENT_DRAW_MAIN, nullptr);
-    addGrid(wv);
-    if (!s_ui->view.hasSample) {
-        lv_obj_t* empty = label(wv, "nagraj w REC albo wybierz PLIK", &lv_font_montserrat_14, C_MUTED);
-        lv_obj_center(empty);
-    }
-    w.hint = label(p, "", &lv_font_montserrat_10, C_MUTED);
-}
-
-/// REC: what it listens to, how loud it is, how long the take is.
-void buildRec(lv_obj_t* p) {
-    lv_obj_t* r = box(p);
-    lv_obj_set_size(r, kInnerW, 24);
-    row(r, 8, LV_FLEX_ALIGN_CENTER);
-    label(r, "WEJŚCIE", &lv_font_montserrat_10, C_MUTED);
-    w.recSrc = label(r, "", &lv_font_montserrat_16, C_TEXT);
-    w.recBar = lv_bar_create(p);
-    lv_obj_remove_style_all(w.recBar);
-    lv_obj_set_size(w.recBar, kInnerW, 22);
-    lv_bar_set_range(w.recBar, 0, 100);
-    bg(w.recBar, 0x1D1F23);
-    lv_obj_set_style_radius(w.recBar, 4, 0);
-    lv_obj_set_style_bg_opa(w.recBar, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_radius(w.recBar, 4, LV_PART_INDICATOR);
-    w.recTime = label(p, "", &lv_font_montserrat_16, C_TEXT);
-    w.hint = label(p, "", &lv_font_montserrat_10, C_MUTED);
-}
-
-void buildNotes(lv_obj_t* p) {
-    const Scale scale = s_ui->meta.scale;
-    const uint8_t rows = scaleSteps(scale) + 1;
-    const int32_t rh = rows == 8 ? 12 : 16;
-    const int32_t h = rows * rh;
-    lv_obj_t* r = box(p);
-    lv_obj_set_size(r, kInnerW, h);
-    row(r, 0, LV_FLEX_ALIGN_START);
-    lv_obj_t* names = box(r);
-    lv_obj_set_size(names, 48, h);
-    lv_obj_set_flex_flow(names, LV_FLEX_FLOW_COLUMN);
-    for (int d = rows - 1; d >= 0; --d) {
-        const std::string n = noteName(scaleNote(scale, noteRoot(), (uint8_t)d));
-        // The row the encoder's pad plays (its degree; pads past the octave share the rows).
-        const int f = s_ui->noteFocus[noteIndex()], steps0 = scaleSteps(scale);
-        const bool focus = d == (f == steps0 ? steps0 : f % steps0);
-        lv_obj_t* l = label(names, n.c_str(), &lv_font_montserrat_10,
-                            focus ? C_DARK : scaleIsRoot(scale, (uint8_t)d) ? kTrackColor[noteTrack()] : C_MUTED);
-        lv_obj_set_height(l, rh);
-        lv_obj_set_width(l, 44);
-        if (focus) {
-            bg(l, kTrackColor[noteTrack()]);
-            lv_obj_set_style_radius(l, 2, 0);
-            lv_obj_set_style_pad_left(l, 2, 0);
-        }
-    }
-    lv_obj_t* g = box(r);
-    lv_obj_set_size(g, 256, h);
-    lv_obj_add_event_cb(g, rollDraw, LV_EVENT_DRAW_MAIN, nullptr);
-    addGrid(g);
-    w.hint = nullptr;
-}
-
-void buildMix(lv_obj_t* p) {
-    for (uint8_t i = 0; i < kTracks; ++i) {
-        lv_obj_t* r = box(p);
-        w.mixRow[i] = r;
-        lv_obj_set_size(r, kInnerW, 20);
-        row(r, 6, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_radius(r, 4, 0);
-        lv_obj_set_style_pad_hor(r, 4, 0);
-        lv_obj_t* n = label(r, kTrackName[i], &lv_font_montserrat_14, kTrackColor[i]);
-        lv_obj_set_width(n, 62);
-        lv_obj_t* bar = lv_bar_create(r);
-        lv_obj_remove_style_all(bar);
-        lv_obj_set_size(bar, 118, 8);
-        lv_bar_set_range(bar, 0, 100);
-        bg(bar, 0x1D1F23);
-        lv_obj_set_style_radius(bar, 4, 0);
-        lv_obj_set_style_bg_color(bar, lv_color_hex(kTrackColor[i]), LV_PART_INDICATOR);
-        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_INDICATOR);
-        lv_obj_set_style_radius(bar, 4, LV_PART_INDICATOR);
-        w.mixBar[i] = bar;
-        w.mixDb[i] = label(r, "", &lv_font_montserrat_14, C_MUTED);
-        lv_obj_set_width(w.mixDb[i], 30);
-        lv_obj_set_style_text_align(w.mixDb[i], LV_TEXT_ALIGN_RIGHT, 0);
-        for (int k = 0; k < 3; ++k) {
-            lv_obj_t* m = box(r);
-            lv_obj_set_size(m, 20, 18);
-            lv_obj_set_style_radius(m, 4, 0);
-            bg(m, 0x1B1D21);
-            static const char* const kBox[3] = {"M", "S", "Z"};
-            lv_obj_center(label(m, kBox[k], &lv_font_montserrat_14, 0x8A8D93));
-            (k == 0 ? w.mixM : k == 1 ? w.mixS : w.mixZ)[i] = m;
-        }
-    }
-    w.hint = label(p, "", &lv_font_montserrat_10, C_MUTED);
-}
-
-/// The key of what a tab's content shows that only a rebuild can follow.
-uint32_t contentKey() {
-    const auto& st = s_ui->st;
-    uint32_t k = s_ui->tab;
-    switch (s_ui->tab) {
-        case kTabSeq:
-            k = k * 131 + st.gen;
-            k = k * 131 + st.current;
-            k = k * 131 + (uint32_t)(st.queued + 1);
-            k = k * 131 + st.chainPos + (st.chainOn ? 1000 : 0);
-            k = k * 131 + (uint32_t)s_ui->seqSel;
+void setValue(Ref r, int v) {
+    Ui& u = *s_ui;
+    const Value was = valueOf(r);
+    if (!was.ok()) return;
+    v = std::clamp(v, was.lo, was.hi);
+    switch (r.o) {
+        case Obj::Bpm: cmd(CmdType::SetBpm, 0, 0, (float)v); break;
+        case Obj::Chip:
+            if (u.tab == kTabDrums) cmd(CmdType::SetSwing, (uint8_t)v);
+            else if (u.tab == kTabSample) {
+                const int32_t step = std::max<int32_t>(64, (int32_t)(u.view.sampleFrames / 1000));
+                if (v) s_worker.moveCut(u.sliceSel, v * step);
+            } else if (u.tab == kTabMix) {
+                u.fxAmount = (uint8_t)v;
+                s_player->master().setAmount(u.fxAmount);
+            } else {
+                u.meta.root = (uint8_t)v;
+                applyKey();
+            }
             break;
-        case kTabDrums:
-            k = k * 131 + s_seq->bars;
-            k = k * 131 + st.gen;
-            k = k * 131 + (uint32_t)s_ui->drumFocus;
+        case Obj::Key:
+            if (u.tab == kTabPitch) {
+                u.meta.pitchOct = (uint8_t)v;
+            } else {   // the 808's octave; PITCH stays where it sounds
+                const int d = v - was.v, root = std::clamp(u.meta.root + 12 * d, 24, 60);
+                u.meta.pitchOct = (uint8_t)std::clamp(u.meta.pitchOct - (root - u.meta.root) / 12, 0, kPitchOctMax);
+                u.meta.root = (uint8_t)root;
+            }
+            applyKey();
             break;
-        case kTabSample:
-            k = k * 131 + s_ui->view.rev;
-            k = k * 131 + (uint32_t)s_ui->sliceSel;
-            break;
-        case kTabBass:
-        case kTabPitch:
-            k = k * 131 + (uint32_t)s_ui->meta.scale;
-            k = k * 131 + noteRoot();
-            k = k * 131 + s_seq->bars;
-            k = k * 131 + (uint32_t)s_ui->noteFocus[noteIndex()];
+        case Obj::Item:
+            if (u.tab == kTabSample) { u.sliceSel = v; break; }
+            if (u.page == kPageTracks) {
+                u.trackSel = r.i / 3;
+                u.meta.level[r.i / 3] = (uint8_t)v;
+            } else if (u.page == kPageMaster) {
+                u.meta.master.knob[r.i] = (uint8_t)v;
+            } else {
+                PadMix& m = u.meta.pads[padOfCell(r.i)];
+                if (u.padParam == kPadLevel) m.level = (uint8_t)v;
+                else if (u.padParam == kPadPan) m.pan = (int8_t)v;
+                else m.semis = (int8_t)v;
+            }
+            applyLevels();
             break;
         default: break;
     }
-    return k;
 }
 
-void rebuildContent() {
-    lv_obj_clean(w.content);
-    w.nGrids = 0;
-    w.hint = nullptr;
-    for (auto& o : w.mixBar) o = nullptr;
-    w.recSrc = w.recTime = w.recBar = nullptr;
-    switch (s_ui->tab) {
-        case kTabSeq: buildSeq(w.content); break;
-        case kTabDrums: buildDrums(w.content); break;
-        case kTabSample: buildSample(w.content); break;
-        case kTabRec: buildRec(w.content); break;
-        case kTabBass:
-        case kTabPitch: buildNotes(w.content); break;
-        case kTabMix: buildMix(w.content); break;
-        default: break;
-    }
-    s_ui->contentKey = contentKey();
-}
-
-/* ── Actions ──────────────────────────────────────────────────────────── */
-
-const char* actionLabel(int i) {
-    switch (s_ui->tab) {
-        case kTabSeq: {
-            static const char* a[4] = {"NOWA", "KOPIUJ", "NAZWA", "ŁAŃCUCH"};
-            return i == 1 && s_ui->copyArmed ? "KOPIUJ >" : a[i];
-        }
-        case kTabDrums: {
-            if (i == 2) return kQuantName[(int)s_ui->st.quant];
-            static const char* a[4] = {"UNDO", "CZYŚĆ PAD", "", "KIT"};
-            return a[i];
-        }
-        case kTabRec: {
-            static const char* a[4] = {"WEJŚCIE", "", "", "DO SLICERA"};
-            return a[i];
-        }
-        case kTabSample: {
-            if (i == 2) return kChopName[(int)s_ui->view.chopMode];
-            static const char* a[4] = {"NAGRAJ", "PLIK", "", "UNDO"};
-            return a[i];
-        }
-        case kTabBass:
-        case kTabPitch: {
-            static const char* a[4] = {"SKALA", "OKT -", "OKT +", "UNDO"};
-            return a[i];
-        }
-        default: {
-            if (i == 2) return s_ui->st.frozen[s_ui->mixSel] ? "ODMROŹ" : "ZAMROŹ";
-            static const char* a[4] = {"ZAPISZ", "EKSPORT", "", "NOWY"};
-            return a[i];
-        }
-    }
-}
+/* ── Saving ────────────────────────────────────────────────────────────── */
 
 /// Moves with everything a save writes.
 uint32_t saveKey() {
@@ -830,6 +569,10 @@ uint32_t saveKey() {
     for (int i = 0; i < u.view.slices.count; ++i) mix(u.view.slices.start[i]);
     mix((uint32_t)u.meta.scale << 16 | (uint32_t)u.meta.root << 8 | u.meta.pitchOct);
     for (uint8_t l : u.meta.level) mix(l);
+    for (const PadMix& m : u.meta.pads) mix((uint32_t)m.level << 16 | (uint32_t)(uint8_t)m.pan << 8 | (uint8_t)m.semis);
+    for (uint8_t v : u.meta.master.knob) mix(v);
+    mix(u.meta.master.on);
+    mix(u.view.padsRev);
     return k;
 }
 
@@ -876,7 +619,6 @@ void newBeat() {
     s_engine->pushCmd(c);
     freshName();
     s_worker.clearSample();
-    s_ui->seqSel = 0;
     s_ui->adoptAt = nowMs() + 500;
     toast("nowy beat");
 }
@@ -936,128 +678,251 @@ void autosave() {
     saveBeat(true);
 }
 
-void tapAction(int i) {
+/* ── What a key, a touch, a click does ─────────────────────────────────── */
+
+void recClick();
+void hearLane(int i);
+
+void startHandCut() {
+    Ui& u = *s_ui;
+    if (!u.view.hasSample) { toast("najpierw nagraj albo wybierz plik"); return; }
+    if (u.handCut) {             // done: what was cut so far
+        u.handCut = false;
+        s_engine->pushHit(Hit{kSample, (uint8_t)std::min(u.sliceSel, 15), 1});   // the whole sample stops
+        if (u.hand.count > 1) s_worker.setCuts(u.hand);
+        else toast("bez zmian: uderzaj w pady, gdy sampel gra");
+        applyPads();
+        return;
+    }
+    if (u.st.playing) cmd(CmdType::Stop);
+    u.handCut = true;
+    u.handAt = nowMs();
+    u.hand = Slices{};
+    u.hand.count = 1;            // pad 1 is the start
+    u.hand.end = u.view.sampleFrames;
+    applyPads();
+    s_engine->pushHit(Hit{kSample, SoundSet::kWhole, 110});
+    toast("TNIJ: uderzaj w pady w rytmie sampla");
+}
+
+void clearPad() {
+    Ui& u = *s_ui;
+    cmd(CmdType::ClearPad, kDrums, (uint8_t)u.drumSel);
+    char b[48];
+    std::snprintf(b, sizeof b, "skasowano pad %d %s", u.drumSel + 1, kDrumLabel[u.drumSel]);
+    toast(b);
+}
+
+/// The pad's name: its own sound's, else what the kit has there.
+std::string padName(int p) {
+    const Worker::View& v = s_ui->view;
+    return v.ownPads & (1u << p) ? v.padName[p] : kDrumLabel[p];
+}
+
+std::string keyLabel(int i) {
+    const Ui& u = *s_ui;
+    switch (u.tab) {
+        case kTabDrums: {
+            const char* a[4] = {u.st.rec == kDrums ? "STOP REC" : "REC", "UNDO", kQuantName[(int)u.st.quant], "CZYŚĆ PAD"};
+            return a[i];
+        }
+        case kTabRec: {
+            const char* a[4] = {u.recIn == RecIn::Recording ? "STOP" : "NAGRAJ", "WEJŚCIE", "SLICER", "BĘBNY"};
+            return a[i];
+        }
+        case kTabSample: {
+            const char* a[4] = {u.st.rec == kSample ? "STOP REC" : "REC", "UNDO", kChopName[std::min<int>((int)u.view.chopMode, 3)],
+                                u.handCut ? "GOTOWE" : "TNIJ RĘKĄ"};
+            return a[i];
+        }
+        case kTabBass:
+        case kTabPitch:
+            if (i == 0) return u.st.rec == noteTrack() ? "STOP REC" : "REC";
+            if (i == 1) return "UNDO";
+            if (i == 2) return kScaleName[(int)u.meta.scale];
+            return "OKT " + std::to_string(noteRoot() / 12 - 2);
+        case kTabSeq: {
+            const char* a[4] = {"NOWA", u.copyArmed ? "NA PAD..." : "KOPIUJ", "+ ŁAŃCUCH", u.st.chainOn ? "ŁAŃC. ON" : "ŁAŃC. OFF"};
+            return a[i];
+        }
+        default: return kPageLabel[i];
+    }
+}
+
+void tapKey(int i) {
     Ui& u = *s_ui;
     switch (u.tab) {
+        case kTabRec:
+            if (i == 0) recClick();
+            else if (i == 1) nextRecInput(1);
+            else setTab(i == 2 ? kTabSample : kTabDrums);
+            return;
         case kTabSeq:
             if (i == 0) cmd(CmdType::NewSeq);
             else if (i == 1) {
                 u.copyArmed = !u.copyArmed;
-                s_padsToScreen.store(u.copyArmed);
-                if (u.copyArmed) toast("KOPIUJ: wybierz pad 1-8 (miejsce)");
+                applyPads();
+                if (u.copyArmed) toast("wybierz miejsce: pad 1-8 albo kratka");
             } else if (i == 2) {
-                Seq& s = *s_seq;
-                int at = 0;
-                for (int k = 0; k < (int)(sizeof kSeqNames / sizeof *kSeqNames); ++k)
-                    if (!std::strcmp(s.name, kSeqNames[k])) at = k;
-                cmd(CmdType::Rename, u.st.current, 0, 0, kSeqNames[(at + 1) % (sizeof kSeqNames / sizeof *kSeqNames)]);
+                cmd(CmdType::ChainAdd, u.st.current, 1);
+                toast((std::string("łańcuch + ") + (char)('A' + u.st.current)).c_str());
             } else {
-                if (!u.st.chainOn) {
-                    ChainStep steps[kChainMax];
-                    if (!s_engine->readChain(steps)) {
-                        toast("łańcuch pusty: przytrzymaj gałkę na sekwencji");
-                        break;
-                    }
-                }
-                cmd(CmdType::Chain, 0, u.st.chainOn ? 0 : 1);
+                ChainStep steps[kChainMax];
+                if (!u.st.chainOn && !s_engine->readChain(steps)) toast("łańcuch pusty: + ŁAŃCUCH dodaje sekwencję");
+                else cmd(CmdType::Chain, 0, u.st.chainOn ? 0 : 1);
             }
-            break;
-        case kTabDrums:
-            if (i == 0) cmd(CmdType::Undo);
-            else if (i == 1) {
-                cmd(CmdType::ClearPad, kDrums, (uint8_t)u.drumFocus);
-                char b[40];
-                std::snprintf(b, sizeof b, "skasowano pad %d %s", u.drumFocus + 1, kDrumLabel[u.drumFocus]);
-                toast(b);
-            } else if (i == 2) cmd(CmdType::SetQuant, (uint8_t)(((int)u.st.quant + 1) % 4));
-            else openPicker(Picker::Kit);
-            break;
-        case kTabRec:
-            if (i == 0) nextRecInput(1);
-            else if (i == 3) setTab(kTabSample);
-            break;
-        case kTabSample:
-            if (i == 0) setTab(kTabRec);
-            else if (i == 1) openPicker(Picker::Sample);
-            else if (i == 2) s_worker.rechop((ChopMode)(((int)u.view.chopMode + 1) % (int)ChopMode::Count));
-            else cmd(CmdType::Undo);
-            break;
-        case kTabBass:
-        case kTabPitch:
-            if (i == 0) {
-                u.meta.scale = (Scale)(((int)u.meta.scale + 1) % (int)Scale::Count);
-                applyKey();
-            } else if (i == 1 || i == 2) {
-                // Each tab's own octave: 808's moves the key's root, PITCH stays where it sounds.
-                const int d = i == 1 ? -1 : 1;
-                if (u.tab == kTabPitch) {
-                    u.meta.pitchOct = (uint8_t)std::clamp<int>(u.meta.pitchOct + d, 0, kPitchOctMax);
-                } else {
-                    const int root = u.meta.root + 12 * d;
-                    if (root >= 24 && root <= 60) {
-                        u.meta.root = (uint8_t)root;
-                        u.meta.pitchOct = (uint8_t)std::clamp<int>(u.meta.pitchOct - d, 0, kPitchOctMax);
-                    }
-                }
-                applyKey();
-            } else {
-                cmd(CmdType::Undo);
-            }
-            break;
-        default:
-            if (i == 0) saveBeat(false);
-            else if (i == 1) s_worker.exportBeat(u.meta, u.st.current);
-            else if (i == 2) {
-                if (u.st.frozen[u.mixSel]) cmd(CmdType::Freeze, (uint8_t)u.mixSel);
-                else s_worker.freeze((uint8_t)u.mixSel, u.st.current);
-            } else {
-                u.confirm = Confirm::NewBeat;
-                openPicker(Picker::None);
-            }
-            break;
+            return;
+        case kTabMix:
+            u.page = (Page)i;
+            u.edit = false;
+            applyPads();
+            u.ledsStale = true;
+            return;
+        default: break;
+    }
+    if (i == 0) {
+        if (u.handCut) startHandCut();
+        cmd(CmdType::Record, (uint8_t)trackOf(u.tab));   // again on the same track: recording ends, the loop plays on
+    } else if (i == 1) cmd(CmdType::Undo);
+    else if (u.tab == kTabDrums) {
+        if (i == 2) cmd(CmdType::SetQuant, (uint8_t)(((int)u.st.quant + 1) % 4));
+        else clearPad();
+    } else if (u.tab == kTabSample) {
+        if (i == 2) s_worker.rechop((ChopMode)(((int)u.view.chopMode + 1) % (int)ChopMode::Hand));
+        else startHandCut();
+    } else if (i == 2) {
+        u.meta.scale = (Scale)(((int)u.meta.scale + 1) % (int)Scale::Count);
+        applyKey();
     }
 }
 
-void actionClicked(lv_event_t* e) { tapAction((int)(intptr_t)lv_event_get_user_data(e)); }
-
-void tabClicked(lv_event_t* e) {
-    const int i = (int)(intptr_t)lv_event_get_user_data(e);
-    setTab(i < kTabButtons - 1 ? (Tab)i : s_ui->tab == kTabSeq ? kTabMix : kTabSeq);
+void chooseSeq(uint8_t s) {
+    Ui& u = *s_ui;
+    if (u.copyArmed) {
+        if (s != u.st.current) cmd(CmdType::CopySeq, u.st.current, s);
+        u.copyArmed = false;
+        applyPads();
+        toast((std::string("skopiowano ") + (char)('A' + u.st.current) + " > " + (char)('A' + s)).c_str());
+        return;
+    }
+    BeatEngine::SeqInfo info;
+    s_engine->readSeqInfo(s, info);
+    if (!info.used) { toast("pusta: NOWA albo KOPIUJ"); return; }
+    cmd(u.st.playing ? CmdType::Queue : CmdType::Select, s);
 }
 
-void sourceClicked(lv_event_t*) {
-    switch (s_ui->tab) {
-        case kTabDrums: openPicker(Picker::Kit); break;
-        case kTabSample: openPicker(Picker::Sample); break;
-        case kTabRec: nextRecInput(1); break;
-        case kTabBass: openPicker(Picker::Bass); break;
-        case kTabPitch: openPicker(Picker::Pitch); break;
-        default: openPicker(Picker::Beat); break;
+void nextBars() { cmd(CmdType::SetBars, s_ui->st.current, s_ui->st.bars == 1 ? 2 : s_ui->st.bars == 2 ? 4 : 1); }
+
+/// A click or a touch on something that is not a value.
+void act(Ref r) {
+    Ui& u = *s_ui;
+    switch (r.o) {
+        case Obj::Play: cmd(u.st.playing ? CmdType::Stop : CmdType::Play); break;
+        case Obj::Sequence: setTab(kTabSeq); break;
+        case Obj::Menu: openPicker(Picker::Menu); break;
+        case Obj::Tab: setTab((Tab)r.i); break;
+        case Obj::Key: tapKey(r.i); break;
+        case Obj::Name:
+            switch (u.tab) {
+                case kTabDrums: openPicker(Picker::Kit); break;
+                case kTabSample: openPicker(Picker::Sample); break;
+                case kTabBass: openPicker(Picker::Bass); break;
+                case kTabPitch: openPicker(Picker::Pitch); break;
+                case kTabRec: openPicker(Picker::Sample); break;
+                default: openPicker(u.tab == kTabMix && u.page == kPagePads ? Picker::PadFile : Picker::Beat); break;
+            }
+            break;
+        case Obj::Chip:
+            if (u.tab == kTabSeq) nextBars();
+            else if (u.tab == kTabRec) nextRecInput(1);
+            else if (u.tab == kTabMix && u.page == kPageMaster) {
+                u.meta.master.on = !u.meta.master.on;
+                applyLevels();
+            } else if (u.tab == kTabMix && u.page == kPagePads) {
+                u.padParam = (PadParam)((u.padParam + 1) % kPadParams);
+            } else if (u.tab == kTabMix && u.page == kPageTracks) {
+                if (u.st.frozen[u.trackSel]) cmd(CmdType::Freeze, (uint8_t)u.trackSel);
+                else s_worker.freeze((uint8_t)u.trackSel, u.st.current, u.meta.pads);
+            }
+            break;
+        case Obj::Item:
+            if (u.tab == kTabDrums) {
+                hearLane(r.i);
+            } else if (u.tab == kTabSeq) chooseSeq(r.i);
+            else if (u.tab == kTabMix && u.page == kPageTracks) {
+                u.trackSel = r.i / 3;
+                if (r.i % 3 == 1) cmd(CmdType::Mute, (uint8_t)u.trackSel, u.st.mute[u.trackSel] ? 0 : 1);
+                else if (r.i % 3 == 2) cmd(CmdType::Solo, (uint8_t)u.trackSel, u.st.solo[u.trackSel] ? 0 : 1);
+            } else if (u.tab == kTabMix && u.page == kPageFx) {   // the encoder latches; a finger holds
+                const uint8_t fx = (uint8_t)padOfCell(r.i);
+                s_player->master().holdFx(fx, !(s_player->master().fx() & (1u << fx)));
+            }
+            break;
+        default: break;
     }
 }
 
-/* ── The overlay: a list to pick from, or a question ─────────────────── */
+/* ── REC ───────────────────────────────────────────────────────────────── */
 
-const std::vector<ListEntry>* pickList() {
-    switch (s_ui->picker) {
-        case Picker::Kit: return &s_ui->view.kits;
-        case Picker::Bass: return &s_ui->view.basses;
-        case Picker::Pitch: return &s_ui->view.pitches;
-        case Picker::Sample: return &s_ui->view.samples;
-        case Picker::Beat: return &s_ui->view.beats;
-        default: return nullptr;
+bool startTake(int pad) {
+    Ui& u = *s_ui;
+    crosspad::ISampleTools* t = tools();
+    if (!t || u.recIn != RecIn::Off) return false;
+    if (u.recSrc == crosspad::RecInput::Usb && !t->inputAvailable(crosspad::RecInput::Usb)) {
+        toast("USB: włącz MIDI + AUDIO w MENU");
+        return false;
     }
+    if (!t->startRecording()) {
+        toast("nie mogę nagrywać z tego wejścia");
+        return false;
+    }
+    u.recIn = RecIn::Recording;
+    u.recPad = pad;
+    u.recDrop = false;
+    u.recStart = nowMs();
+    return true;
 }
 
-/* ── USTAWIENIA: the device's quick settings (the drawer's rows) and Beat Flow's own ──
- * The drawer's fields and calls, so both firmwares keep one set of values:
- * Out 1 is codec 1, Out 2 codec 0 with the speakers on it, whose own is only
- * the STM's amp gate; pads and screen brightness. A value row is edited:
- * click, turn, click. */
+void stopTake() {
+    if (s_ui->recIn != RecIn::Recording) return;
+    tools()->stopRecording();
+    s_ui->recIn = RecIn::Waiting;
+}
 
-enum SettingRow : int { kSetUsb, kSetOut1, kSetOut2, kSetSpeaker, kSetPads, kSetScreen, kSetMetronome, kSetSwing, kSetLeave,
-                        kSettingRows };
-constexpr uint8_t kSwingSteps[] = {0, 25, 50, 75};
+void recClick() {
+    if (s_ui->recIn == RecIn::Off) startTake(-1);
+    else stopTake();
+}
+
+/// A take is on the card: to the pad that was held, or cut to SLICER.
+void takeDone(const crosspad::RecStatus& rs) {
+    Ui& u = *s_ui;
+    u.recIn = RecIn::Off;
+    if (u.recDrop) {
+        if (!rs.file.empty()) crosspad::getFileSystem().remove(rs.file.c_str());   // our own, a moment old
+        return;
+    }
+    if (!rs.error.empty()) { toast(("nagranie: " + rs.error).c_str()); return; }
+    if (rs.file.empty()) return;
+    if (u.recPad >= 0) {
+        u.drumSel = u.recPad;
+        u.meta.pads[u.recPad] = PadMix{};
+        applyLevels();
+        s_worker.loadPad((uint8_t)u.recPad, rs.file, true);
+        return;
+    }
+    s_worker.loadSample(rs.file);
+    u.sliceSel = 0;
+    setTab(kTabSample);   // straight to its cuts, on the pads
+}
+
+/* ── The menu, the lists, the questions ────────────────────────────────── */
+
+/* The device's quick settings are the drawer's fields and calls, so both
+ * firmwares keep one set of values: Out 1 is codec 1, Out 2 codec 0 with the
+ * speakers on it, whose own is only the STM's amp gate. */
+enum SettingRow : int { kSetSave, kSetNew, kSetOpen, kSetExport, kSetRename, kSetMetronome, kSetOut1, kSetOut2, kSetSpeaker,
+                        kSetPads, kSetScreen, kSetUsb, kSetLeave, kSettingRows };
 bool s_settingEdit = false;
 
 crosspad::CrosspadSettings& cfg() { return *crosspad::CrosspadSettings::getInstance(); }
@@ -1072,26 +937,26 @@ std::string settingText(int i) {
     const auto& st = s_ui->st;
     char b[64];
     switch (i) {
-        case kSetUsb:
-            std::snprintf(b, sizeof b, "USB: %s", usbAudioOn() ? "MIDI + AUDIO (wejście USB)" : "SERIAL + MIDI (wgrywanie)");
-            break;
+        case kSetSave: return "Zapisz teraz";
+        case kSetNew: return "Nowy beat";
+        case kSetOpen: return "Otwórz beat";
+        case kSetExport: return "Eksport do WAV";
+        case kSetRename: std::snprintf(b, sizeof b, "Nazwa sekwencji %c: %s", 'A' + st.current, s_seq->name[0] ? s_seq->name : "-"); break;
+        case kSetUsb: std::snprintf(b, sizeof b, "USB: %s", usbAudioOn() ? "MIDI + AUDIO" : "MIDI + SERIAL"); break;
         case kSetOut1: std::snprintf(b, sizeof b, "Out 1: %u%%", cfg().masterFX.outVolumeCodec[1][0]); break;
         case kSetOut2: std::snprintf(b, sizeof b, "Out 2 i głośniki: %u%%", cfg().masterFX.outVolumeCodec[0][0]); break;
         case kSetSpeaker: std::snprintf(b, sizeof b, "Głośniki: %s", cfg().masterFX.speakersEnabled ? "TAK" : "NIE"); break;
         case kSetPads: std::snprintf(b, sizeof b, "Jasność padów: %u%%", (unsigned)cfg().RGBbrightness * 100 / 255); break;
         case kSetScreen: std::snprintf(b, sizeof b, "Jasność ekranu: %u%%", cfg().LCDbrightness); break;
         case kSetMetronome: std::snprintf(b, sizeof b, "Metronom przy REC: %s", st.metronome ? "TAK" : "NIE"); break;
-        case kSetSwing: std::snprintf(b, sizeof b, "Swing 1/16: %u%%", st.swing); break;
-        default: std::snprintf(b, sizeof b, "Wyjdź do pełnego firmware'u"); break;
+        default: return "Wyjdź do pełnego firmware'u";
     }
     std::string t = b;
     if (s_settingEdit && i == s_ui->pickSel) t = "< " + t + " >";
     return t;
 }
 
-bool settingIsValue(int i) {
-    return i == kSetOut1 || i == kSetOut2 || i == kSetPads || i == kSetScreen;
-}
+bool settingIsValue(int i) { return i == kSetOut1 || i == kSetOut2 || i == kSetPads || i == kSetScreen; }
 
 /// A value row turned by @p d detents while edited.
 void settingTurn(int i, int d) {
@@ -1119,18 +984,29 @@ void settingTurn(int i, int d) {
 }
 
 void settingChosen(int i) {
-    const auto& st = s_ui->st;
+    Ui& u = *s_ui;
     if (settingIsValue(i)) {
         s_settingEdit = !s_settingEdit;
         if (!s_settingEdit) saveDeviceSettings();   // NVS once the value is let go, as the drawer does
         return;
     }
     switch (i) {
+        case kSetSave: closeOverlay(); saveBeat(false); break;
+        case kSetNew: closeOverlay(); u.confirm = Confirm::NewBeat; break;
+        case kSetOpen: openPicker(Picker::Beat); break;
+        case kSetExport: closeOverlay(); s_worker.exportBeat(u.meta, u.st.current); break;
+        case kSetRename: {
+            constexpr int n = (int)(sizeof kSeqNames / sizeof *kSeqNames);
+            int at = 0;
+            for (int k = 0; k < n; ++k)
+                if (!std::strcmp(s_seq->name, kSeqNames[k])) at = k;
+            cmd(CmdType::Rename, u.st.current, 0, 0, kSeqNames[(at + 1) % n]);
+            break;
+        }
         case kSetUsb: {
             const bool audio = !usbAudioOn();
             // Persisted and applied by the platform: the board re-enumerates in the other profile.
             crosspad_gui::getGuiPlatform().setUsbAudioEnabled(audio);
-            toast(audio ? "USB: MIDI + AUDIO, płytka łączy się na nowo" : "USB: SERIAL + MIDI, płytka łączy się na nowo");
             break;
         }
         case kSetSpeaker: {
@@ -1142,128 +1018,97 @@ void settingChosen(int i) {
             saveDeviceSettings();
             break;
         }
-        case kSetMetronome: cmd(CmdType::Metronome, 0, st.metronome ? 0 : 1); break;
-        case kSetSwing: {
-            int at = 0;
-            for (int k = 0; k < 4; ++k)
-                if (kSwingSteps[k] <= st.swing) at = k;
-            cmd(CmdType::SetSwing, kSwingSteps[(at + 1) % 4]);
-            break;
-        }
-        default:
-            closeOverlay();
-            s_ui->confirm = Confirm::Leave;
-            openPicker(Picker::None);
-            break;
+        case kSetMetronome: cmd(CmdType::Metronome, 0, u.st.metronome ? 0 : 1); break;
+        default: closeOverlay(); u.confirm = Confirm::Leave; break;
     }
 }
 
-void paintOverlay() {
-    Ui& u = *s_ui;
-    if (u.confirm != Confirm::None) {
-        setText(w.ovTitle, u.confirm == Confirm::NewBeat ? "NOWY BEAT?" : "WYJŚĆ Z BEAT FLOW?");
-        const char* lines[7] = {"", u.confirm == Confirm::NewBeat ? "Obecny beat zostaje na karcie." : "Wrócisz do pełnego firmware'u",
-                                u.confirm == Confirm::NewBeat ? "Sekwencje A-H i SLICER od nowa." : "w drugim slocie (A/B).",
-                                "", "klik gałki = TAK", "power = NIE", ""};
-        for (int i = 0; i < 7; ++i) {
-            setText(w.ovRows[i], lines[i]);
-            lv_obj_set_style_bg_opa(w.ovRows[i], LV_OPA_TRANSP, 0);
-        }
-        setText(w.ovHint, "");
-        return;
+const std::vector<ListEntry>* pickList() {
+    switch (s_ui->picker) {
+        case Picker::Kit: return &s_ui->view.kits;
+        case Picker::Bass: return &s_ui->view.basses;
+        case Picker::Pitch: return &s_ui->view.pitches;
+        case Picker::Sample:
+        case Picker::PadFile: return &s_ui->view.samples;
+        case Picker::Beat: return &s_ui->view.beats;
+        default: return nullptr;
     }
-    const auto* list = pickList();
-    static const char* titles[] = {"", "KIT", "808 I BASY", "PITCH PLAY", "SLICER: KITY I NAGRANIA", "BEATY", "USTAWIENIA"};
-    setText(w.ovTitle, titles[(int)u.picker]);
-    const bool settings = u.picker == Picker::Settings;
-    const int n = settings ? kSettingRows : list ? (int)list->size() + (u.picker == Picker::Beat ? 1 : 0) : 0;
-    const int first = std::clamp(u.pickSel - 3, 0, std::max(0, n - 7));
-    for (int r = 0; r < 7; ++r) {
-        const int i = first + r;
-        std::string text;
-        if (i < n) {
-            if (settings) text = settingText(i);
-            else if (u.picker == Picker::Beat) text = i == 0 ? "+ NOWY BEAT" : (*list)[(size_t)i - 1].name;
-            else text = (*list)[(size_t)i].name;
-        }
-        setText(w.ovRows[r], text.c_str());
-        lv_obj_set_user_data(w.ovRows[r], (void*)(intptr_t)i);
-        const bool sel = i == u.pickSel && i < n;
-        lv_obj_set_style_bg_opa(w.ovRows[r], sel ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-        lv_obj_set_style_text_color(w.ovRows[r], lv_color_hex(sel ? C_DARK : C_TEXT), 0);
-    }
-    setText(w.ovHint, settings ? (s_settingEdit ? "kręć: wartość · klik: gotowe" : "gałka: wybór · klik: zmień · power: zamknij")
-                      : n ? "gałka: wybór · klik: wczytaj · power: zamknij" : "nic tu nie ma na karcie");
 }
+
+bool isKitFile(const ListEntry& e) { return e.path.size() > 5 && e.path.compare(e.path.size() - 5, 5, ".json") == 0; }
+
+/* A pad takes a WAV, not a Slicer kit; those stand first in the list. */
+int pickFirst() {
+    int n = 0;
+    if (s_ui->picker == Picker::PadFile)
+        for (const auto& e : s_ui->view.samples) n += isKitFile(e);
+    return n;
+}
+
+int pickCount() {
+    if (s_ui->picker == Picker::Menu) return kSettingRows;
+    const auto* l = pickList();
+    return l ? (int)l->size() - pickFirst() : 0;
+}
+
+std::string pickText(int i) {
+    if (s_ui->picker == Picker::Menu) return settingText(i);
+    return (*pickList())[(size_t)(i + pickFirst())].name;
+}
+
+bool overlayOpen() { return s_ui->picker != Picker::None || s_ui->confirm != Confirm::None; }
 
 void openPicker(Picker p) {
     Ui& u = *s_ui;
     u.picker = p;
+    u.edit = false;
     u.pickSel = 0;
     if (p == Picker::Kit) u.pickSel = std::max(0, u.view.kit);
     if (p == Picker::Bass) u.pickSel = std::max(0, u.view.bass);
     if (p == Picker::Pitch) u.pickSel = std::max(0, u.view.pitch);
-    lv_obj_set_style_border_color(w.overlay, lv_color_hex(kTabAccent[u.tab]), 0);
-    lv_obj_set_style_bg_color(w.ovRows[0], lv_color_hex(kTabAccent[u.tab]), 0);
-    for (auto* r : w.ovRows) lv_obj_set_style_bg_color(r, lv_color_hex(kTabAccent[u.tab]), 0);
-    paintOverlay();
-    show(w.overlay, true);
-    lv_obj_move_foreground(w.overlay);
+    u.pickAt = 0;
+    u.heard.clear();
 }
 
 void closeOverlay() {
+    Ui& u = *s_ui;
     if (s_settingEdit) {
         s_settingEdit = false;
         saveDeviceSettings();
     }
-    s_ui->picker = Picker::None;
-    s_ui->confirm = Confirm::None;
-    show(w.overlay, false);
+    if (!u.heard.empty() && tools()) tools()->stopPreview();
+    u.heard.clear();
+    u.picker = Picker::None;
+    u.confirm = Confirm::None;
 }
 
 void pickChosen(int i) {
     Ui& u = *s_ui;
-    if (u.picker == Picker::Settings) {
-        if (i >= 0 && i < kSettingRows) settingChosen(i);
-        if (u.picker == Picker::Settings) paintOverlay();   // stays open; the engine's answer shows next tick
-        return;
-    }
-    const auto* list = pickList();
-    if (!list) return;
-    switch (u.picker) {
+    if (i < 0 || i >= pickCount()) return;
+    if (u.picker == Picker::Menu) { settingChosen(i); return; }
+    const Picker p = u.picker;
+    const ListEntry e = (*pickList())[(size_t)(i + pickFirst())];
+    closeOverlay();
+    switch (p) {
         case Picker::Kit:
-            if (i < (int)list->size()) s_worker.loadKit(i);
+            for (auto& m : u.meta.pads) m = PadMix{};   // a kit comes with its own balance
+            applyLevels();
+            s_worker.loadKit(i);
             break;
-        case Picker::Bass:
-            if (i < (int)list->size()) s_worker.loadInstrument(kBass, i);
-            break;
-        case Picker::Pitch:
-            if (i < (int)list->size()) s_worker.loadInstrument(kPitch, i);
-            break;
+        case Picker::Bass: s_worker.loadInstrument(kBass, i); break;
+        case Picker::Pitch: s_worker.loadInstrument(kPitch, i); break;
+        case Picker::PadFile: s_worker.loadPad((uint8_t)u.drumSel, e.path, false); break;
         case Picker::Sample:
-            if (i < (int)list->size()) s_worker.loadSample((*list)[(size_t)i].path);
+            s_worker.loadSample(e.path);
+            u.sliceSel = 0;
+            if (u.tab == kTabRec) setTab(kTabSample);
             break;
         case Picker::Beat:
-            if (i == 0) {
-                closeOverlay();
-                u.confirm = Confirm::NewBeat;
-                openPicker(Picker::None);
-                return;
-            }
-            if (i - 1 < (int)list->size()) {
-                u.openNext = (*list)[(size_t)i - 1].path;
-                saveThen(After::Open);
-            }
+            u.openNext = e.path;
+            saveThen(After::Open);
             break;
         default: break;
     }
-    closeOverlay();
-}
-
-void rowClicked(lv_event_t* e) {
-    lv_obj_t* r = lv_event_get_target_obj(e);
-    if (s_ui->confirm != Confirm::None) return;
-    pickChosen((int)(intptr_t)lv_obj_get_user_data(r));
 }
 
 void confirmYes() {
@@ -1273,121 +1118,86 @@ void confirmYes() {
     else if (c == Confirm::Leave) saveThen(After::Leave);
 }
 
-/* ── Input ────────────────────────────────────────────────────────────── */
+void movePick(int d) {
+    Ui& u = *s_ui;
+    const int n = pickCount();
+    if (!n) return;
+    u.pickSel = ((u.pickSel + d) % n + n) % n;   // round the end: the last is one step back
+    u.pickAt = nowMs();
+}
+
+/// A file the list rests on is heard, before it is loaded.
+void hearPick() {
+    Ui& u = *s_ui;
+    if (!u.pickAt || nowMs() - u.pickAt < 250 || (u.picker != Picker::Sample && u.picker != Picker::PadFile)) return;
+    u.pickAt = 0;
+    const ListEntry& e = (*pickList())[(size_t)(u.pickSel + pickFirst())];
+    if (isKitFile(e) || !tools() || u.st.playing) return;
+    if (tools()->preview(e.path, 0, 0, false)) u.heard = e.path;
+}
+
+/* ── The encoder's way over the screen ─────────────────────────────────── */
+
+int itemCount() {
+    const Ui& u = *s_ui;
+    switch (u.tab) {
+        case kTabDrums: return 4;
+        case kTabSample: return sliceCount() ? 1 : 0;
+        case kTabSeq: return kSeqs;
+        case kTabMix: return u.page == kPageTracks ? kTracks * 3 : u.page == kPageMaster ? (int)kMasterKnobs : 16;
+        default: return 0;
+    }
+}
+
+/// Everything that can be chosen now, as it is read: top to bottom, left to right.
+std::vector<Ref> objects() {
+    std::vector<Ref> o = {{Obj::Play, 0}, {Obj::Bpm, 0}, {Obj::Sequence, 0}, {Obj::Menu, 0}, {Obj::Name, 0}, {Obj::Chip, 0}};
+    for (int i = 0; i < itemCount(); ++i) o.push_back({Obj::Item, (uint8_t)i});
+    for (uint8_t i = 0; i < 4; ++i) o.push_back({Obj::Key, i});
+    for (uint8_t i = 0; i < kTabCount; ++i) o.push_back({Obj::Tab, i});
+    return o;
+}
+
+void moveFocus(int d) {
+    const std::vector<Ref> o = objects();
+    int at = 0;
+    for (int i = 0; i < (int)o.size(); ++i)
+        if (o[(size_t)i] == s_ui->focus) at = i;
+    const int n = (int)o.size();
+    s_ui->focus = o[(size_t)(((at + d) % n + n) % n)];
+    if (s_ui->focus.o == Obj::Item && s_ui->tab == kTabMix) {
+        if (s_ui->page == kPagePads) s_ui->drumSel = padOfCell(s_ui->focus.i);
+        if (s_ui->page == kPageTracks) s_ui->trackSel = s_ui->focus.i / 3;
+    }
+}
 
 void encoderTurn(int d) {
     Ui& u = *s_ui;
     if (u.confirm != Confirm::None) return;
-    if (u.picker == Picker::Settings && s_settingEdit) {
-        settingTurn(u.pickSel, d);
-        paintOverlay();
-        return;
-    }
     if (u.picker != Picker::None) {
-        const auto* list = pickList();
-        const int n = u.picker == Picker::Settings ? kSettingRows
-                      : list ? (int)list->size() + (u.picker == Picker::Beat ? 1 : 0) : 0;
-        if (n) u.pickSel = std::clamp(u.pickSel + d, 0, n - 1);
-        paintOverlay();
+        if (u.picker == Picker::Menu && s_settingEdit) settingTurn(u.pickSel, d);
+        else movePick(d);
         return;
     }
-    switch (u.tab) {
-        case kTabSeq:
-            u.seqSel = std::clamp(u.seqSel + d, 0, kSeqs - 1);
-            if (!u.st.playing) cmd(CmdType::Select, (uint8_t)u.seqSel);
-            break;
-        case kTabDrums:
-            if (u.alt) {
-                cmd(CmdType::SetBpm, 0, 0, std::clamp(std::round(u.st.bpm) + d, 40.0f, 240.0f));
-            } else {
-                u.drumFocus = (u.drumFocus + d + 16) % 16;
-            }
-            break;
-        case kTabSample:
-            if (u.alt) {
-                const int32_t step = std::max<int32_t>(64, (int32_t)(u.view.sampleFrames / 1000));
-                s_worker.moveCut(u.sliceSel, d * step);
-            } else {
-                const int n = std::max<int>(1, u.view.slices.count);
-                u.sliceSel = (u.sliceSel + d + n) % n;
-            }
-            break;
-        case kTabRec: nextRecInput(d); break;
-        case kTabBass:
-        case kTabPitch: {
-            if (u.alt) {
-                u.meta.root = (uint8_t)std::clamp<int>(u.meta.root + d, 24, 60);
-                applyKey();
-            } else {
-                int& f = u.noteFocus[noteIndex()];
-                f = (f + d + 16) % 16;
-            }
-            break;
-        }
-        default:
-            u.meta.level[u.mixSel] = (uint8_t)std::clamp<int>(u.meta.level[u.mixSel] + 2 * d, 0, 100);
-            applyLevels();
-            break;
-    }
-}
-
-void recInClick() {
-    Ui& u = *s_ui;
-    crosspad::ISampleTools* t = tools();
-    if (!t) return;
-    if (u.recIn == RecIn::Off) {
-        if (u.recSrc == crosspad::RecInput::Usb && !t->inputAvailable(crosspad::RecInput::Usb)) {
-            toast("USB: włącz MIDI + AUDIO w ustawieniach");
-            return;
-        }
-        if (!t->startRecording()) {
-            toast("nie mogę nagrywać z tego wejścia");
-            return;
-        }
-        u.recIn = RecIn::Recording;
-        u.recStart = nowMs();
-    } else if (u.recIn == RecIn::Recording) {
-        t->stopRecording();
-        u.recIn = RecIn::Waiting;
-    }
+    if (!u.edit) { moveFocus(d); return; }
+    const Value v = valueOf(u.focus);
+    if (v.ok()) setValue(u.focus, v.v + d * v.step);
+    else u.edit = false;
 }
 
 void encoderClick() {
     Ui& u = *s_ui;
-    if (u.confirm != Confirm::None) { confirmYes(); return; }
-    if (u.picker != Picker::None) { pickChosen(u.pickSel); return; }
-    if (u.alt) { u.alt = false; return; }
-    if (u.tab == kTabRec) { recInClick(); return; }
-    if (u.tab == kTabSeq || u.tab == kTabMix) {
-        cmd(u.st.playing ? CmdType::Stop : CmdType::Play);
-        return;
-    }
-    cmd(CmdType::Record, (uint8_t)trackOf(u.tab));   // again on the same track: recording ends, the loop plays on
+    if (u.confirm != Confirm::None) confirmYes();
+    else if (u.picker != Picker::None) pickChosen(u.pickSel);
+    else if (u.edit) u.edit = false;
+    else if (valueOf(u.focus).ok()) u.edit = true;
+    else act(u.focus);
 }
 
 void encoderHold() {
-    Ui& u = *s_ui;
-    if (u.picker != Picker::None || u.confirm != Confirm::None) return;
-    switch (u.tab) {
-        case kTabSeq: {
-            BeatEngine::SeqInfo tmp;
-            s_engine->readSeqInfo(u.seqSel, tmp);
-            if (!tmp.used) { toast("ta sekwencja jest pusta"); break; }
-            cmd(CmdType::ChainAdd, (uint8_t)u.seqSel, 1);
-            char b[32];
-            std::snprintf(b, sizeof b, "łańcuch + %c", 'A' + u.seqSel);
-            toast(b);
-            break;
-        }
-        case kTabRec: break;
-        case kTabMix:
-            u.mixSel = (u.mixSel + 1) % kTracks;
-            break;
-        default:
-            u.alt = !u.alt;
-            if (u.alt) toast(u.tab == kTabDrums ? "BPM: kręć gałką" : u.tab == kTabSample ? "przesuń cięcie gałką" : "tonacja: kręć gałką");
-            break;
-    }
+    if (overlayOpen()) return;
+    s_ui->edit = false;
+    cmd(s_ui->st.playing ? CmdType::Stop : CmdType::Play);
 }
 
 void onEncoderKey(lv_event_t* e) {
@@ -1407,72 +1217,661 @@ void onEncoderLong(lv_event_t*) {
     encoderHold();
 }
 
-/* Power: the overlay, a mode, a recording, the transport -- one step back
+/* Power: the list, a value, a mode, a take, the transport -- one step back
  * each; with nothing left, the question of going back to the full firmware. */
 bool onPowerBack(void*) {
     Ui& u = *s_ui;
-    if (u.picker != Picker::None || u.confirm != Confirm::None) closeOverlay();
-    else if (u.alt) u.alt = false;
+    if (overlayOpen()) closeOverlay();
+    else if (u.edit) u.edit = false;
     else if (u.copyArmed) {
         u.copyArmed = false;
-        s_padsToScreen.store(false);
-    } else if (u.recIn == RecIn::Recording) recInClick();
+        applyPads();
+    } else if (u.handCut) {
+        u.hand.count = 0;        // as it was
+        startHandCut();
+    } else if (u.recIn == RecIn::Recording) stopTake();
+    else if (s_player->master().fx()) s_player->master().releaseFx();
     else if (u.st.playing) cmd(CmdType::Stop);
-    else {
-        u.confirm = Confirm::Leave;
-        openPicker(Picker::None);
-    }
+    else u.confirm = Confirm::Leave;
     return true;
 }
 
 /// A pad, on the screen's side: what the tab does with it beside playing.
-void padOnScreen(uint8_t pad, uint8_t vel) {
+void padOnScreen(const PadEv& ev) {
     Ui& u = *s_ui;
-    if (!vel) return;
+    const uint8_t pad = ev.pad;
+    if (!ev.vel) {
+        if (u.recIn == RecIn::Recording && u.recPad == pad) {
+            if (nowMs() - u.recStart < kTapMs) {      // a tap: the pad as it is
+                u.recDrop = true;
+                s_engine->pushHit(Hit{kDrums, pad, 110});
+            }
+            stopTake();
+        }
+        return;
+    }
     u.flashAt[pad] = nowMs();
+    if (u.handCut) {
+        if (ev.whole <= 0 || u.hand.count >= Slices::kMax) return;
+        if ((uint32_t)ev.whole > u.hand.start[u.hand.count - 1] + 512) u.hand.start[u.hand.count++] = (uint32_t)ev.whole;
+        u.sliceSel = u.hand.count - 1;
+        return;
+    }
     switch (u.tab) {
-        case kTabDrums: u.drumFocus = pad; break;
+        case kTabDrums: u.drumSel = pad; break;
+        case kTabRec: startTake(pad); break;
         case kTabBass:
-        case kTabPitch: u.noteFocus[noteIndex()] = pad; break;
+        case kTabPitch: u.noteSel[noteIndex()] = pad; break;
+        case kTabSample:
+            if (pad < sliceCount()) u.sliceSel = pad;
+            break;
         case kTabSeq:
-            if (pad < 8) {
-                if (u.copyArmed) {
-                    if (pad != u.st.current) cmd(CmdType::CopySeq, u.st.current, pad);
-                    u.copyArmed = false;
-                    s_padsToScreen.store(false);
-                    char b[32];
-                    std::snprintf(b, sizeof b, "skopiowano %c > %c", 'A' + u.st.current, 'A' + pad);
-                    toast(b);
-                    break;
-                }
-                BeatEngine::SeqInfo tmp;
-                s_engine->readSeqInfo(pad, tmp);
-                if (!tmp.used) { toast("pusta sekwencja: NOWA albo KOPIUJ"); break; }
-                u.seqSel = pad;
-                cmd(u.st.playing ? CmdType::Queue : CmdType::Select, pad);
-            } else if (pad >= 8 && pad < 8 + kTracks) {
-                cmd(CmdType::Mute, (uint8_t)(pad - 8), u.st.mute[pad - 8] ? 0 : 1);
-            } else if (pad == 12) {
-                cmd(CmdType::NewSeq);
-            } else if (pad == 13) {
-                const uint8_t next = u.st.bars == 1 ? 2 : u.st.bars == 2 ? 4 : 1;
-                cmd(CmdType::SetBars, u.st.current, next);
-            } else if (pad == 14) {
+            if (pad < 8) chooseSeq(pad);
+            else if (pad < 8 + kTracks) cmd(CmdType::Mute, (uint8_t)(pad - 8), u.st.mute[pad - 8] ? 0 : 1);
+            else if (pad == 12) cmd(CmdType::NewSeq);
+            else if (pad == 13) nextBars();
+            else if (pad == 14) {
                 cmd(CmdType::ChainClear);
                 toast("łańcuch wyczyszczony");
-            } else if (pad == 15) {
-                tapAction(3);
-            }
-            break;
-        case kTabSample:
-            if (pad < std::max<int>(1, u.view.slices.count)) u.sliceSel = pad;
+            } else tapKey(3);
             break;
         case kTabMix:
-            if (pad < kTracks) cmd(CmdType::Mute, pad, u.st.mute[pad] ? 0 : 1);
-            else if (pad >= 4 && pad < 4 + kTracks) cmd(CmdType::Solo, (uint8_t)(pad - 4), u.st.solo[pad - 4] ? 0 : 1);
-            else if (pad == 15) openPicker(Picker::Settings);
+            if (u.page == kPagePads) {
+                u.drumSel = pad;
+                if (!u.edit || u.focus.o == Obj::Item) u.focus = {Obj::Item, (uint8_t)cellOfPad(pad)};
+            } else if (u.page != kPageFx) {
+                if (pad < kTracks) cmd(CmdType::Mute, pad, u.st.mute[pad] ? 0 : 1);
+                else if (pad < 4 + kTracks) cmd(CmdType::Solo, (uint8_t)(pad - 4), u.st.solo[pad - 4] ? 0 : 1);
+            }
             break;
         default: break;
+    }
+}
+
+/* ── Drawing: the content ──────────────────────────────────────────────── */
+
+struct Lane {
+    uint8_t track, id;
+    std::string name;
+    uint32_t color;
+};
+Lane s_lanes[4];
+
+uint16_t steps() { return (uint16_t)(s_seq->bars * 16); }
+
+void chooseLanes() {
+    /* The pad last played first, then the two pads this sequence plays most
+     * (else the kick, the snare, the hat), in pad order; the sample last. */
+    uint16_t count[16] = {};
+    const EventList& d = s_seq->tracks[kDrums];
+    for (uint16_t i = 0; i < d.count; ++i) if (d.ev[i].id < 16) ++count[d.ev[i].id];
+    uint8_t pick[3] = {(uint8_t)s_ui->drumSel, 0, 0};
+    int got = 1;
+    auto taken = [&](int p) {
+        for (int j = 0; j < got; ++j) if (pick[j] == p) return true;
+        return false;
+    };
+    while (got < 3) {
+        int best = -1;
+        for (int p = 0; p < 16; ++p)
+            if (!taken(p) && count[p] && (best < 0 || count[p] > count[best])) best = p;
+        if (best < 0) break;
+        pick[got++] = (uint8_t)best;
+    }
+    for (uint8_t def : {0, 1, 6, 2, 3}) {
+        if (got == 3) break;
+        if (!taken(def)) pick[got++] = def;
+    }
+    std::sort(pick, pick + 3);
+    for (int k = 0; k < 3; ++k) s_lanes[k] = Lane{kDrums, pick[k], padName(pick[k]), kDrumColor[pick[k]]};
+    s_lanes[3] = Lane{kSample, 0, "SLICER", C_SAMPLE};
+}
+
+/// A lane touched or clicked: its pad is the one chosen, and it is heard.
+void hearLane(int i) {
+    const Lane& l = s_lanes[i];
+    if (l.track == kDrums) s_ui->drumSel = l.id;
+    s_engine->pushHit(Hit{l.track, l.track == kDrums ? l.id : (uint8_t)s_ui->sliceSel, 110});
+}
+
+void drawLanes(lv_layer_t* l, int32_t y0) {
+    const Ui& u = *s_ui;
+    const uint16_t n = steps();
+    constexpr int32_t kLaneH = 25, kNameW = 64;
+    const int32_t cw = (kW - kNameW) / n;
+    for (int k = 0; k < 4; ++k) {
+        const Lane& ln = s_lanes[k];
+        const int32_t y = y0 + k * kLaneH;
+        const bool sel = ln.track == kDrums && ln.id == u.drumSel;
+        if (sel) rect(l, 0, y, kNameW - 3, y + kLaneH - 2, ln.color);
+        write(l, 5, y, kNameW - 10, kLaneH - 1, ln.name, sel ? C_DARK : ln.color, kSmall);
+        bool hit[64] = {};
+        const EventList& list = s_seq->tracks[ln.track];
+        for (uint16_t i = 0; i < list.count; ++i)
+            if (ln.track == kSample || list.ev[i].id == ln.id) hit[std::min<int>(list.ev[i].tick / (kPpq / 4), n - 1)] = true;
+        for (uint16_t s = 0; s < n; ++s) {
+            const int32_t x = kNameW + s * cw;
+            const bool head = u.st.playing && s == u.step % n;
+            rect(l, x, y, x + cw - 2, y + kLaneH - 2, hit[s] ? ln.color : head ? 0x4A4E54 : (s / 4) % 2 ? 0x121416 : 0x1E2124);
+            if (hit[s] && head) rect(l, x, y, x + cw - 2, y + 3, 0xFFFFFF);
+        }
+    }
+}
+
+void drawRec(lv_layer_t* l, int32_t y0) {
+    const Ui& u = *s_ui;
+    const bool on = u.recIn == RecIn::Recording;
+    const int32_t wide = (int32_t)(u.peak * (kW - 12));
+    rect(l, 6, y0 + 4, kW - 7, y0 + 29, 0x1A1C1F);
+    rect(l, 6, y0 + 4, 5 + wide, y0 + 29, u.peak > 0.95f ? C_REC : on ? C_SAMPLE : C_PLAY);
+    char b[64];
+    if (on && u.recPad >= 0) std::snprintf(b, sizeof b, "NAGRYWA NA PAD %d: %.1f s", u.recPad + 1, (double)(nowMs() - u.recStart) / 1000.0);
+    else if (on) std::snprintf(b, sizeof b, "NAGRYWA DO SLICERA: %.1f s", (double)(nowMs() - u.recStart) / 1000.0);
+    else std::snprintf(b, sizeof b, "%s", u.recIn == RecIn::Waiting ? "zapisuję nagranie..." : "GOTOWY");
+    write(l, 6, y0 + 34, kW - 12, 22, b, on ? C_REC : C_TEXT);
+    write(l, 6, y0 + 58, kW - 12, 18, "TRZYMAJ PAD: nagrywa na ten pad, puść = gotowe", C_ACCENT, kSmall);
+    write(l, 6, y0 + 76, kW - 12, 18, "NAGRAJ: dłuższy sampel, pocięty do SLICERA", C_MUTED, kSmall);
+}
+
+void drawWave(lv_layer_t* l, int32_t y0) {
+    const Ui& u = *s_ui;
+    const Worker::View& v = u.view;
+    if (!v.hasSample || !v.sampleFrames) {
+        write(l, 0, y0, kW, kContentH, "nagraj w REC albo dotknij nazwy i wybierz plik", C_MUTED, kSmall, LV_TEXT_ALIGN_CENTER);
+        return;
+    }
+    const Slices& s = u.handCut ? u.hand : v.slices;
+    constexpr int32_t kNumH = 14;
+    const int32_t top = y0 + kNumH, h = kContentH - kNumH - 2, mid = top + h / 2;
+    auto xOf = [&](uint32_t f) { return (int32_t)((uint64_t)f * kW / v.sampleFrames); };
+    const int sel = u.sliceSel;
+    if (sel < s.count) rect(l, xOf(s.start[sel]), top, xOf(s.endOf(sel)) - 1, top + h, 0x3A1F1A);
+    const int cols = (int)sizeof v.wave;
+    for (int i = 0; i < cols; ++i) {
+        const uint32_t f = (uint32_t)((uint64_t)v.sampleFrames * i / cols);
+        const bool in = sel < s.count && f >= s.start[sel] && f < s.endOf(sel);
+        const int32_t bh = 2 + v.wave[i] * (h - 6) / 100, x = i * kW / cols;
+        rect(l, x, mid - bh / 2, x + 1, mid + bh / 2, in ? C_SAMPLE : 0x8A8F95);
+    }
+    for (int i = 0; i < s.count; ++i) {
+        const int32_t x = xOf(s.start[i]);
+        if (i) rect(l, x, y0 + 2, x, top + h, i == sel ? C_SAMPLE : 0x50555B);
+        if (xOf(s.endOf(i)) - x > 12) write(l, x + 3, y0, 18, kNumH, std::to_string(i + 1), i == sel ? C_SAMPLE : C_MUTED, kSmall);
+    }
+    const int32_t at = s_player->sampler().wholeAt();
+    if (u.handCut && at >= 0) rect(l, xOf((uint32_t)at), top, xOf((uint32_t)at) + 1, top + h, C_ACCENT);
+}
+
+void drawRoll(lv_layer_t* l, int32_t y0) {
+    const Ui& u = *s_ui;
+    const Scale scale = u.meta.scale;
+    const uint8_t steps0 = scaleSteps(scale), rows = steps0 + 1;   // the scale and its octave
+    const int32_t rh = kContentH / rows;
+    const uint16_t n = steps();
+    constexpr int32_t kNameW = 32;
+    const int32_t cw = (kW - kNameW) / n;
+    const uint32_t color = kTrackColor[noteTrack()];
+    const int f = u.noteSel[noteIndex()], frow = f == steps0 ? steps0 : f % steps0;
+    for (uint8_t r = 0; r < rows; ++r) {
+        const uint8_t deg = rows - 1 - r;   // the top row is the highest
+        const int32_t y = y0 + r * rh;
+        const bool root = scaleIsRoot(scale, deg);
+        if (deg == frow) rect(l, 0, y, kNameW - 3, y + rh - 2, color);
+        write(l, 3, y, kNameW - 5, rh - 1, noteName(scaleNote(scale, noteRoot(), deg)), deg == frow ? C_DARK : root ? color : C_MUTED, kSmall);
+        for (uint16_t s = 0; s < n; ++s) {
+            const int32_t x = kNameW + s * cw;
+            const bool head = u.st.playing && s == u.step % n;
+            rect(l, x, y, x + cw - 2, y + rh - 2, head ? 0x4A4E54 : root ? 0x24262C : (s / 4) % 2 ? 0x121416 : 0x1A1C1F);
+        }
+    }
+    const EventList& list = s_seq->tracks[noteTrack()];
+    for (uint16_t i = 0; i < list.count; ++i) {
+        const Event& ev = list.ev[i];
+        // The row of the note's degree; a note an octave or more up is drawn white.
+        int pad = -1;
+        for (uint8_t p = 0; p < 16; ++p)
+            if (scaleNote(scale, noteRoot(), p) == ev.id) { pad = p; break; }
+        if (pad < 0) continue;
+        const int32_t y = y0 + (rows - 1 - (pad == steps0 ? steps0 : pad % steps0)) * rh;
+        const int32_t x1 = kNameW + (int32_t)ev.tick * cw * 4 / kPpq;
+        const int32_t x2 = std::min<int32_t>(kW - 1, x1 + std::max<int32_t>(cw - 2, (int32_t)ev.len * cw * 4 / kPpq - 2));
+        rect(l, x1, y, x2, y + rh - 2, pad > steps0 ? 0xFFFFFF : color);
+    }
+}
+
+/// Where item @p i of the content stands, in the content's own pixels.
+lv_area_t itemArea(int i) {
+    const Ui& u = *s_ui;
+    switch (u.tab) {
+        case kTabDrums: return {0, i * 25, 61, i * 25 + 23};
+        case kTabSample: return {0, 0, kW - 1, kContentH - 1};
+        case kTabSeq: return {i % 4 * 80, i / 4 * 38, i % 4 * 80 + 78, i / 4 * 38 + 36};
+        default: break;
+    }
+    if (u.page == kPageTracks) {
+        const int32_t y = i / 3 * 25;
+        if (i % 3 == 0) return {0, y, 239, y + 23};
+        return {i % 3 == 1 ? 241 : 281, y, i % 3 == 1 ? 279 : 319, y + 23};
+    }
+    if (u.page == kPageMaster) return {i % 3 * 107, i / 3 * 51, i % 3 * 107 + 105, i / 3 * 51 + 49};
+    return {i % 4 * 80, i / 4 * 25, i % 4 * 80 + 78, i / 4 * 25 + 23};
+}
+
+/// A value as a bar behind its name: from the left, or out from the middle.
+void drawBar(lv_layer_t* l, const lv_area_t& a, const Value& v, uint32_t color) {
+    rect(l, a.x1, a.y1, a.x2, a.y2, C_KEY);
+    const int32_t span = a.x2 - a.x1;
+    auto x = [&](int at) { return a.x1 + span * (at - v.lo) / (v.hi - v.lo); };
+    if (v.lo < 0) {
+        const int32_t zero = x(0), at = x(v.v);
+        rect(l, std::min(zero, at), a.y1, std::max(zero, at) + 1, a.y2, color);
+    } else if (v.v > v.lo) {
+        rect(l, a.x1, a.y1, x(v.v), a.y2, color);
+    }
+}
+
+void drawSeq(lv_layer_t* l, int32_t y0) {
+    const Ui& u = *s_ui;
+    BeatEngine::SeqInfo info;
+    for (int i = 0; i < kSeqs; ++i) {
+        lv_area_t a = itemArea(i);
+        s_engine->readSeqInfo(i, info);
+        const bool play = i == u.st.current, queued = i == u.st.queued;
+        const uint32_t fg = play ? C_DARK : info.used ? C_TEXT : C_LOW;
+        rect(l, a.x1, y0 + a.y1, a.x2, y0 + a.y2, play ? C_SEQ : info.used ? 0x1C3039 : 0x101214);
+        if (queued) frame(l, a.x1, y0 + a.y1, a.x2, y0 + a.y2, C_SEQ);
+        write(l, a.x1 + 8, y0 + a.y1, 20, 36, std::string(1, (char)('A' + i)), fg, &lv_font_montserrat_16);
+        if (info.used) write(l, a.x1 + 26, y0 + a.y1, 50, 36, info.name[0] ? info.name : std::to_string(info.bars) + "T", fg, kSmall, LV_TEXT_ALIGN_RIGHT);
+    }
+    ChainStep steps[kChainMax];
+    const uint8_t len = s_engine->readChain(steps);
+    std::string t = len ? "" : "łańcuch pusty: + ŁAŃCUCH dodaje bieżącą sekwencję";
+    for (uint8_t i = 0; i < len; ++i) {
+        const bool cur = u.st.chainOn && i == u.st.chainPos;
+        t += std::string(cur ? "[" : "") + (char)('A' + steps[i].seq) + "x" + std::to_string(steps[i].repeats) + (cur ? "]" : "") + "  ";
+    }
+    write(l, 6, y0 + 78, kW - 12, 22, t, u.st.chainOn ? C_SEQ : C_MUTED, kSmall);
+}
+
+void drawMix(lv_layer_t* l, int32_t y0) {
+    const Ui& u = *s_ui;
+    for (int i = 0; i < itemCount(); ++i) {
+        lv_area_t a = itemArea(i);
+        a.y1 += y0;
+        a.y2 += y0;
+        const int32_t aw = a.x2 - a.x1 + 1, ah = a.y2 - a.y1 + 1;
+        const Value v = valueOf({Obj::Item, (uint8_t)i});
+        if (u.page == kPageTracks) {
+            const int t = i / 3;
+            if (i % 3) {
+                const bool on = i % 3 == 1 ? u.st.mute[t] : u.st.solo[t];
+                rect(l, a.x1, a.y1, a.x2, a.y2, on ? (i % 3 == 1 ? C_REC : C_ACCENT) : C_KEY);
+                write(l, a.x1, a.y1, aw, ah, i % 3 == 1 ? "M" : "S", on ? C_DARK : C_MUTED, kFont, LV_TEXT_ALIGN_CENTER);
+                continue;
+            }
+            drawBar(l, a, v, dim(kTrackColor[t], u.st.mute[t] ? 6 : 2));
+            write(l, a.x1 + 8, a.y1, 110, ah, std::string(kTrackName[t]) + (u.st.frozen[t] ? " *" : ""), C_TEXT);
+            char b[16];
+            if (v.v) std::snprintf(b, sizeof b, "%.0f dB", 20.0 * std::log10(v.v / 100.0));
+            write(l, a.x1 + 140, a.y1, aw - 148, ah, v.v ? b : "cisza", C_TEXT, kSmall, LV_TEXT_ALIGN_RIGHT);
+        } else if (u.page == kPagePads) {
+            const int p = padOfCell(i);
+            const bool sel = p == u.drumSel;
+            drawBar(l, a, v, dim(kDrumColor[p], sel ? 1 : 3));
+            const uint32_t fg = sel && v.v - v.lo > (v.hi - v.lo) * 2 / 5 ? C_DARK : C_TEXT;   // on the bar, or beside it
+            write(l, a.x1 + 4, a.y1, 50, ah, padName(p), fg, kSmall);
+            write(l, a.x1 + 52, a.y1, aw - 56, ah, (v.lo < 0 && v.v > 0 ? "+" : "") + std::to_string(v.v), C_TEXT, kSmall, LV_TEXT_ALIGN_RIGHT);
+        } else if (u.page == kPageMaster) {
+            Value c = v;
+            const bool middle = i >= kLow;    // 50 is nothing: shown as 0, out from the middle
+            if (middle) c = {v.v - 50, -50, 50, 1};
+            drawBar(l, a, c, u.meta.master.on ? (i == kPress ? 0x7F9206 : dim(C_MIX, 2)) : 0x34383D);
+            write(l, a.x1 + 6, a.y1 + 4, aw - 12, 18, kKnobLabel[i], u.meta.master.on ? C_TEXT : C_MUTED, kSmall);
+            write(l, a.x1 + 6, a.y1 + 22, aw - 12, 24, (middle && c.v > 0 ? "+" : "") + std::to_string(c.v), C_TEXT, &lv_font_montserrat_16);
+        } else {
+            const int fx = padOfCell(i);
+            const bool on = s_player->master().fx() & (1u << fx);
+            const uint32_t c = kFxColor[fx / 4];
+            rect(l, a.x1, a.y1, a.x2, a.y2, on ? c : dim(c, 5));
+            write(l, a.x1, a.y1, aw, ah, kFxLabel[fx], on ? C_DARK : C_TEXT, kSmall, LV_TEXT_ALIGN_CENTER);
+        }
+    }
+}
+
+void drawContent(lv_event_t* e) {
+    lv_layer_t* l = lv_event_get_layer(e);
+    lv_area_t c;
+    lv_obj_get_coords(lv_event_get_target_obj(e), &c);
+    const Ui& u = *s_ui;
+    switch (u.tab) {
+        case kTabDrums: drawLanes(l, c.y1); break;
+        case kTabRec: drawRec(l, c.y1); break;
+        case kTabSample: drawWave(l, c.y1); break;
+        case kTabBass:
+        case kTabPitch: drawRoll(l, c.y1); break;
+        case kTabSeq: drawSeq(l, c.y1); break;
+        default: drawMix(l, c.y1); break;
+    }
+    if (u.focus.o == Obj::Item && u.focus.i < itemCount()) {
+        const lv_area_t a = itemArea(u.focus.i);
+        frame(l, a.x1, c.y1 + a.y1, a.x2, c.y1 + a.y2, u.edit ? C_ACCENT : 0xFFFFFF);
+        if (u.edit) frame(l, a.x1 + 2, c.y1 + a.y1 + 2, a.x2 - 2, c.y1 + a.y2 - 2, C_ACCENT);
+    }
+    if (!u.toast.empty()) {
+        rect(l, 0, c.y2 - 23, kW - 1, c.y2, C_ACCENT);
+        write(l, 8, c.y2 - 23, kW - 16, 24, u.toast, C_DARK, textW(u.toast, kFont) > kW - 16 ? kSmall : kFont);
+    }
+}
+
+/// Moves when the content would be drawn differently.
+uint32_t contentKey() {
+    const Ui& u = *s_ui;
+    Hash h;
+    h.add((uint32_t)u.tab << 8 | u.page);
+    h.add(u.toast);
+    h.add((uint32_t)u.focus.o << 16 | (uint32_t)u.focus.i << 8 | u.edit);
+    h.add(u.st.playing ? u.step : 0xFFFF);
+    h.add(u.st.edits);
+    h.add((uint32_t)u.st.current << 8 | u.st.bars);
+    h.add(u.view.padsRev);
+    switch (u.tab) {
+        case kTabDrums: h.add((uint32_t)u.drumSel); break;
+        case kTabRec:
+            h.add((uint32_t)(u.peak * 80.0f));
+            h.add((uint32_t)u.recIn);
+            h.add(u.recIn == RecIn::Recording ? (nowMs() - u.recStart) / 100 : 0);
+            break;
+        case kTabSample:
+            h.add((uint32_t)u.sliceSel);
+            h.add(u.view.sampleFrames);
+            h.add(u.view.sampleName);
+            for (int i = 0; i < u.view.slices.count; ++i) h.add(u.view.slices.start[i]);
+            if (u.handCut) h.add((uint32_t)s_player->sampler().wholeAt() / 2000);
+            h.add(u.handCut ? u.hand.count : 0xFF);
+            break;
+        case kTabBass:
+        case kTabPitch: h.add((uint32_t)u.noteSel[noteIndex()] << 16 | (uint32_t)u.meta.scale << 8 | noteRoot()); break;
+        case kTabSeq: h.add((uint32_t)(u.st.queued + 1) << 16 | (uint32_t)u.st.chainPos << 8 | u.st.chainOn); break;
+        default:
+            for (int i = 0; i < itemCount(); ++i) h.add((uint32_t)valueOf({Obj::Item, (uint8_t)i}).v);
+            for (int t = 0; t < kTracks; ++t) h.add(u.st.mute[t] | u.st.solo[t] << 1 | (u.st.frozen[t] != nullptr) << 2);
+            h.add((uint32_t)u.drumSel << 8 | u.padParam);
+            h.add((uint32_t)s_player->master().fx() << 1 | u.meta.master.on);
+            break;
+    }
+    return h.k;
+}
+
+/* ── Drawing: the bars ─────────────────────────────────────────────────── */
+
+std::string headName() {
+    const Ui& u = *s_ui;
+    const Worker::View& v = u.view;
+    auto at = [](const std::vector<ListEntry>& l, int i) { return i >= 0 && i < (int)l.size() ? l[(size_t)i].name : std::string("..."); };
+    switch (u.tab) {
+        case kTabDrums: return at(v.kits, v.kit) + (v.ownPads ? " +" : "");
+        case kTabRec: return "RECORDER";
+        case kTabSample: return v.hasSample ? v.sampleName : "WYBIERZ PLIK";
+        case kTabBass: return at(v.basses, v.bass);
+        case kTabPitch: return at(v.pitches, v.pitch);
+        case kTabMix:
+            if (u.page == kPagePads) return "PAD " + std::to_string(u.drumSel + 1) + ": " + padName(u.drumSel);
+            if (u.page == kPageMaster) return "MASTERING";
+            if (u.page == kPageFx) return "TRZYMAJ PAD";
+            [[fallthrough]];
+        default: return u.meta.name + (!u.adoptAt && saveKey() != u.savedKey ? " *" : "");
+    }
+}
+
+std::string chipText() {
+    const Ui& u = *s_ui;
+    switch (u.tab) {
+        case kTabDrums: return "SWING " + std::to_string(u.st.swing);
+        case kTabRec: return recSrcName(u.recSrc);
+        case kTabSample: return sliceCount() ? "CIĘCIE " + std::to_string(u.sliceSel + 1) : "";
+        case kTabBass:
+        case kTabPitch: return std::string("TON ") + kNoteName[u.meta.root % 12];
+        case kTabSeq: return "TAKTY " + std::to_string(u.st.bars);
+        default:
+            if (u.page == kPageTracks) return u.st.frozen[u.trackSel] ? "ODMROŹ" : "ZAMROŹ";
+            if (u.page == kPagePads) return kPadParamLabel[u.padParam];
+            if (u.page == kPageMaster) return u.meta.master.on ? "WŁĄCZONY" : "WYŁĄCZONY";
+            return "MOC " + std::to_string(u.fxAmount);
+    }
+}
+
+void fillZones(std::vector<Cell> (&z)[kZones]) {
+    const Ui& u = *s_ui;
+    const uint32_t acc = kTabAccent[u.tab];
+    auto cell = [](int x, int cw, std::string t, Ref r, uint32_t back = C_KEY, uint32_t fg = C_TEXT, bool small = false, bool left = false) {
+        Cell c;
+        c.x = (int16_t)x;
+        c.w = (int16_t)cw;
+        c.text = std::move(t);
+        c.bg = back;
+        c.fg = fg;
+        c.ref = r;
+        c.small = small;
+        c.left = left;
+        return c;
+    };
+    const bool rec = u.st.rec >= 0;
+    z[kZTop].push_back(cell(0, 72, u.st.playing ? LV_SYMBOL_STOP " STOP" : LV_SYMBOL_PLAY " PLAY", {Obj::Play, 0},
+                            rec ? C_REC : u.st.playing ? C_PLAY : C_KEY, rec || u.st.playing ? C_DARK : C_TEXT));
+    z[kZTop].push_back(cell(73, 78, std::to_string((int)std::lround(u.st.bpm)) + " BPM", {Obj::Bpm, 0}));
+    const int bar = u.st.tick / kTicksBar + 1;
+    z[kZTop].push_back(cell(152, 86, std::string("SEKW ") + (char)('A' + u.st.current) + " " + std::to_string(u.st.playing ? bar : u.st.bars) +
+                                         (u.st.playing ? "/" + std::to_string(u.st.bars) : "T"), {Obj::Sequence, 0}, C_KEY, C_SEQ));
+    z[kZTop].push_back(cell(239, 81, LV_SYMBOL_LIST " MENU", {Obj::Menu, 0}));
+    z[kZHead].push_back(cell(0, 212, headName(), {Obj::Name, 0}, C_BG, acc, false, true));
+    z[kZHead].push_back(cell(213, 107, chipText(), {Obj::Chip, 0}));
+    for (uint8_t i = 0; i < 4; ++i) {
+        uint32_t back = C_KEY, fg = C_TEXT;
+        const bool recKey = i == 0 && u.tab <= kTabPitch;
+        if (recKey) {
+            const bool on = u.tab == kTabRec ? u.recIn == RecIn::Recording : u.st.rec == trackOf(u.tab);
+            back = on ? C_REC : 0x4A1512;
+            fg = on ? C_DARK : 0xFFB3AD;
+        }
+        if ((u.tab == kTabMix && i == u.page) || (u.tab == kTabSeq && ((i == 1 && u.copyArmed) || (i == 3 && u.st.chainOn))) ||
+            (u.tab == kTabSample && i == 3 && u.handCut)) {
+            back = acc;
+            fg = C_DARK;
+        }
+        z[kZKeys].push_back(cell(i * 80, 79, keyLabel(i), {Obj::Key, i}, back, fg));
+    }
+    for (uint8_t i = 0; i < kTabCount; ++i) {
+        const int x = i * kW / kTabCount;
+        const bool on = i == u.tab;
+        z[kZTabs].push_back(cell(x, (i + 1) * kW / kTabCount - x - 1, kTabLabel[i], {Obj::Tab, i}, on ? kTabAccent[i] : 0x0E1012, on ? C_DARK : C_MUTED, true));
+    }
+}
+
+void drawZone(lv_event_t* e) {
+    const Zone& z = *static_cast<const Zone*>(lv_event_get_user_data(e));
+    lv_layer_t* l = lv_event_get_layer(e);
+    lv_area_t c;
+    lv_obj_get_coords(lv_event_get_target_obj(e), &c);
+    const int32_t h = c.y2 - c.y1;            // the last line is the gap to the next zone
+    for (const Cell& x : z.cells) {
+        const int32_t x2 = x.x + x.w - 1;
+        const bool focus = x.ref == s_ui->focus, edit = focus && s_ui->edit;
+        rect(l, x.x, c.y1, x2, c.y1 + h - 1, edit ? C_ACCENT : x.bg);
+        const lv_font_t* f = x.small || textW(x.text, kFont) > x.w - 8 ? kSmall : kFont;
+        if (x.left) f = &lv_font_montserrat_16;
+        write(l, x.x + (x.left ? 6 : 2), c.y1, x.w - (x.left ? 10 : 4), h, x.text, edit ? C_DARK : x.fg, f,
+              x.left ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER);
+        if (focus) frame(l, x.x, c.y1, x2, c.y1 + h - 1, edit ? C_DARK : 0xFFFFFF);
+    }
+}
+
+/* ── Drawing: a list or a question, over the whole screen ─────────────── */
+
+constexpr int kRows = 6;
+constexpr int32_t kRowH = 29, kListY = 28, kFootY = 202;
+
+int firstRow() { return std::clamp(s_ui->pickSel - 2, 0, std::max(0, pickCount() - kRows)); }
+
+void drawOverlay(lv_event_t* e) {
+    lv_layer_t* l = lv_event_get_layer(e);
+    const Ui& u = *s_ui;
+    rect(l, 0, 0, kW - 1, 239, C_BG);
+    auto foot = [&](int n, int i, const char* t, uint32_t back = C_KEY, uint32_t fg = C_TEXT) {
+        const int32_t fw = kW / n;
+        rect(l, i * fw, kFootY, i * fw + fw - 2, 239, back);
+        write(l, i * fw + 2, kFootY, fw - 6, 38, t, fg, kFont, LV_TEXT_ALIGN_CENTER);
+    };
+    if (u.confirm != Confirm::None) {
+        const bool fresh = u.confirm == Confirm::NewBeat;
+        write(l, 0, 40, kW, 30, fresh ? "NOWY BEAT?" : "WYJŚĆ Z BEAT FLOW?", C_TEXT, &lv_font_montserrat_16, LV_TEXT_ALIGN_CENTER);
+        write(l, 0, 84, kW, 24, "Obecny beat zostaje na karcie.", C_MUTED, kFont, LV_TEXT_ALIGN_CENTER);
+        write(l, 0, 108, kW, 24, fresh ? "Kit i instrumenty zostają." : "Wrócisz do pełnego firmware'u.", C_MUTED, kFont, LV_TEXT_ALIGN_CENTER);
+        foot(2, 0, "NIE");
+        foot(2, 1, "TAK", C_ACCENT, C_DARK);
+        return;
+    }
+    static const char* const kTitle[] = {"", "KIT", "808 I BASY", "PITCH PLAY", "SLICER: KITY I NAGRANIA", "DŹWIĘK NA PAD", "BEATY", "MENU"};
+    const int n = pickCount(), first = firstRow();
+    write(l, 8, 0, 230, 28, kTitle[(int)u.picker], C_ACCENT, &lv_font_montserrat_16);
+    if (n) write(l, 240, 0, 72, 28, std::to_string(u.pickSel + 1) + " / " + std::to_string(n), C_MUTED, kSmall, LV_TEXT_ALIGN_RIGHT);
+    else write(l, 0, 90, kW, 30, "nic tu nie ma na karcie", C_MUTED, kFont, LV_TEXT_ALIGN_CENTER);
+    for (int r = 0; r < kRows && first + r < n; ++r) {
+        const bool sel = first + r == u.pickSel;
+        const int32_t y = kListY + r * kRowH;
+        rect(l, 0, y, kW - 1, y + kRowH - 2, sel ? C_ACCENT : 0x101214);
+        write(l, 8, y, kW - 16, kRowH - 1, pickText(first + r), sel ? C_DARK : C_TEXT);
+    }
+    foot(4, 0, LV_SYMBOL_UP);
+    foot(4, 1, LV_SYMBOL_DOWN);
+    foot(4, 2, "ZAMKNIJ");
+    foot(4, 3, u.picker == Picker::Menu ? "OK" : "WCZYTAJ", C_ACCENT, C_DARK);
+}
+
+uint32_t overlayKey() {
+    const Ui& u = *s_ui;
+    Hash h;
+    h.add((uint32_t)u.picker << 8 | (uint32_t)u.confirm);
+    h.add((uint32_t)u.pickSel);
+    h.add(u.view.listsRev);
+    if (u.picker == Picker::Menu)
+        for (int i = 0; i < kSettingRows; ++i) h.add(settingText(i));
+    return h.k;
+}
+
+void touchOverlay(int32_t x, int32_t y) {
+    Ui& u = *s_ui;
+    if (u.confirm != Confirm::None) {
+        if (y >= kFootY) {
+            if (x >= kW / 2) confirmYes();
+            else closeOverlay();
+        }
+        return;
+    }
+    if (y >= kFootY) {
+        const int i = x / 80;
+        if (u.picker == Picker::Menu && s_settingEdit && i < 2) settingTurn(u.pickSel, i ? -1 : 1);
+        else if (i < 2) movePick(i ? kRows : -kRows);
+        else if (i == 2) closeOverlay();
+        else pickChosen(u.pickSel);
+        return;
+    }
+    if (y < kListY) return;
+    const int i = firstRow() + (y - kListY) / kRowH;
+    if (i >= pickCount()) return;
+    if (i == u.pickSel) pickChosen(i);   // a second touch takes it, as in the kit browser
+    else {
+        s_settingEdit = false;
+        u.pickSel = i;
+        u.pickAt = nowMs();
+        if (u.picker == Picker::Menu) pickChosen(i);
+    }
+}
+
+/* ── Touch ─────────────────────────────────────────────────────────────── */
+
+bool inside(const lv_area_t& a, int32_t x, int32_t y) { return x >= a.x1 && x <= a.x2 + 1 && y >= a.y1 && y <= a.y2 + 1; }
+
+/// A finger lands on @p r: a value is taken hold of, anything else acts at once.
+void touch(Ref r, int32_t x) {
+    Ui& u = *s_ui;
+    const bool same = u.focus == r;
+    if (!same) u.edit = false;
+    u.focus = r;
+    const Value v = valueOf(r);
+    if (v.ok()) {
+        u.drag = r;
+        u.dragging = true;
+        u.dragX = x;
+        u.dragFrom = v.v;
+        if (r.o != Obj::Item) u.edit = same ? !u.edit : true;   // then the encoder has it
+        return;
+    }
+    act(r);
+}
+
+void onTouch(lv_event_t* e) {
+    Ui& u = *s_ui;
+    const lv_event_code_t code = lv_event_get_code(e);
+    lv_point_t p;
+    lv_indev_get_point(lv_indev_active(), &p);
+    if (code == LV_EVENT_PRESSED) {
+        u.dragging = false;
+        if (overlayOpen()) { touchOverlay(p.x, p.y); return; }
+        if (p.y >= kContentY && p.y < kContentY + kContentH) {
+            const int32_t y = p.y - kContentY;
+            if (u.tab == kTabSample && sliceCount() && !u.handCut) {   // the slice under the finger, heard
+                const uint32_t f = (uint32_t)((uint64_t)u.view.sampleFrames * p.x / kW);
+                for (int i = 0; i < sliceCount(); ++i)
+                    if (f >= u.view.slices.start[i] && f < u.view.slices.endOf(i)) u.sliceSel = i;
+                u.focus = {Obj::Item, 0};
+                s_engine->pushHit(Hit{kSample, (uint8_t)u.sliceSel, 110});
+                return;
+            }
+            for (int i = 0; i < itemCount(); ++i) {
+                lv_area_t a = itemArea(i);
+                if (u.tab == kTabDrums) a.x2 = kW - 1;
+                if (!inside(a, p.x, y)) continue;
+                const Ref r{Obj::Item, (uint8_t)i};
+                if (u.tab == kTabMix && u.page == kPageFx) {
+                    u.focus = r;
+                    u.touchFx = padOfCell(i);
+                    s_player->master().holdFx((uint8_t)u.touchFx, true);
+                    return;
+                }
+                if (u.tab == kTabMix && u.page == kPagePads) {
+                    u.drumSel = padOfCell(i);
+                    s_engine->pushHit(Hit{kDrums, (uint8_t)u.drumSel, 110});
+                }
+                touch(r, p.x);
+                return;
+            }
+            return;
+        }
+        for (int z = 0; z < kZones; ++z) {
+            lv_area_t a;
+            lv_obj_get_coords(s_zone[z].obj, &a);
+            if (p.y < a.y1 || p.y > a.y2) continue;
+            for (const Cell& c : s_zone[z].cells) {
+                if (p.x < c.x || p.x > c.x + c.w) continue;
+                const Ref r = c.ref;   // acting may rebuild the cells
+                touch(r, p.x);
+                return;
+            }
+        }
+        return;
+    }
+    if (code == LV_EVENT_PRESSING && u.dragging) {
+        const int32_t dx = p.x - u.dragX;
+        const Value v = valueOf(u.drag);
+        if (std::abs(dx) < 6 || !v.ok() || (v.lo == -1 && v.hi == 1)) return;
+        const int32_t span = u.drag.o == Obj::Item && u.page == kPageTracks ? 240 : 160;
+        setValue(u.drag, u.dragFrom + (int)(dx * (v.hi - v.lo) / span));
+        return;
+    }
+    if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+        u.dragging = false;
+        if (u.touchFx >= 0) s_player->master().holdFx((uint8_t)u.touchFx, false);
+        u.touchFx = -1;
     }
 }
 
@@ -1506,11 +1905,14 @@ void drawLeds() {
         }
         case kTabDrums:
             for (int p = 0; p < 16; ++p) want[p] = now - hitAt[0][p] < kFlashMs ? kDrumColor[p] : dim(kDrumColor[p], 4);
-            if (!blink) want[u.drumFocus] = kDrumColor[u.drumFocus];
+            if (!blink) want[u.drumSel] = kDrumColor[u.drumSel];
             break;
         case kTabRec:
+            for (int p = 0; p < 16; ++p) want[p] = u.view.ownPads & (1u << p) ? dim(C_REC, 2) : dim(C_REC, 8);
+            if (u.recIn == RecIn::Recording && u.recPad >= 0) want[u.recPad] = blink ? 0xFFFFFF : C_REC;
+            break;
         case kTabSample: {
-            const int n = u.view.hasSample ? u.view.slices.count : 0;
+            const int n = u.handCut ? u.hand.count : sliceCount();
             for (int p = 0; p < n; ++p)
                 want[p] = now - hitAt[1][p] < kFlashMs || p == u.sliceSel ? C_SAMPLE : dim(C_SAMPLE, 5);
             break;
@@ -1519,22 +1921,29 @@ void drawLeds() {
         case kTabPitch: {
             const uint32_t c = kTrackColor[noteTrack()];
             for (uint8_t p = 0; p < 16; ++p) want[p] = scaleIsRoot(u.meta.scale, p) ? c : dim(c, 4);
-            want[u.noteFocus[noteIndex()]] = blink ? 0xFFFFFF : c;
+            want[u.noteSel[noteIndex()]] = blink ? 0xFFFFFF : c;
             break;
         }
         default:
-            for (uint8_t t = 0; t < kTracks; ++t) {
-                want[t] = u.st.mute[t] ? 0x500000 : kTrackColor[t];
-                want[4 + t] = u.st.solo[t] ? kTrackColor[t] : dim(kTrackColor[t], 6);
+            if (u.page == kPageFx) {
+                const uint16_t on = s_player->master().fx();
+                for (int p = 0; p < 16; ++p) want[p] = on & (1u << p) ? kFxColor[p / 4] : dim(kFxColor[p / 4], 5);
+            } else if (u.page == kPagePads) {
+                for (int p = 0; p < 16; ++p) want[p] = now - hitAt[0][p] < kFlashMs ? kDrumColor[p] : dim(kDrumColor[p], 4);
+                want[u.drumSel] = blink ? 0xFFFFFF : kDrumColor[u.drumSel];
+            } else {
+                for (uint8_t t = 0; t < kTracks; ++t) {
+                    want[t] = u.st.mute[t] ? 0x500000 : kTrackColor[t];
+                    want[4 + t] = u.st.solo[t] ? kTrackColor[t] : dim(kTrackColor[t], 6);
+                }
             }
-            want[15] = 0x303030;   // USTAWIENIA
             break;
     }
     if (u.copyArmed) {
         for (auto& c : want) c = blink ? c : 0x300000;
     }
     for (int p = 0; p < 16; ++p)
-        if (now - u.flashAt[p] < kFlashMs) want[p] = 0xFFFFFF;
+        if (u.flashAt[p] && now - u.flashAt[p] < kFlashMs) want[p] = 0xFFFFFF;
     crosspad::PadManager& pm = crosspad::getPadManager();
     for (uint8_t i = 0; i < 16; ++i) {
         if (!u.ledsStale && want[i] == u.leds[i]) continue;
@@ -1544,182 +1953,69 @@ void drawLeds() {
     u.ledsStale = false;
 }
 
-/* ── The bars ─────────────────────────────────────────────────────────── */
-
-void paintTop() {
-    Ui& u = *s_ui;
-    const auto& st = u.st;
-    const bool rec = st.rec >= 0;
-    bg(w.recBadge, rec ? C_REC : st.playing ? 0x2E7D32 : 0x2A2D32);
-    setText(w.recLbl, rec ? "REC" : st.playing ? "PLAY" : "STOP");
-    char b[48];
-    std::snprintf(b, sizeof b, "%.0f BPM", (double)st.bpm);
-    setText(w.bpm, b);
-    lv_obj_set_style_bg_opa(w.bpm, u.alt && u.tab == kTabDrums ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-    const int bar = st.tick / kTicksBar;
-    for (int i = 0; i < 4; ++i) {
-        show(w.dot[i], i < st.bars);
-        lv_obj_set_style_bg_color(w.dot[i], lv_color_hex(kTabAccent[u.tab]), 0);
-        lv_obj_set_style_bg_opa(w.dot[i], st.playing && i == bar ? LV_OPA_COVER : LV_OPA_30, 0);
-    }
-    std::snprintf(b, sizeof b, "SEKW %c / %uT", 'A' + st.current, st.bars);
-    setText(w.seqLbl, b);
-    std::snprintf(b, sizeof b, "GŁOSY %u/%d", s_player->voices(), RamSampler::kVoices);
-    setText(w.voices, b);
-}
-
-void paintSource() {
-    Ui& u = *s_ui;
-    const Worker::View& v = u.view;
-    std::string name, info;
-    char b[96];
-    const bool dirty = !u.adoptAt && saveKey() != u.savedKey;
-    switch (u.tab) {
-        case kTabSeq:
-        case kTabMix: {
-            name = u.meta.name + (dirty ? " *" : "");
-            int used = 0;
-            BeatEngine::SeqInfo tmp;
-            for (int i = 0; i < kSeqs; ++i) {
-                s_engine->readSeqInfo(i, tmp);
-                used += tmp.used;
-            }
-            if (u.tab == kTabSeq) std::snprintf(b, sizeof b, "sekwencje: %d | %s", used, u.st.chainOn ? "łańcuch gra" : "pętla");
-            else std::snprintf(b, sizeof b, "4 ścieżki | takty: %u | PSRAM %u kB", u.st.bars, (unsigned)(v.psramFree / 1024));
-            info = b;
-            break;
-        }
-        case kTabDrums: {
-            name = v.kit >= 0 && v.kit < (int)v.kits.size() ? v.kits[(size_t)v.kit].name : (v.listsReady ? "brak kitu" : "...");
-            int hits = 0;
-            const EventList& d = s_seq->tracks[kDrums];
-            for (uint16_t i = 0; i < d.count; ++i) hits += d.ev[i].id == u.drumFocus;
-            std::snprintf(b, sizeof b, "pad %d %s: %d uderzeń | %s", u.drumFocus + 1, kDrumLabel[u.drumFocus], hits,
-                          kQuantName[(int)u.st.quant]);
-            info = b;
-            break;
-        }
-        case kTabRec:
-            name = "RECORDER";
-            info = "nagranie trafia pocięte do SLICERA";
-            break;
-        case kTabSample:
-            name = v.hasSample ? v.sampleName : "brak sampla";
-            if (v.hasSample)
-                std::snprintf(b, sizeof b, "%.1f s | %u slice | RAM", (double)v.sampleSeconds, v.slices.count);
-            else
-                std::snprintf(b, sizeof b, "NAGRAJ albo PLIK");
-            info = b;
-            break;
-        case kTabBass:
-        case kTabPitch: {
-            const auto& list = u.tab == kTabPitch ? v.pitches : v.basses;
-            const int at = u.tab == kTabPitch ? v.pitch : v.bass, f = u.noteFocus[noteIndex()];
-            name = at >= 0 && at < (int)list.size() ? list[(size_t)at].name : "...";
-            std::snprintf(b, sizeof b, "%s %s | pad %d = %s%s", kNoteName[u.meta.root % 12], kScaleName[(int)u.meta.scale],
-                          f + 1, noteName(noteForPad(noteTrack(), (uint8_t)f)).c_str(), u.alt ? " | tonacja" : "");
-            info = b;
-            break;
-        }
-        default: break;
-    }
-    setText(w.srcName, name.c_str());
-    setText(w.srcInfo, info.c_str());
-}
-
-void paintContent() {
-    Ui& u = *s_ui;
-    if (contentKey() != u.contentKey) rebuildContent();
-    for (int i = 0; i < w.nGrids; ++i) lv_obj_invalidate(w.grid[i]);
-    if (u.tab == kTabMix && w.mixBar[0]) {
-        for (uint8_t t = 0; t < kTracks; ++t) {
-            lv_bar_set_value(w.mixBar[t], u.meta.level[t], LV_ANIM_OFF);
-            char b[24];
-            const float lvl = u.meta.level[t] / 100.0f;
-            if (lvl <= 0.001f) std::snprintf(b, sizeof b, "--");
-            else std::snprintf(b, sizeof b, "%.0f", 20.0 * std::log10((double)lvl));
-            setText(w.mixDb[t], b);
-            bg(w.mixM[t], u.st.mute[t] ? 0x8A1F1A : 0x1B1D21);
-            bg(w.mixS[t], u.st.solo[t] ? kTrackColor[t] : 0x1B1D21);
-            bg(w.mixZ[t], u.st.frozenLive[t] ? 0x2F7FD0 : u.st.frozen[t] ? 0x1D3550 : 0x1B1D21);
-            lv_obj_set_style_bg_color(w.mixRow[t], lv_color_hex(0x1A1D22), 0);
-            lv_obj_set_style_bg_opa(w.mixRow[t], (int)t == u.mixSel ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-        }
-    }
-    if (u.tab == kTabRec && w.recBar) {
-        const bool on = u.recIn == RecIn::Recording;
-        setText(w.recSrc, recSrcName(u.recSrc));
-        lv_bar_set_value(w.recBar, (int32_t)(u.peak * 100.0f), LV_ANIM_OFF);
-        lv_obj_set_style_bg_color(w.recBar, lv_color_hex(u.peak > 0.95f ? C_REC : on ? C_SAMPLE : C_FX), LV_PART_INDICATOR);
-        char b[48];
-        if (on) std::snprintf(b, sizeof b, "NAGRYWA %.1f / %u s", (double)(nowMs() - u.recStart) / 1000.0, (unsigned)(kMaxRecMs / 1000));
-        else std::snprintf(b, sizeof b, "%s", u.recIn == RecIn::Waiting ? "zapisuję nagranie..." : "GOTOWY");
-        setText(w.recTime, b);
-        lv_obj_set_style_text_color(w.recTime, lv_color_hex(on ? C_REC : C_TEXT), 0);
-        setText(w.hint, on ? "klik gałki: stop" : "klik gałki: nagrywaj · obrót: wejście · pady: ostatnie nagranie");
-    }
-    if (w.hint && u.tab != kTabRec) {
-        char b[96] = "";
-        if (u.tab == kTabDrums)
-            std::snprintf(b, sizeof b, u.alt ? "BPM: kręć gałką · klik/power: koniec" : "gałka: pad · klik: REC · przytrzymaj: BPM · power: STOP");
-        else if (u.tab == kTabSample)
-            std::snprintf(b, sizeof b, u.alt ? "slice %d: kręć = przesuń cięcie · klik: koniec" : "slice %d/%d · gałka: wybór · przytrzymaj: przesuń",
-                          u.sliceSel + 1, std::max<int>(1, u.view.slices.count));
-        else if (u.tab == kTabMix)
-            std::snprintf(b, sizeof b, "MIX jeszcze raz: SEKW · przytrzymaj gałkę: ścieżka");
-        if (u.tab != kTabSeq) setText(w.hint, b);
-    }
-    for (int i = 0; i < 4; ++i) {
-        const char* t = actionLabel(i);
-        setText(w.actLbl[i], t);
-        show(w.actBtn[i], t[0] != 0);
-        // A long label (CZYŚĆ PAD, CHOP AUTO) in the small font: a quarter of the row is ~70 px.
-        const lv_font_t* f = lv_text_get_width(t, std::strlen(t), &lv_font_montserrat_14, 0) > 66 ? &lv_font_montserrat_10
-                                                                                                   : &lv_font_montserrat_14;
-        if (lv_obj_get_style_text_font(w.actLbl[i], 0) != f) lv_obj_set_style_text_font(w.actLbl[i], f, 0);
-    }
-    if (u.tab == kTabSeq) bg(w.actBtn[1], u.copyArmed ? 0x1D3A48 : C_BTN);
-}
+/* ── Tabs, the tick ───────────────────────────────────────────────────── */
 
 void setTab(Tab t) {
     Ui& u = *s_ui;
     if (t >= kTabCount) return;
     if (u.recIn != RecIn::Off && t != kTabRec) {
-        toast("najpierw zatrzymaj nagranie: klik gałki");
+        toast("najpierw zatrzymaj nagranie");
         return;
     }
-    // The input is held only while REC is on screen.
-    const bool enterRec = t == kTabRec && u.tab != kTabRec;
-    if (u.tab == kTabRec && t != kTabRec && tools()) tools()->releaseInput();
+    if (t == u.tab) {
+        u.focus = {Obj::Key, 0};
+        return;
+    }
+    if (u.handCut) startHandCut();
+    // The input is held only while REC is on screen, the effects only while theirs is.
+    if (u.tab == kTabRec && tools()) tools()->releaseInput();
     u.tab = t;
-    s_tabNow.store(t);
-    u.alt = false;
-    if (u.copyArmed) {
-        u.copyArmed = false;
-        s_padsToScreen.store(false);
-    }
-    const uint32_t acc = kTabAccent[t];
-    lv_obj_set_style_text_color(w.srcName, lv_color_hex(acc), 0);
-    lv_obj_set_style_bg_color(w.bpm, lv_color_hex(acc), 0);
-    for (int i = 0; i < kTabButtons; ++i) {
-        const bool on = i == buttonOf(t);
-        bg(w.tabBtn[i], on ? acc : C_BTN);
-        lv_obj_set_style_border_color(w.tabBtn[i], lv_color_hex(on ? acc : C_BTN_BD), 0);
-        lv_obj_set_style_text_color(w.tabLbl[i], lv_color_hex(on ? C_DARK : 0xD6D8DC), 0);
-    }
-    setText(w.tabLbl[kTabButtons - 1], t == kTabSeq ? "SEKW" : t == kTabMix ? "MIX" : "BEAT");
-    for (auto* b : w.actBtn) bg(b, C_BTN);
+    u.edit = false;
+    u.copyArmed = false;
+    u.focus = {Obj::Key, (uint8_t)(t == kTabMix ? u.page : 0)};
     u.ledsStale = true;
-    rebuildContent();
-    paintSource();
-    paintContent();
-    if (enterRec) {
+    applyPads();
+    if (t == kTabRec) {
         u.peak = 0;
-        selectRecInput();
+        applyInput();
     }
 }
 
-/* ── The tick ─────────────────────────────────────────────────────────── */
+/// Every zone whose picture has changed, and nothing else.
+void paint() {
+    std::vector<Cell> next[kZones];
+    fillZones(next);
+    for (int z = 0; z < kZones; ++z) {
+        Hash h;
+        for (const Cell& c : next[z]) {
+            h.add(c.text);
+            h.add(c.bg);
+            h.add(c.fg);
+            h.add(c.ref == s_ui->focus ? 1 + s_ui->edit : 0);
+        }
+        s_zone[z].cells.swap(next[z]);
+        if (h.k == s_zone[z].key) continue;
+        s_zone[z].key = h.k;
+        lv_obj_invalidate(s_zone[z].obj);
+    }
+    if (s_ui->tab == kTabDrums) chooseLanes();
+    const uint32_t k = contentKey();
+    if (k != s_contentKey) {
+        s_contentKey = k;
+        lv_obj_invalidate(s_content);
+    }
+    const bool open = overlayOpen();
+    if (open == lv_obj_has_flag(s_overlay, LV_OBJ_FLAG_HIDDEN)) {
+        if (open) lv_obj_remove_flag(s_overlay, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(s_overlay, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (!open) return;
+    const uint32_t o = overlayKey();
+    if (o != s_overlayKey) {
+        s_overlayKey = o;
+        lv_obj_invalidate(s_overlay);
+    }
+}
 
 void tick(lv_timer_t*) {
     static uint32_t frozenRevSeen = 0;
@@ -1736,7 +2032,7 @@ void tick(lv_timer_t*) {
         s_padTail = (s_padTail + 1) % kPadRing;
     }
     xSemaphoreGive(s_padLock);
-    for (int i = 0; i < n; ++i) padOnScreen(evs[i].pad, evs[i].vel);
+    for (int i = 0; i < n; ++i) padOnScreen(evs[i]);
 
     // The worker.
     const uint32_t openedBefore = u.view.openedRev, msgBefore = u.view.messageRev;
@@ -1750,48 +2046,34 @@ void tick(lv_timer_t*) {
             u.meta = u.view.openedMeta;
             applyKey();
             applyLevels();
-            u.seqSel = 0;
             u.sliceSel = 0;
             u.adoptAt = now + 500;
         }
         // The first lists: a name no beat has, until a beat is opened over it.
         if (!listsBefore && u.view.listsReady && !u.view.openedRev) freshName();
         if (u.view.messageRev != msgBefore && !u.view.message.empty()) toast(u.view.message.c_str());
-        if (u.view.busy.empty() && w.toast && u.toastUntil == 0) show(w.toast, false);
     }
     if (!u.view.busy.empty()) {
-        char b[64];
-        if (u.view.progress) std::snprintf(b, sizeof b, "%s... %u%%", u.view.busy.c_str(), u.view.progress);
-        else std::snprintf(b, sizeof b, "%s...", u.view.busy.c_str());
-        setText(w.toast, b);
-        show(w.toast, true);
-        u.toastUntil = now + 400;
+        u.toast = u.view.busy + (u.view.progress ? "... " + std::to_string(u.view.progress) + "%" : "...");
+        u.toastUntil = now + 300;
     }
     if (u.toastUntil && (int32_t)(now - u.toastUntil) >= 0) {
         u.toastUntil = 0;
-        show(w.toast, false);
+        u.toast.clear();
     }
-
+    if (u.sliceSel >= std::max(1, sliceCount()) && !u.handCut) u.sliceSel = 0;
 
     // REC.
     if (crosspad::ISampleTools* t = tools()) {
         if (u.tab == kTabRec) {
             float l = 0, r = 0;
             t->peaks(l, r);
-            u.peak = std::max({l, r, u.peak * 0.85f});
+            u.peak = std::min(1.0f, std::max({l, r, u.peak * 0.85f}));
         }
-        if (u.recIn == RecIn::Recording && now - u.recStart > kMaxRecMs) recInClick();
+        if (u.recIn == RecIn::Recording && now - u.recStart > kMaxRecMs) stopTake();
         if (u.recIn == RecIn::Waiting) {
             const crosspad::RecStatus rs = t->recStatus();
-            if (!rs.recording) {
-                if (!rs.error.empty()) toast(("nagranie: " + rs.error).c_str());
-                u.recIn = RecIn::Off;
-                if (rs.error.empty() && !rs.file.empty()) {
-                    s_worker.loadSample(rs.file);
-                    u.sliceSel = 0;
-                    setTab(kTabSample);   // straight to its cuts, on the pads
-                }
-            }
+            if (!rs.recording) takeDone(rs);
         }
     }
 
@@ -1803,7 +2085,10 @@ void tick(lv_timer_t*) {
         u.seqCur = u.st.current;
     }
     u.step = (uint16_t)(u.st.tick / (kPpq / 4));
+    // The sample played out: what was cut is what there is.
+    if (u.handCut && now - u.handAt > 300 && s_player->sampler().wholeAt() < 0) startHandCut();
     autosave();
+    if (u.picker != Picker::None) hearPick();
 
     // Freezes: a new one to the engine; one it let go of back to the worker.
     if (u.view.frozenRev != frozenRevSeen && u.view.frozen) {
@@ -1833,56 +2118,28 @@ void tick(lv_timer_t*) {
         }
     }
 
-    paintTop();
-    paintSource();
-    paintContent();
-    if (u.picker == Picker::Settings) paintOverlay();
+    if (u.focus.o == Obj::Item && u.focus.i >= itemCount()) u.focus = {Obj::Key, 0};
+    paint();
     drawLeds();
 }
 
 /* ── Build and teardown ───────────────────────────────────────────────── */
 
-lv_obj_t* button(lv_obj_t* parent, const char* text, lv_obj_t** lbl, const lv_font_t* font) {
-    lv_obj_t* b = lv_button_create(parent);
-    lv_obj_remove_style_all(b);
-    lv_obj_set_height(b, LV_PCT(100));
-    lv_obj_set_width(b, 1);
-    lv_obj_set_flex_grow(b, 1);
-    bg(b, C_BTN);
-    lv_obj_set_style_radius(b, 5, 0);
-    lv_obj_set_style_border_width(b, 1, 0);
-    lv_obj_set_style_border_color(b, lv_color_hex(C_BTN_BD), 0);
-    lv_obj_set_style_bg_color(b, lv_color_hex(0x24272C), LV_STATE_PRESSED);
-    lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICK_FOCUSABLE);
-    lv_obj_t* l = label(b, text, font, C_TEXT);
-    lv_obj_center(l);
-    if (lbl) *lbl = l;
-    return b;
-}
-
-void buildOverlay() {
-    w.overlay = box(w.root);
-    lv_obj_add_flag(w.overlay, LV_OBJ_FLAG_FLOATING);
-    lv_obj_set_size(w.overlay, 296, 200);
-    lv_obj_center(w.overlay);
-    bg(w.overlay, 0x101318);
-    lv_obj_set_style_border_width(w.overlay, 2, 0);
-    lv_obj_set_style_radius(w.overlay, 6, 0);
-    lv_obj_set_style_pad_all(w.overlay, 6, 0);
-    lv_obj_set_flex_flow(w.overlay, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(w.overlay, 2, 0);
-    w.ovTitle = label(w.overlay, "", &lv_font_montserrat_16, C_TEXT);
-    for (auto*& r : w.ovRows) {
-        r = label(w.overlay, "", &lv_font_montserrat_14, C_TEXT);
-        lv_obj_set_width(r, 280);
-        lv_label_set_long_mode(r, LV_LABEL_LONG_DOT);
-        lv_obj_set_style_pad_hor(r, 4, 0);
-        lv_obj_set_style_radius(r, 3, 0);
-        lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(r, rowClicked, LV_EVENT_CLICKED, nullptr);
-    }
-    w.ovHint = label(w.overlay, "", &lv_font_montserrat_10, C_MUTED);
-    show(w.overlay, false);
+lv_obj_t* zone(lv_obj_t* parent, int32_t y, int32_t h, lv_event_cb_t draw, void* data) {
+    lv_obj_t* o = lv_obj_create(parent);
+    lv_obj_remove_style_all(o);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLL_CHAIN);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICK_FOCUSABLE);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_PRESS_LOCK);   // a finger that slides keeps what it holds
+    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_pos(o, 0, y);
+    lv_obj_set_size(o, kW, h);
+    lv_obj_add_event_cb(o, draw, LV_EVENT_DRAW_MAIN, data);
+    for (lv_event_code_t c : {LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST})
+        lv_obj_add_event_cb(o, onTouch, c, nullptr);
+    return o;
 }
 
 lv_obj_t* lv_CreateBeatFlow(lv_obj_t* parent, App*) {
@@ -1892,6 +2149,7 @@ lv_obj_t* lv_CreateBeatFlow(lv_obj_t* parent, App*) {
     if (!s_engine) {
         s_engine = new BeatEngine();
         s_player = new BeatPlayer(*s_engine);
+        if (!s_player->master().enableFx()) std::printf("[BeatFlow] no memory for the stutters and echoes\n");
         s_node = new BeatNode();
         crosspad::getAudioModule().addNode(s_node);
         s_worker.start(*s_player);
@@ -1900,122 +2158,37 @@ lv_obj_t* lv_CreateBeatFlow(lv_obj_t* parent, App*) {
     u.meta.name = u.meta.name.empty() ? "BEAT 01" : u.meta.name;
     applyKey();
     applyLevels();
+    s_player->master().setAmount(u.fxAmount);
     s_engine->readSeq(0, *s_seq);
 
-    w = Widgets{};
-    w.root = box(parent);
-    lv_obj_set_size(w.root, lv_pct(100), lv_pct(100));
-    bg(w.root, C_BG);
-    lv_obj_set_flex_flow(w.root, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(w.root, 4, 0);
-    lv_obj_set_style_pad_bottom(w.root, 6, 0);
-
-    // Top bar.
-    lv_obj_t* top = box(w.root);
-    lv_obj_set_size(top, lv_pct(100), 26);
-    bg(top, C_BAR);
-    lv_obj_set_style_border_width(top, 1, 0);
-    lv_obj_set_style_border_side(top, LV_BORDER_SIDE_BOTTOM, 0);
-    lv_obj_set_style_border_color(top, lv_color_hex(C_LINE), 0);
-    lv_obj_set_style_pad_hor(top, 8, 0);
-    row(top, 7, LV_FLEX_ALIGN_CENTER);
-    lv_obj_add_flag(top, LV_OBJ_FLAG_CLICKABLE);   // a tap: USTAWIENIA
-    lv_obj_add_event_cb(top, [](lv_event_t*) { openPicker(Picker::Settings); }, LV_EVENT_CLICKED, nullptr);
-    w.recBadge = box(top);
-    lv_obj_set_size(w.recBadge, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_style_radius(w.recBadge, 3, 0);
-    lv_obj_set_style_pad_hor(w.recBadge, 5, 0);
-    lv_obj_set_style_pad_ver(w.recBadge, 1, 0);
-    w.recLbl = label(w.recBadge, "STOP", &lv_font_montserrat_14, C_DARK);
-    w.bpm = label(top, "90 BPM", &lv_font_montserrat_14, C_TEXT);
-    lv_obj_set_style_radius(w.bpm, 3, 0);
-    lv_obj_set_style_pad_hor(w.bpm, 3, 0);
-    w.dots = box(top);
-    lv_obj_set_size(w.dots, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    row(w.dots, 2, LV_FLEX_ALIGN_CENTER);
-    for (auto*& d : w.dot) {
-        d = box(w.dots);
-        lv_obj_set_size(d, 9, 6);
-        lv_obj_set_style_radius(d, 1, 0);
-        bg(d, C_SEQ);
-    }
-    w.seqLbl = label(top, "", &lv_font_montserrat_10, C_MUTED);
-    lv_obj_t* spacer = box(top);
-    lv_obj_set_size(spacer, 1, 1);
-    lv_obj_set_flex_grow(spacer, 1);
-    w.voices = label(top, "", &lv_font_montserrat_10, C_TEXT);
-
-    // Source row (a tap opens what it names).
-    lv_obj_t* src = box(w.root);
-    lv_obj_set_size(src, lv_pct(100), 22);
-    lv_obj_set_style_pad_hor(src, 8, 0);
-    row(src, 8, LV_FLEX_ALIGN_END);
-    lv_obj_add_flag(src, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(src, sourceClicked, LV_EVENT_CLICKED, nullptr);
-    w.srcName = label(src, "", &lv_font_montserrat_16, C_SEQ);
-    lv_label_set_long_mode(w.srcName, LV_LABEL_LONG_DOT);
-    lv_obj_set_style_max_width(w.srcName, 170, 0);
-    lv_obj_set_height(w.srcName, lv_font_get_line_height(&lv_font_montserrat_16));   // one line, dotted when longer
-    w.srcInfo = label(src, "", &lv_font_montserrat_10, C_MUTED);
-    lv_label_set_long_mode(w.srcInfo, LV_LABEL_LONG_DOT);
-    lv_obj_set_flex_grow(w.srcInfo, 1);
-    lv_obj_set_style_pad_bottom(w.srcInfo, 2, 0);
-
-    // Content.
-    w.content = box(w.root);
-    lv_obj_set_width(w.content, lv_pct(100));
-    lv_obj_set_flex_grow(w.content, 1);
-    lv_obj_set_style_pad_hor(w.content, 8, 0);
-    lv_obj_set_flex_flow(w.content, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(w.content, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(w.content, 4, 0);
-
-    // Actions.
-    lv_obj_t* acts = box(w.root);
-    lv_obj_set_size(acts, lv_pct(100), 26);
-    lv_obj_set_style_pad_hor(acts, 8, 0);
-    row(acts, 4, LV_FLEX_ALIGN_CENTER);
-    for (int i = 0; i < 4; ++i) {
-        w.actBtn[i] = button(acts, "", &w.actLbl[i], &lv_font_montserrat_14);
-        lv_obj_add_event_cb(w.actBtn[i], actionClicked, LV_EVENT_CLICKED, (void*)(intptr_t)i);
-    }
-
-    // Tabs.
-    lv_obj_t* tabs = box(w.root);
-    lv_obj_set_size(tabs, lv_pct(100), 32);
-    lv_obj_set_style_pad_hor(tabs, 8, 0);
-    row(tabs, 4, LV_FLEX_ALIGN_CENTER);
-    for (int i = 0; i < kTabButtons; ++i) {
-        w.tabBtn[i] = button(tabs, kTabLabel[i], &w.tabLbl[i], &lv_font_montserrat_10);
-        lv_obj_add_event_cb(w.tabBtn[i], tabClicked, LV_EVENT_CLICKED, (void*)(intptr_t)i);
-    }
-
-    // A message over the content's bottom.
-    w.toast = label(w.root, "", &lv_font_montserrat_14, C_TEXT);
-    lv_obj_add_flag(w.toast, LV_OBJ_FLAG_FLOATING);
-    bg(w.toast, 0x23262C);
-    lv_obj_set_style_radius(w.toast, 4, 0);
-    lv_obj_set_style_pad_hor(w.toast, 8, 0);
-    lv_obj_set_style_pad_ver(w.toast, 3, 0);
-    lv_obj_align(w.toast, LV_ALIGN_BOTTOM_MID, 0, -68);
-    show(w.toast, false);
-
-    buildOverlay();
+    s_screen = lv_obj_create(parent);
+    lv_obj_remove_style_all(s_screen);
+    lv_obj_remove_flag(s_screen, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(s_screen, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_bg_color(s_screen, lv_color_hex(C_BG), 0);
+    lv_obj_set_style_bg_opa(s_screen, LV_OPA_COVER, 0);
+    s_zone[kZTop].obj = zone(s_screen, 0, kTopH, drawZone, &s_zone[kZTop]);
+    s_zone[kZHead].obj = zone(s_screen, kTopH, kHeadH, drawZone, &s_zone[kZHead]);
+    s_content = zone(s_screen, kContentY, kContentH, drawContent, nullptr);
+    s_zone[kZKeys].obj = zone(s_screen, kContentY + kContentH, kKeysH, drawZone, &s_zone[kZKeys]);
+    s_zone[kZTabs].obj = zone(s_screen, 240 - kTabsH, kTabsH, drawZone, &s_zone[kZTabs]);
+    s_overlay = zone(s_screen, 0, 240, drawOverlay, nullptr);
+    lv_obj_add_flag(s_overlay, LV_OBJ_FLAG_HIDDEN);
 
     // The encoder: one object, always editing, so a turn is a key here.
-    w.input = box(w.root);
-    lv_obj_add_flag(w.input, LV_OBJ_FLAG_FLOATING);
-    lv_obj_set_size(w.input, 1, 1);
-    lv_obj_add_flag(w.input, LV_OBJ_FLAG_SCROLLABLE);
+    s_input = lv_obj_create(s_screen);
+    lv_obj_remove_style_all(s_input);
+    lv_obj_set_size(s_input, 1, 1);
+    lv_obj_add_flag(s_input, LV_OBJ_FLAG_SCROLLABLE);
     s_group = lv_group_create();
-    lv_group_add_obj(s_group, w.input);
-    lv_obj_add_event_cb(w.input, onEncoderKey, static_cast<lv_event_code_t>(LV_EVENT_KEY | LV_EVENT_PREPROCESS), nullptr);
-    lv_obj_add_event_cb(w.input, onEncoderLong, LV_EVENT_LONG_PRESSED, nullptr);
+    lv_group_add_obj(s_group, s_input);
+    lv_obj_add_event_cb(s_input, onEncoderKey, static_cast<lv_event_code_t>(LV_EVENT_KEY | LV_EVENT_PREPROCESS), nullptr);
+    lv_obj_add_event_cb(s_input, onEncoderLong, LV_EVENT_LONG_PRESSED, nullptr);
     if (lv_indev_t* nav = crosspad_gui::getGuiPlatform().getNavigationEncoder()) {
         s_prevGroup = lv_indev_get_group(nav);
         lv_indev_set_group(nav, s_group);
     }
-    lv_group_focus_obj(w.input);
+    lv_group_focus_obj(s_input);
     lv_group_set_editing(s_group, true);
 
     s_backToken = crosspad_gui::ui_back_push(onPowerBack, nullptr);
@@ -2025,10 +2198,11 @@ lv_obj_t* lv_CreateBeatFlow(lv_obj_t* parent, App*) {
         crosspad::getPadManager().registerPadLogic(kPadLogicName, s_padLogic);
     }
     u.ledsStale = true;
-    setTab(kTabDrums);   // "Jeden klik w BĘBNY i grasz": start where the playing is
+    applyPads();
     s_timer = lv_timer_create(tick, kTickMs, nullptr);
+    tick(nullptr);
     std::printf("[BeatFlow] ready\n");
-    return w.root;
+    return s_screen;
 }
 
 void lv_DestroyBeatFlow(lv_obj_t* root) {
@@ -2037,8 +2211,10 @@ void lv_DestroyBeatFlow(lv_obj_t* root) {
         s_timer = nullptr;
     }
     if (s_engine) cmd(CmdType::Stop);
+    if (s_player) s_player->master().releaseFx();
     if (s_ui->tab == kTabRec && tools()) tools()->releaseInput();
     s_ui->tab = kTabDrums;
+    s_ui->focus = Ref{};
     crosspad_gui::ui_back_remove(s_backToken);
     s_backToken = 0;
     if (lv_indev_t* nav = crosspad_gui::getGuiPlatform().getNavigationEncoder()) lv_indev_restore_group(nav, s_prevGroup);
@@ -2046,7 +2222,9 @@ void lv_DestroyBeatFlow(lv_obj_t* root) {
         lv_group_delete(s_group);
         s_group = nullptr;
     }
-    w = Widgets{};
+    for (Zone& z : s_zone) z = Zone{};
+    s_screen = s_input = s_content = s_overlay = nullptr;
+    s_contentKey = s_overlayKey = 0;
     if (root) lv_obj_delete_async(root);
 }
 

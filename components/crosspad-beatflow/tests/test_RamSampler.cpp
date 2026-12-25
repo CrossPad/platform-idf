@@ -118,3 +118,47 @@ TEST_CASE("RamSampler: a held note loops until its release, then fades out", "[b
     s.render(out.data(), 512, gain);
     CHECK(s.active() == 0);
 }
+
+TEST_CASE("RamSampler: a pad changed in the kit leaves the others sounding", "[beatflow]") {
+    std::vector<int16_t> a(4000, 10000), b(4000, 10000), c(4000, 10000);
+    SampleBuf ba{a.data(), 4000, 1, 44100}, bb{b.data(), 4000, 1, 44100}, bc{c.data(), 4000, 1, 44100};
+    SoundSet one, two;
+    one.pad[0].buf = &ba;
+    one.pad[1].buf = &bb;
+    two = one;
+    two.pad[1].buf = &bc;
+    RamSampler s;
+    s.publish(kDrums, &one);
+    s.trigger(kDrums, 0, 127, 0);
+    s.trigger(kDrums, 1, 127, 0);
+    float out[128] = {};
+    const float gain[RamSampler::kTracks] = {1, 1, 1, 1};
+    s.render(out, 64, gain);
+    CHECK(s.active() == 2);
+    s.publish(kDrums, &two);
+    s.render(out, 64, gain);
+    CHECK(s.active() == 1);
+    CHECK(s.acked(kDrums) == &two);
+}
+
+TEST_CASE("RamSampler: a pad's mix is its own", "[beatflow]") {
+    std::vector<int16_t> a(4000, 16000);
+    SampleBuf ba{a.data(), 4000, 1, 44100};
+    SoundSet set;
+    set.pad[0].buf = set.pad[1].buf = &ba;
+    RamSampler s;
+    s.publish(kDrums, &set);
+    s.setPadMix(1, PadMix{50, -50, 0});
+    const float gain[RamSampler::kTracks] = {1, 1, 1, 1};
+    auto last = [&](uint8_t pad, int c) {
+        s.stopAll();
+        s.trigger(kDrums, pad, 127, 0);
+        float out[256] = {};
+        s.render(out, 128, gain);
+        return out[254 + c];
+    };
+    const float full = last(0, 0);
+    CHECK(full > 0.4f);
+    CHECK(std::fabs(last(1, 0) - full / 2) < 0.01f);   // half as loud, all left
+    CHECK(std::fabs(last(1, 1)) < 0.01f);
+}

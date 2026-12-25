@@ -11,7 +11,7 @@
 
 namespace beatflow {
 
-enum class ChopMode : uint8_t { Equal16 = 0, Equal8, Auto, Count };
+enum class ChopMode : uint8_t { Equal16 = 0, Equal8, Auto, Hand, Count };
 
 struct Slices {
     static constexpr int kMax = 16;
@@ -27,7 +27,10 @@ struct Slices {
 void chopEqual(uint32_t frames, uint8_t n, Slices& out);
 /// A cut at each of the (up to 15) strongest attacks after the start.
 void chopAuto(const SampleBuf& buf, Slices& out);
+/// Hand (cut on the pads while it plays) has no cuts of its own: as Equal16.
 void chop(const SampleBuf& buf, ChopMode mode, Slices& out);
+/// A take for a pad: the silence before and after it goes, its peak to -1 dB.
+void trimTake(SampleBuf& buf);
 /// Moves slice @p i's start by @p delta frames, kept between its neighbours
 /// (slice 0 included: the sample's start can move in too).
 void moveCut(Slices& s, int i, int32_t delta);

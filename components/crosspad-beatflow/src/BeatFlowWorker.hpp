@@ -15,6 +15,7 @@
 #include "beatflow/BeatPlayer.hpp"
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -33,12 +34,16 @@ public:
     // ── requests (the LVGL thread) ───────────────────────────────────────
     void scanLists();
     void loadKit(int index);
+    /// A sound of its own on drum pad @p pad; @p take: just recorded, so trimmed.
+    void loadPad(uint8_t pad, const std::string& path, bool take);
     /// @p track: kBass (from View::basses) or kPitch (from View::pitches).
     void loadInstrument(uint8_t track, int index);
     /// A WAV, or a Slicer kit's kit.json with the cuts it was saved with.
     void loadSample(const std::string& path);
     void rechop(ChopMode mode);
     void moveCut(int slice, int32_t frames);
+    /// The cuts made by hand.
+    void setCuts(const Slices& cuts);
     void clearSample();
     /// @p meta: what the screen owns (name, scale, root, levels); the rest is filled in.
     /// @p quiet: an autosave, which only speaks when it fails.
@@ -47,7 +52,7 @@ public:
     void exportBeat(const BeatMeta& meta, uint8_t seq);
     /// MIX → ZAMROŹ: @p track of sequence @p seq to audio; the result comes
     /// back in View::frozen (the screen hands it to the engine).
-    void freeze(uint8_t track, uint8_t seq);
+    void freeze(uint8_t track, uint8_t seq, const PadMix (&pads)[kPads]);
     /// A freeze the engine no longer holds: its memory back.
     void releaseFrozen(const FrozenAudio* f);
 
@@ -59,6 +64,9 @@ public:
         std::vector<ListEntry> kits, basses, pitches, samples, beats;
         int      kit = -1, bass = -1, pitch = -1;
         std::string kitName, sampleName;
+        uint16_t ownPads = 0;           ///< pads with a sound over the kit's
+        std::string padName[kPads];     ///< what they are called
+        uint32_t padsRev = 0;           ///< moves with every one of them
         bool     hasSample = false;
         float    sampleSeconds = 0;
         ChopMode chopMode = ChopMode::Equal16;
@@ -95,6 +103,10 @@ private:
     bool doLoadSample(const std::string& path, const Slices* cuts, ChopMode mode);
     void doRechop(ChopMode mode);
     void doMoveCut(int slice, int32_t frames);
+    void doSetCuts(const Slices& cuts);
+    struct PadJob { uint8_t pad; std::string path; bool take; };
+    bool doLoadPad(const PadJob& job, const std::string& name);
+    void publishDrums(int next);
     void doClearSample();
     void doSave(const BeatMeta& meta, bool quiet);
     void doOpen(const std::string& folder);
@@ -118,16 +130,21 @@ private:
     int      reqKit_ = -1, reqBass_ = -1, reqPitch_ = -1, reqSlice_ = 0;
     int32_t  reqCutFrames_ = 0;
     ChopMode reqChop_ = ChopMode::Equal16;
+    Slices   reqCuts_;
+    std::vector<PadJob> reqPads_;
     std::string reqSample_, reqFolder_;
     BeatMeta reqMeta_;
     bool     reqQuiet_ = false;
     uint8_t  reqSeq_ = 0;
+    PadMix   reqMix_[kPads];
     uint8_t  reqFreezeTrack_ = 0, reqFreezeSeq_ = 0;
     static constexpr int kMaxRetired = 8;
     const FrozenAudio* retired_[kMaxRetired] = {};
     // Sounds (the worker's own).
-    SampleBuf drumBuf_[SoundSet::kSounds];
-    SoundSet  drums_;
+    std::unique_ptr<SampleBuf> drumBuf_[SoundSet::kSounds];
+    SoundSet  drums_[2];                ///< the one the render has, and the next
+    int       drumsAt_ = 0;
+    std::string padFrom_[SoundSet::kSounds];   ///< an own pad's file, once it is in the beat's folder
     SampleBuf noteBuf_[2][SoundSet::kSounds];   ///< 808, PITCH
     SoundSet  notes_[2];
     SampleBuf sampleBuf_;

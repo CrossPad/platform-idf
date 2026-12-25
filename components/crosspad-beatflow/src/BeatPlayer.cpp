@@ -19,6 +19,7 @@ void BeatPlayer::setRate(uint32_t rate) {
     rate_ = rate ? rate : 44100;
     e_.setSampleRate(rate_);
     s_.setOutputRate(rate_);
+    m_.setRate(rate_);
 }
 
 void BeatPlayer::setLevel(uint8_t track, float level) {
@@ -54,11 +55,14 @@ void BeatPlayer::stream(uint8_t track, const int16_t* pcm, uint32_t offset, uint
 void BeatPlayer::render(float* out, uint32_t frames) {
     for (uint8_t t = 0; t < kTracks; ++t) gainNow_[t] = level_[t].load(std::memory_order_relaxed);
     out_ = out;
+    const uint32_t at = e_.position();
     e_.process(frames);
     out_ = nullptr;
     float gain[kTracks];
     for (uint8_t t = 0; t < kTracks; ++t) gain[t] = e_.audible(t) ? gainNow_[t] : 0.0f;
     s_.render(out, frames, gain);
+    idle_ = e_.position() == at ? idle_ + frames : 0;
+    m_.process(out, frames, e_.beatFrames(), idle_ ? idle_ : at);
     uint8_t n = s_.active();
     if (clickLeft_) {
         ++n;

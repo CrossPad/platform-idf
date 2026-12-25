@@ -97,6 +97,14 @@ struct FrozenAudio {
     uint8_t  seq = 0, track = 0;
 };
 
+/// A drum pad's own place in the mix (MIX → PADY), over what its kit says.
+struct PadMix {
+    uint8_t level = 100;   ///< percent, 0..150
+    int8_t  pan   = 0;     ///< -50..50
+    int8_t  semis = 0;     ///< -12..12
+};
+constexpr uint8_t kPadLevelMax = 150;
+
 struct ChainStep {
     uint8_t seq     = 0;
     uint8_t repeats = 1;
