@@ -19,7 +19,7 @@ FetchContent_MakeAvailable(Catch2)
 
 set(MAIN_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set(CORE_DIR ${MAIN_DIR}/../components/crosspad-core)
-set(PLATFORM_DIR ${MAIN_DIR}/../components/crosspad-platform-idf)
+set(PLATFORM_DIR ${MAIN_DIR}/../components/crosspad-platform-base)
 
 add_executable(hil_text_tests
     test_hil_text.cpp
@@ -98,7 +98,7 @@ if(NOT MSVC)
     target_link_options(surface_map_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
-# The settings write queue (crosspad-platform-idf/NvsWriteQueue.cpp): the part
+# The settings write queue (crosspad-platform-base/NvsWriteQueue.cpp): the part
 # of the store's deferral that is pure policy, so the cooldown, the read-back,
 # the erase and the retry rules are pinned without a board and without NVS.
 add_executable(nvs_write_queue_tests

@@ -4,7 +4,6 @@
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_timer.h"
-#include "CrosspadPlatform.hpp"
 
 static const char* TAG = "STM32_MIDI_TRANSPORT";
 /* Bytes from the STM that did not fit the parser stream buffer (PAD_STATS sbuf_drop). */

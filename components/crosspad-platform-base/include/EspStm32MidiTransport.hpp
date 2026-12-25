@@ -9,6 +9,13 @@
 #include "freertos/task.h"
 #include "freertos/stream_buffer.h"
 #include "EspStm32MidiPlatform.hpp"
+#include "crosspad/protocol/IStm32Transport.hpp"
+
+namespace crosspad {
+/// What write() sends through: the firmware defines it, one object for every
+/// sender on the link.
+IStm32Transport& getStm32Transport();
+}
 
 BEGIN_MIDI_NAMESPACE
 

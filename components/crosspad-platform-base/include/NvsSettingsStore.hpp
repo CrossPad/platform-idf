@@ -5,7 +5,7 @@
 #include "esp_log.h"
 #include "crosspad/settings/IKeyValueStore.hpp"
 
-namespace crosspad { class NvsWriteQueue; }   // components/crosspad-platform-idf/NvsWriteQueue.hpp
+namespace crosspad { class NvsWriteQueue; }   // components/crosspad-platform-base/NvsWriteQueue.hpp
 
 class NvsSettingsStore : public crosspad::IKeyValueStore {
 public:
@@ -37,7 +37,7 @@ public:
     void saveI16(const char* ns, const char* key, int16_t value);
     int16_t readI16(const char* ns, const char* key, int16_t defaultVal);
 
-    // ---- the write queue (see components/crosspad-platform-idf/NvsWriteQueue.hpp) ----
+    // ---- the write queue (see components/crosspad-platform-base/NvsWriteQueue.hpp) ----
 
     /// Values the queue holds that are not on flash yet.
     static unsigned queuePending();

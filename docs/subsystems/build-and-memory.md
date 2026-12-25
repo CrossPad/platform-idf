@@ -65,7 +65,8 @@ Each bullet is a decision with the measurement that forced it. The rule that fol
   LVGL (Settings list 1.91 µs/px against 2.05 at `-O2` everywhere; its themes,
   observer and text entry widgets stay at `-Os`, 2.2 kB) and the USB
   audio path — bridge, UAC, TinyUSB, `crosspad-platform-idf` (but its
-  per-file list of non-RT files), mixer; at `-Os` a UAC2 loopback glitched
+  per-file list of non-RT files; the STM MIDI transport is in
+  `crosspad-platform-base`), mixer; at `-Os` a UAC2 loopback glitched
   ~10×/s. 256 kB free. Keep `crosspad-core` off that list: it costs a 64 kB
   page (141 kB free), too little for the explorer.
   The image is also built `-fno-ipa-sra` (top-level `CMakeLists.txt`): GCC's

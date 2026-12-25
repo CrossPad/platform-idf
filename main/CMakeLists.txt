@@ -1,3 +1,7 @@
+# The crosspad-* components that are not apps. A new one goes here and into
+# tools/twin_source_id.cmake (crosspad-pc's CMakeLists.txt keeps its own list).
+set(CROSSPAD_INFRA_COMPONENTS "^crosspad-(core|gui|platform-idf|platform-base)$")
+
 # Include app-specific CMakeLists.txt
 include(${CMAKE_CURRENT_LIST_DIR}/app/CMakeLists.txt)
 
@@ -20,7 +24,7 @@ set(CROSSPAD_FW_IMAGE_APPS "")
 foreach(_list ${_crosspad_app_lists})
     get_filename_component(_dir "${_list}" DIRECTORY)
     get_filename_component(_name "${_dir}" NAME)
-    if(_name MATCHES "^crosspad-(core|gui|platform-idf)$")
+    if(_name MATCHES "${CROSSPAD_INFRA_COMPONENTS}")
         continue()
     endif()
     crosspad_fw_app_in_image(_in_image "${_dir}")
@@ -52,9 +56,7 @@ foreach(_dir ${_app_comp_dirs})
     get_filename_component(_name "${_dir}" NAME)
     # An uninitialized submodule is an empty folder, not a component.
     if(EXISTS "${_dir}/CMakeLists.txt" AND
-       NOT _name STREQUAL "crosspad-core" AND
-       NOT _name STREQUAL "crosspad-gui" AND
-       NOT _name STREQUAL "crosspad-platform-idf")
+       NOT _name MATCHES "${CROSSPAD_INFRA_COMPONENTS}")
         list(APPEND APP_COMPONENT_REQUIRES "${_name}")
     endif()
 endforeach()
@@ -406,11 +408,9 @@ set_source_files_properties(${_core_dir}/src/sampler/SampleStore.cpp
 # sequences' card writer (a task that wakes every 500 ms), the song engine's
 # and the sample tools' board glue (their workers' card and NVS work; the
 # render's hooks are one-line forwards to core, which is -Os anyway), the
-# settings' NVS store, the engine arena's allocator (kit loads, rings), the
-# LED strip (the worker's frame, every 10 ms at most), the Buffer setting's
-# port (a choice applied from Settings or a verb, the render parked
-# meanwhile), the event bus and the haptics driver (both -Os while they lived
-# in core). Not CrosspadPlatform.cpp or PitchedKitPort.cpp: they construct the
+# engine arena's allocator (kit loads, rings), the Buffer setting's port (a
+# choice applied from Settings or a verb, the render parked meanwhile) and the
+# haptics driver. Not CrosspadPlatform.cpp or PitchedKitPort.cpp: they construct the
 # sampler, metronome, USB-input and pitched nodes, so the inline mix() of
 # those nodes is compiled in them.
 idf_component_get_property(_mixer_dir crosspad-mixer COMPONENT_DIR)
@@ -419,9 +419,8 @@ set_source_files_properties(${_mixer_dir}/src/MixerApp.cpp ${_mixer_dir}/src/Mix
     DIRECTORY ${_mixer_dir} PROPERTIES COMPILE_OPTIONS -Os)
 idf_component_get_property(_pidf_dir crosspad-platform-idf COMPONENT_DIR)
 set_source_files_properties(${_pidf_dir}/EspBleMidi.cpp ${_pidf_dir}/SequenceStorePort.cpp
-    ${_pidf_dir}/SongEnginePort.cpp ${_pidf_dir}/SampleToolsPort.cpp ${_pidf_dir}/NvsSettingsStore.cpp
-    ${_pidf_dir}/engine_arena.cpp ${_pidf_dir}/EspLedStrip.cpp ${_pidf_dir}/AudioBufferPort.cpp
-    ${_pidf_dir}/EspEventBus.cpp ${_pidf_dir}/Drv2605Driver.cpp
+    ${_pidf_dir}/SongEnginePort.cpp ${_pidf_dir}/SampleToolsPort.cpp
+    ${_pidf_dir}/engine_arena.cpp ${_pidf_dir}/AudioBufferPort.cpp ${_pidf_dir}/Drv2605Driver.cpp
     DIRECTORY ${_pidf_dir} PROPERTIES COMPILE_OPTIONS -Os)
 
 # Every verb runs inside hil_control_handle_cdc()'s frame, on the main task's
