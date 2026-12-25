@@ -14,8 +14,9 @@ void services_menu_up();
 /** A download or the install after it runs: no firmware may be started. */
 bool services_downloading();
 
-/** A firmware is about to be started: a check for updates ends, given a
- *  second, so the restart does not cut its write to the card. */
+/** A firmware is about to be started: a check for updates gets a second to
+ *  end, one in the background is told to, so the restart does not cut a write
+ *  to the card. */
 void services_stop();
 
 /** For hosts.cpp: the firmware updates are looked for, copies in RAM. */
