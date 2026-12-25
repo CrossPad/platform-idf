@@ -16,6 +16,6 @@
   "apps_only": true,
   "home": "list",
   "apps": {
-    "instructions": { "track": "pinned", "commit": "9d29fb87e4dbe1f7222dba549efa28d050e7dd62" }
+    "instructions": { "track": "pinned", "commit": "f8dce472178b564d814955ab68ad5a7e976b7229" }
   }
 }

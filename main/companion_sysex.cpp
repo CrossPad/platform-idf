@@ -12,9 +12,14 @@
 
 #include "esp_attr.h"
 #include "BleControlMailbox.hpp"
+#include "card_feed.h"
 #include "hil_control.h"
 #include "motion_stream.h"
+#include "crosspad-gui/twin/remote_input.h"
+#include "crosspad-gui/twin/state_feed.h"
 #include "crosspad-gui/twin/twin_mirror.h"
+#include "crosspad/live/CardWire.hpp"
+#include "crosspad/live/InputWire.hpp"
 #include "crosspad/protocol/SysExProtocol.h"
 #include <atomic>
 #include <cstring>
@@ -66,6 +71,9 @@ void companion_sysex_set_wake(void (*wake)(void)) { s_wake = wake; }
 
 void companion_sysex_receive(const uint8_t *args, unsigned len)
 {
+    // The message handler hands over the inside of the frame; the card channel's parser wants it whole.
+    if (args[0] == crosspad::live::kCardSub) { card_feed_receive(args - 3, len + 4); return; }
+    if (args[0] == crosspad::live::kInputSub) { crosspad_gui::remote_input::receive(args - 3, len + 4); return; }
     if (!s_send || len < 2 || (args[0] != kSubRequest && args[0] != kSubNotify)) return;
     // A notify is never answered, not even with an error: a busy mailbox drops it.
     const bool quiet = args[0] == kSubNotify;
@@ -77,6 +85,8 @@ void companion_sysex_receive(const uint8_t *args, unsigned len)
      * page opened, every time. */
     if (quiet && n == 8 && std::memcmp(args + 1, "MOTION ", 7) == 0) { motion_stream_enable(args[8] == '1'); return; }
     if (quiet && n == 6 && std::memcmp(args + 1, "TWIN ", 5) == 0) { twin_mirror_enable(args[6] == '1'); return; }
+    if (quiet && n == 5 && std::memcmp(args + 1, "STATE", 5) == 0) { crosspad_gui::state_feed::again(); return; }
+    if (quiet && n == 5 && std::memcmp(args + 1, "DRAFT", 5) == 0) { crosspad_gui::state_feed::draft(); return; }
     if (n > kMaxRequest) { if (!quiet) send_reply("ERR request_too_long\r\n"); return; }
     uint8_t line[kMaxRequest + 1];
     std::memcpy(line, args + 1, n);

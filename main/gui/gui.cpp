@@ -33,6 +33,7 @@
 #include "crosspad/platform/PlatformServices.hpp"
 #include "crosspad/song/SongSounds.hpp"
 #include "crosspad-gui/components/ui_modal.h"
+#include "live_feed.h"
 #include "lv_async_safe.h"
 
 using crosspad::AppRegistry;
@@ -257,6 +258,8 @@ lv_obj_t * LoadMainScreen(lv_obj_t * parent) {
     lv_async_call([](void *) { mixer_state_save_deferred(); }, nullptr);
 #endif
     if (CROSSPAD_FW_STANDALONE_APP[0]) lv_async_call(start_standalone_app, nullptr);
+
+    live_feed_start();
 
     lvgl_port_unlock();
 

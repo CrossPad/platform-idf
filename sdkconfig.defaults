@@ -123,7 +123,8 @@ CONFIG_LV_USE_CUSTOM_MALLOC=y
 CONFIG_LV_USE_CLIB_SPRINTF=y
 CONFIG_LV_USE_CLIB_STRING=y
 CONFIG_LV_COLOR_DEPTH_24=y
-CONFIG_LV_FONT_FMT_TXT_LARGE=y
+# 16 bytes a glyph instead of 8, for fonts over 1 MB or glyphs over 255 px: 15 kB of the slot for nothing.
+# CONFIG_LV_FONT_FMT_TXT_LARGE is not set
 CONFIG_LV_FONT_MONTSERRAT_10=y
 CONFIG_LV_FONT_MONTSERRAT_14=y
 CONFIG_LV_FONT_MONTSERRAT_16=y
@@ -236,3 +237,7 @@ CONFIG_HEAP_TRACING_STACK_DEPTH=4
 CONFIG_ULP_COPROC_ENABLED=y
 CONFIG_ULP_COPROC_TYPE_RISCV=y
 CONFIG_ULP_COPROC_RESERVE_MEM=4096
+
+# No IPv6: with autoconfiguration off and no call for a link-local address the
+# board never had one, and the code was 14 kB of the app slot.
+# CONFIG_LWIP_IPV6 is not set
