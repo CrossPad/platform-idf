@@ -36,7 +36,7 @@ const char* knownName(const char* kit) {
     return nullptr;
 }
 
-bool shown(const FwSlotInfo& s) { return s.state != FwSlotState::Empty && strcmp(s.kit, kLauncherKit) != 0; }
+bool shown(const FwSlotInfo& s) { return holdsImage(s) && strcmp(s.kit, kLauncherKit) != 0; }
 bool shown(const CardFw& c) { return c.ok && c.kit[0] && strcmp(c.kit, kLauncherKit) != 0; }
 
 /* Which of two slots with the same kit its row is. */
@@ -228,6 +228,17 @@ void padNext(LauncherFw* fw, size_t count, size_t index) {
     fw[index].pad = next;
 }
 
+/* Writing slot `s` with `kit` would leave no firmware with a home screen. */
+static bool lastMain(const FwSlotInfo slots[2], uint8_t s, const char* kit) {
+    return shown(slots[s]) && fw_kit_is_main(slots[s].kit) && !fw_kit_is_main(slots[1 - s].kit) && !fw_kit_is_main(kit);
+}
+
+bool mayInstall(const FwSlotInfo slots[2], uint8_t lastGood, const char* kit, char slot) {
+    if (slot != 'A' && slot != 'B') return false;
+    const uint8_t s = slot - 'A';
+    return s != lastGood && !slots[s].running && !lastMain(slots, s, kit);
+}
+
 Target installTarget(const FwSlotInfo slots[2], uint8_t lastGood, const char* kit) {
     Target best{0, nullptr};
     int bestRank = 99;
@@ -237,7 +248,7 @@ Target installTarget(const FwSlotInfo slots[2], uint8_t lastGood, const char* ki
         if (s == lastGood || slot.running) continue;
         const bool holds = shown(slot);
         const bool home = holds && fw_kit_is_main(slot.kit);
-        if (home && !fw_kit_is_main(slots[1 - s].kit) && !fw_kit_is_main(kit)) {
+        if (lastMain(slots, s, kit)) {
             blocker = slot.kit;
             continue;
         }

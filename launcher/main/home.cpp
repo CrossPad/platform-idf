@@ -27,6 +27,7 @@
 #include "home_model.hpp"
 #include "lv_async_safe.h"
 #include "prefs.h"
+#include "services.h"
 #include "stm32_hal_init.h"
 #include "wifi_ui.h"
 
@@ -97,10 +98,12 @@ struct Ui {
     bool jobRuns = false;
     bool jobAsked = false;       ///< Install: app_main has not answered yet
     char jobWhy[FW_INSTALL_ERROR_LEN] = "";
+    bool cancelLate = false;     ///< Download: asked to stop when it no longer could
     Job consent;                 ///< waits for a yes
     bool startAsked = false;
 
     Option options[kOptionsMax];
+    struct { char kit[crosspad::kFwKitMax], version[crosspad::kFwPkgVersionMax]; } store[crosspad::kFwCatalogKits];   ///< the page's rows
 
     LauncherUpdateInfo info;     ///< as the page has it
     char infoChecked[32] = "", infoNote[64] = "";
@@ -251,9 +254,13 @@ bool start_slot(char slot, bool byItself)
 void job_tick()
 {
     if (!s->jobRuns) return;
+    /* The page waits for the end of what it asked to stop; it goes on instead. */
+    if (s->cancelLate) launcher_download_update(launcher::installOf(FwInstallPhase::Verifying, 0, ""));
+    s->cancelLate = false;
     char why[96] = "";
     LauncherDownload d = job_now(why, sizeof(why));
     const bool done = d.stage == LauncherDownloadStage::Done, failed = d.stage == LauncherDownloadStage::Failed;
+    if (done && s->job.thenStart && services_downloading()) return;   // the job's task is about to end
     if (done && s->job.thenStart) d.why = "Starting...";
     launcher_download_update(d);
     if (!done && !failed) return;
@@ -265,8 +272,7 @@ void job_tick()
 
 void job_cancel(void *)
 {
-    /* Too late when it says no: the page goes on with what the job does. */
-    fw_updater_download_cancel();
+    s->cancelLate = !fw_updater_download_cancel();
 }
 
 void job_retry(void *)
@@ -283,6 +289,7 @@ void job_run(bool openPage)
     s->jobRuns = true;
     s->jobWhy[0] = '\0';
     s->jobAsked = false;
+    s->cancelLate = false;
     if (s->job.kind == Job::Kind::Install) {
         Order o{Order::Kind::Install, s->job.slot, false, {}};
         copy(o.text, s->job.pkg);
@@ -498,7 +505,7 @@ void on_options(const LauncherFw &shown, void *)
     /* The others there are: in the second slot, then on the card. */
     char label[48];
     for (const FwSlotInfo &slot : s->slots) {
-        if (slot.state == FwSlotState::Empty || slot.label == row.slot || strcmp(slot.kit, fw.id)) continue;
+        if (!launcher::holdsImage(slot) || slot.label == row.slot || strcmp(slot.kit, fw.id)) continue;
         snprintf(label, sizeof(label), "Start %s", slot.version);
         Option &o = add(opt_start, label, slot.state == FwSlotState::RolledBack ? "did not start" : "ready");
         o.slot = slot.label;
@@ -510,7 +517,7 @@ void on_options(const LauncherFw &shown, void *)
         if (!named_by_slot(p.pkg)) ++onCard;
         bool there = !p.ok || !compareVersionText(p.version, fw.version) || !strcmp(p.pkg, row.newPkg);
         for (const FwSlotInfo &slot : s->slots)
-            there |= slot.state != FwSlotState::Empty && !strcmp(slot.kit, fw.id) && !compareVersionText(slot.version, p.version);
+            there |= launcher::holdsImage(slot) && !strcmp(slot.kit, fw.id) && !compareVersionText(slot.version, p.version);
         if (there || cardRows == 6) continue;
         ++cardRows;
         snprintf(label, sizeof(label), "Start %s", p.version);
@@ -540,14 +547,13 @@ void on_updates(void *);
 
 void store_pressed(void *user)
 {
+    /* By name: the catalog may have been loaded again since the page opened. */
+    const auto &row = s->store[(uintptr_t)user];
     const crosspad::FwStore *store = fw_view_data_store();
-    const auto packed = (uintptr_t)user;
-    if (!store || (packed >> 8) >= store->kitCount) return;
-    const crosspad::FwStoreKit &k = store->kits[packed >> 8];
-    if ((packed & 0xFF) >= k.count) return;
-    LauncherFw fw = made_up(k.displayName);
-    copy(fw.id, k.kit);
-    download(fw, k.versions[packed & 0xFF].version, false, false);
+    const crosspad::FwStoreKit *k = store ? crosspad::fwStoreFind(*store, row.kit) : nullptr;
+    LauncherFw fw = made_up(k ? k->displayName : row.kit);
+    copy(fw.id, row.kit);
+    download(fw, row.version, false, false);
 }
 
 void on_store(void *)
@@ -562,7 +568,9 @@ void on_store(void *)
         rows[i].value = k.versions[found[i].version].version;
         rows[i].sub = k.tier == crosspad::FwTier::Community ? "Community" : k.author;
         rows[i].pressed = store_pressed;
-        rows[i].user = (void *)(uintptr_t)(found[i].kit << 8 | found[i].version);
+        rows[i].user = (void *)(uintptr_t)i;
+        copy(s->store[i].kit, k.kit);
+        copy(s->store[i].version, k.versions[found[i].version].version);
     }
     const LauncherFw title = made_up("Get more apps");
     if (n) return launcher_options_open(title, rows, n);
@@ -801,13 +809,22 @@ bool home_post(const Order &o)
 
 bool home_order(Order &out, uint32_t waitMs) { return xQueueReceive(s_orders, &out, pdMS_TO_TICKS(waitMs)) == pdTRUE; }
 
+void home_starting()
+{
+    lvgl_port_lock(0);
+    s->startAsked = true;
+    lvgl_port_unlock();
+}
+
 void home_start_failed(const char *why)
 {
     lvgl_port_lock(0);
     s->startAsked = false;
-    launcher_pages_close();
-    launcher_home_resume();
-    tell(made_up("Not started"), "It did not start", why);
+    if (!s->jobRuns) {   // refused because of a job, whose page goes on
+        launcher_pages_close();
+        launcher_home_resume();
+        tell(made_up("Not started"), "It did not start", why);
+    }
     lvgl_port_unlock();
 }
 

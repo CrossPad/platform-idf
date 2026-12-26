@@ -24,6 +24,7 @@
 #include "fw_slots.h"
 #include "fw_updater.h"
 #include "home.h"
+#include "home_model.hpp"
 #include "power_gate.h"
 #include "screen.h"
 #include "services.h"
@@ -81,8 +82,8 @@ static const char *start(uint8_t slot, StartBy by)
             return why;
         }
         NvsSettingsStore::queueFlushWait("start", 400);   // before the settings are read for the package
-        if (by == StartBy::Person) fw_slot_clear_rollback(slot_letter(slot));   // asked for: tried again
-        if (!fw_switch_prepare(s_settingsOf < 2 ? slot_letter(s_settingsOf) : 0, slot_letter(slot), &why)) {
+        if (!fw_switch_prepare(s_settingsOf < 2 ? slot_letter(s_settingsOf) : 0, slot_letter(slot),
+                               by == StartBy::Person, &why)) {
             printf("LAUNCHER: slot %c refused: %s\n", slot_letter(slot), why);
             return why;
         }
@@ -135,10 +136,11 @@ static void print_status()
     printf("LAUNCHER: updates state=%s progress=%u kit=%s running=%s latest=%s err=%s\n",
            fw_updater_state_name(fw_updater_state()), fw_updater_progress(), services_kit(), services_version(),
            latest[0] ? latest : "-", err[0] ? err : "-");
-    printf("LAUNCHER: wifi state=%u internal_free=%lu internal_low=%lu screen_stack_free=%lu\n", wifi_link_state(),
+    printf("LAUNCHER: wifi state=%u internal_free=%lu internal_low=%lu screen_stack_free=%lu main_stack_free=%lu\n",
+           wifi_link_state(),
            (unsigned long)esp_get_free_internal_heap_size(),
            (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
-           s_screen ? (unsigned long)screen_stack_free() : 0ul);
+           s_screen ? (unsigned long)screen_stack_free() : 0ul, (unsigned long)uxTaskGetStackHighWaterMark(nullptr));
 }
 
 static void print_catalog()
@@ -157,10 +159,16 @@ static void command(const char *line)
 {
     char kit[FWU_KIT_LEN], version[FWU_VERSION_LEN], slot[2], refusal[FWU_ERROR_LEN] = "";
     if (sscanf(line, "start %1[AB]", slot) == 1) {
-        start((uint8_t)(slot[0] - 'A'), StartBy::Person);
+        if (s_screen) home_starting();
+        const char *why = start((uint8_t)(slot[0] - 'A'), StartBy::Person);
+        if (s_screen) home_start_failed(why);
     } else if (sscanf(line, "install %15s %23s %1[AB]", kit, version, slot) == 3) {
+        FwSlotInfo slots[2];
+        fw_slots_get(slots);
         if (slot[0] == slot_letter(s_lastGood))
             printf("LAUNCHER: install refused: slot %c is the one to fall back to\n", slot[0]);
+        else if (!launcher::mayInstall(slots, s_lastGood, kit, slot[0]))
+            printf("LAUNCHER: install refused: slot %c has the only main firmware\n", slot[0]);
         else if (fw_updater_download_start(kit, version, true, slot[0], refusal, sizeof(refusal)))
             printf("LAUNCHER: installing %s %s into slot %c\n", kit, version, slot[0]);
         else
@@ -193,6 +201,16 @@ static void watch_updater()
     print_status();
 }
 
+/* The STM counts idle time by its own inputs and would switch the board off
+ * under a long download. */
+static void keep_awake()
+{
+    static uint32_t told = 0;
+    if (!services_downloading() || now_ms() - told < 30000) return;
+    told = now_ms();
+    stm32_i2c_write_u8(REG_CMD_USER_ACTIVITY, 1);
+}
+
 [[noreturn]] static void menu(const LauncherDecision &d)
 {
     static const char *const kCause[] = {"none", "user", "crash", "watchdog", "launcher_failed", "trial_failed",
@@ -213,6 +231,7 @@ static void watch_updater()
             command(line);
         }
         watch_updater();
+        keep_awake();
         Order o;
         if (home_order(o, 20)) obey(o);
     }
@@ -249,6 +268,7 @@ static void watch_updater()
         }
         if (line) command(line);
         watch_updater();
+        keep_awake();
         vTaskDelay(pdMS_TO_TICKS(20));
     }
 }
@@ -275,18 +295,17 @@ extern "C" void app_main(void)
 
     bsp_display_reset_early();   // the panel settles while the services start
     services_start(d.slot < 2 ? d.slot : d.rec.lastGood);
-    const bool panel = screen_start();
-    if (d.outcome == Outcome::InstallSelf) {
-        /* Only now: a launcher that cannot bring up what it needs must not
-         * take the place of one that can. */
-        printf("LAUNCHER: on trial in slot %c, installing itself\n", slot_letter(self));
-        if (panel) printf("LAUNCHER: not installed: %d\n", (int)boot_handover_install_self());
-        else printf("LAUNCHER: not installed: no display\n");
-    }
-    if (panel) {
+    if (screen_start()) {
         home_open(d);
         screen_light(true);
         s_screen = true;
+    }
+    if (d.outcome == Outcome::InstallSelf) {
+        /* Only now, with the home drawn: a launcher that cannot bring up what it
+         * needs must not take the place of one that can. */
+        printf("LAUNCHER: on trial in slot %c, installing itself\n", slot_letter(self));
+        if (s_screen) printf("LAUNCHER: not installed: %d\n", (int)boot_handover_install_self());
+        else printf("LAUNCHER: not installed: no display\n");
     }
     boot_handover_launcher_menu_up();
     services_menu_up();

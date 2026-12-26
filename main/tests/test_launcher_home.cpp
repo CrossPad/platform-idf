@@ -337,6 +337,35 @@ TEST_CASE("where a package is written") {
     }
 }
 
+TEST_CASE("a firmware that came over USB, which the registry never heard of, counts like any other") {
+    Home h;
+    h.slots[0] = slot('A', FwSlotState::Empty, "full", "v1.2.3");
+    h.in.lastSlot = 0;
+    h.build();
+    REQUIRE(h.n == 1);
+    CHECK(h["full"].ready);
+    CHECK(h.row("full").slot == 'A');
+
+    SECTION("a game does not go over it") {
+        CHECK(installTarget(h.slots, kNoSlot, "doom").slot == 'B');
+        const FwSlotInfo s[2] = {h.slots[0], slot('B', FwSlotState::Confirmed, "doom", "1.0.0")};
+        const Target t = installTarget(s, 1, "pong");
+        CHECK(t.slot == 0);
+        REQUIRE(t.blocker);
+        CHECK(std::string(t.blocker) == "full");
+    }
+}
+
+TEST_CASE("a slot named by a person follows the same rules") {
+    const FwSlotInfo s[2] = {slot('A', FwSlotState::Empty, "full", "v1.2.3"),
+                             slot('B', FwSlotState::Confirmed, "doom", "1.0.0")};
+    CHECK_FALSE(mayInstall(s, 1, "pong", 'A'));     // the only main firmware
+    CHECK_FALSE(mayInstall(s, 1, "pong", 'B'));     // the one to fall back to
+    CHECK(mayInstall(s, 1, "full", 'A'));
+    CHECK(mayInstall(s, 0, "pong", 'B'));
+    CHECK_FALSE(mayInstall(s, 0, "pong", 'C'));
+}
+
 TEST_CASE("the Store lists what is not here") {
     crosspad::FwStore store{};
     storeKit(store, "zed", "Zed", {{"1.0.0", kStable}}, crosspad::FwTier::Community);

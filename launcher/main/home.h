@@ -30,6 +30,8 @@ bool home_order(Order &out, uint32_t waitMs);
 /** For wifi_ui.cpp too. */
 bool home_post(const Order &o);
 
+/** A start that comes from the console: nothing else begins on the pages. */
+void home_starting();
 /* The answers, from app_main's task. */
 void home_start_failed(const char *why);
 void home_install_answer(bool started, const char *why);

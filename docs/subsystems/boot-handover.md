@@ -57,7 +57,7 @@ partition, NVS. Then the STM link with its heartbeat, the wake gate, `boot_hando
   between launcher and firmware, two flash erases each time. A crash before `app_main()` is not counted; the
   trial in a slot is what keeps such a launcher out.
 - NVS is never erased by the launcher. Without NVS it starts a firmware.
-- **Its own update** goes through a slot: the new launcher starts there on trial, reaches its menu state, confirms
+- **Its own update** goes through a slot: the new launcher starts there on trial, reaches its menu state, with the home drawn, confirms
   itself, copies itself to `0xC60000`, reads it back, erases otadata, restarts. A power cut while copying copies
   again, up to 8 starts of any cause, then the firmware in the other slot starts. `boot_handover_launcher_menu_up()` comes after the copy, or a copy that crashes has no way out.
 - A launcher image is known by its project name, `CrossPadLauncher...`; it is never started as a firmware.
@@ -96,9 +96,13 @@ firmware is answered in `launcher/main/hosts.cpp` (`net_host`, `fw_host`), as `m
   offered on the options page only. A firmware on the card is installed first, then started.
 - An install goes to a slot that is not `last_good`. A game is refused one that holds the only main firmware
   (`fw_main_kit.h`): with a game as `last_good`, that firmware has to be started once first. The Store downloads to the card and touches no slot; the Updates page installs.
-- No start while a slot is written or a download runs (`services_downloading()`). A download can be cancelled until
-  its install begins.
-- `status` prints free internal RAM, its lowest and what is left of the LVGL task's stack.
+- A firmware that came over USB has no state in the registry; `holdsImage()` goes by what is in the slot.
+- No start while a slot is written or a download runs (`services_downloading()`), and the STM is told every 30 s
+  that somebody is there, or its idle timer would switch the board off. A download can be cancelled until its
+  install begins.
+- A person who starts a firmware that did not start tries it with the settings it left in NVS, not with its
+  package's older ones (`fw_switch_prepare()`, `again`).
+- `status` prints free internal RAM, its lowest and what is left of the stacks of LVGL's task and `app_main()`.
 - `LAUNCHER: boot ...`, `LAUNCHER: starting slot ...` and `LAUNCHER: on trial in slot ...` are printed at any log
   level: crosspad-hil tells the restarts of a launcher from a crash loop by them. Changing them means changing
   `crosspad_hil/knowledge/markers.yaml`.

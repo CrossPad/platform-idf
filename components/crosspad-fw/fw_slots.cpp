@@ -778,7 +778,7 @@ bool fw_switch_request(char slot, const char **error) { return switch_to(slot, f
 
 bool fw_recovery_switch(const char **error) { return switch_to(FW_SLOT_OTHER, true, error); }
 
-bool fw_switch_prepare(char from, char to, const char **error)
+bool fw_switch_prepare(char from, char to, bool again, const char **error)
 {
     OpLockGuard guard;
     auto refuse = [&](const char *why) { if (error) *error = why; return false; };
@@ -795,13 +795,14 @@ bool fw_switch_prepare(char from, char to, const char **error)
     /* A board flashed over USB: the registry never heard of a firmware that
      * runs all the same, and nothing of it is running here to say so. */
     const bool empty = target.state == FwSlotState::Empty && !target.version[0];
-    if (const char *why = start_refusal(target, empty, false)) return refuse(why);
+    if (const char *why = start_refusal(target, empty, again)) return refuse(why);
 
     const bool none = from != 'A' && from != 'B';
     const FwSlotInfo &leaving = slots[from == 'B' ? 1 : 0];
     const FwSwitchPlan plan = fw_switch_plan(none, from == to, leaving.state);
     if (plan.save) export_settings(leaving);
     if (plan.take) note_switch(target);
+    if (again) fw_slot_clear_rollback(to);   // after the plan: Installed would say it has not run yet
     return true;
 }
 
