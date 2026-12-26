@@ -558,6 +558,24 @@ soloed channels (`MIXSOLO: ch=0` or `ch=-`), `MIX_SOLO ch 0|1` sets one, and
 level (`SPEAKERS: on=0 level=10`); `SPEAKERS 0|1 [pct]` sets them as the switch
 and the slider do, so a test that walked the UI can put them back.
 
+**Sidechain ducking** (crosspad-mixer 0.23.0). A channel is the *key*
+(the kick), a *duck* channel (bass, pads), or neither; the key channels'
+audio, taken before their mute and fader, pulls the duck channels down in the
+same render pass. One detector for the desk: above the threshold
+(default -30 dB) the duck gain follows the key dB for dB, no deeper than the
+depth (default 12 dB), with a 2 ms attack and a 180 ms release; the gain
+ramps per 8 frames, so there are no steps. A channel that is both key and duck
+is not ducked by itself. The roles and the detector are kept with the desk
+(`scKey`/`scDuck` per channel and a `sidechain` object, only written when a
+channel uses it). Set in the Mixer from a channel's window (Sidechain:
+off / key / duck, Duck above, Depth, Release); the strip's line shows
+`sc key` / `sc duck`. `MIX_SC` over CDC reports
+(`MIXSC: key=3 duck=1,2 thr=-30.0 depth=12.0 atk=2.0 rel=180 gain=0.251`,
+gain the deepest duck since the last `MIX_SC`), `MIX_SC ch off|key|duck` sets
+a channel, `MIX_SC PARAM thrDb depthDb atkMs relMs` the detector. A freeze
+(`renderOnly`) does not duck. A duck left on the desk changes what an audio
+test measures, as a solo does; `bench.py` does not check it yet.
+
 **From an audio track.** Arrange's audio track has MONITOR in its
 input sheet (a long press on its header, crosspad-arrange 0.22.0): the input it
 records heard live or not. It goes through core's `IInputMonitor`
