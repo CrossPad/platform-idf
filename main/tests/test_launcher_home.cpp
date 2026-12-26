@@ -390,7 +390,10 @@ TEST_CASE("a firmware that keeps the board is started only with a way back") {
     CHECK(wayBack(true, "doom", studio) == WayBack::PowerUp);
     CHECK(wayBack(true, "doom", empty('A')) == WayBack::PowerUp);
     CHECK(wayBack(false, "doom", studio) == WayBack::Pad16);
-    CHECK(wayBack(false, "doom", slot('A', FwSlotState::Empty, "full", "v1.2.3")) == WayBack::Pad16);   // came over USB
+    // Came over USB and has not run since: pad 16's recovery refuses a slot the registry does not know.
+    CHECK(wayBack(false, "doom", slot('A', FwSlotState::Empty, "full", "v1.2.3")) == WayBack::MainFirst);
+    CHECK(wayBack(false, "doom", slot('A', FwSlotState::Installed, "full", "1.2.3")) == WayBack::Pad16);
+    CHECK(wayBack(false, "doom", slot('A', FwSlotState::Empty, "pong", "v1.0.0")) == WayBack::None);
     CHECK(wayBack(false, "doom", slot('A', FwSlotState::RolledBack, "full", "1.2.2")) == WayBack::None);
     CHECK(wayBack(false, "doom", slot('A', FwSlotState::Confirmed, "pong", "1.0.0")) == WayBack::None);
     CHECK(wayBack(false, "doom", empty('A')) == WayBack::None);

@@ -646,6 +646,22 @@ TEST_CASE("updater: checks held for a restart end quietly", "[fw][updater]") {
     CHECK(fw_updater_state() == FWU_AVAILABLE);
 }
 
+TEST_CASE("updater: a background check that is held leaves what is shown", "[fw][updater]") {
+    Updater u;
+    REQUIRE(check());
+    REQUIRE(fw_updater_state() == FWU_AVAILABLE);
+    w.at = [](const std::string& s) {
+        if (s == "fetch") fw_updater_hold_checks(true);
+    };
+    w.idle = true;
+    const int fetches = w.fetches;
+    fw_updater_set_boot_check(true);
+    fw_updater_launcher_ready();
+    CHECK(w.fetches == fetches + 1);
+    CHECK(fw_updater_state() == FWU_AVAILABLE);
+    fw_updater_hold_checks(false);
+}
+
 TEST_CASE("updater: a hold does not touch a download", "[fw][updater]") {
     Updater u;
     w.at = [](const std::string& s) {

@@ -241,8 +241,9 @@ WayBack wayBack(bool handsOver, const char* kit, const FwSlotInfo& other) {
     if (handsOver) return WayBack::PowerUp;
     if (fw_kit_is_main(kit)) return WayBack::OwnApp;
     // An image without a kit is older than pad 16's recovery.
-    const bool home = kit[0] && shown(other) && fw_kit_is_main(other.kit) && other.state != FwSlotState::RolledBack;
-    return home ? WayBack::Pad16 : WayBack::None;
+    if (!kit[0] || !shown(other) || !fw_kit_is_main(other.kit) || other.state == FwSlotState::RolledBack)
+        return WayBack::None;
+    return other.state == FwSlotState::Empty ? WayBack::MainFirst : WayBack::Pad16;
 }
 
 /* Writing slot `s` with `kit` would leave no firmware with a home screen. */

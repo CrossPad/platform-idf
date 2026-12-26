@@ -1,5 +1,6 @@
 #include "fw_http.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
@@ -22,7 +23,8 @@
 static const char* TAG = "fw_http";
 static constexpr int kTimeoutMs = 15000;
 /* A request that can be cancelled: how long each wait is between two looks at `cancel`. */
-static constexpr int kConnectSliceMs = 2000;
+static constexpr int kConnectSliceMs = 2000;      // the first connection's, each next one gets 1 s more ...
+static constexpr int kConnectSliceMaxMs = 4000;   // ... up to this
 static constexpr int kWaitSliceMs = 100;
 static constexpr int kHandshakePollMs = 10;
 static constexpr int64_t kUsPerMs = 1000;
@@ -56,15 +58,16 @@ static esp_err_t on_event(esp_http_client_event_t* e) {
     return ESP_OK;
 }
 
-/* The one place the device token is attached: FwHost::authHeader
+/* `connectMs`: an asynchronous client whose connection has that long to come up.
+ * The one place the device token is attached: FwHost::authHeader
  * answers only for a linked board and a URL under CROSSPAD_ACCOUNT_URL. */
 static esp_http_client_handle_t open_client(const char* url, FwHttpReply* r, esp_http_client_method_t method,
-                                            bool async = false) {
+                                            int connectMs = 0) {
     esp_http_client_config_t c = {};
     c.url = url;
     c.method = method;
-    c.timeout_ms = async ? kConnectSliceMs : kTimeoutMs;
-    c.is_async = async;
+    c.timeout_ms = connectMs ? connectMs : kTimeoutMs;
+    c.is_async = connectMs != 0;
     c.buffer_size = kRxBuffer;
     c.buffer_size_tx = kTxBuffer;
     c.event_handler = on_event;
@@ -132,15 +135,16 @@ static void finish(esp_http_client_handle_t h) {
  * null: out->err. The client's own connect returns only when it is up or has
  * failed; the asynchronous one returns after each step. It has two traps: a TCP
  * connection that is not up when its first call returns never will be (IDF
- * waits on an empty set from then on), so the client is made again; and reads
+ * waits on an empty set from then on), so the client is made again, with more
+ * time for a link where it takes long; and reads
  * from its non-blocking socket log an error for half a TLS record, so the
  * socket is an ordinary one once the handshake is done. http:// has no
  * asynchronous connect: it is waited for. */
 static esp_http_client_handle_t open_cancellable(const char* url, FwHttpReply* r, FwHttpCancel cancel) {
     const bool async = is_https(url);
     const int64_t until = now_ms() + kTimeoutMs;
-    for (;;) {
-        esp_http_client_handle_t h = open_client(url, r, HTTP_METHOD_GET, async);
+    for (int connectMs = kConnectSliceMs;; connectMs = std::min(connectMs + 1000, kConnectSliceMaxMs)) {
+        esp_http_client_handle_t h = open_client(url, r, HTTP_METHOD_GET, async ? connectMs : 0);
         if (!h) {
             r->err = ESP_ERR_NO_MEM;
             return nullptr;
@@ -148,7 +152,7 @@ static esp_http_client_handle_t open_cancellable(const char* url, FwHttpReply* r
         set_user_agent(h);
         const int64_t began = now_ms();
         r->err = esp_http_client_open(h, 0);
-        const bool up = now_ms() - began < kConnectSliceMs;
+        const bool up = now_ms() - began < connectMs;
         while (r->err == ESP_ERR_HTTP_EAGAIN && up && now_ms() < until && !cancel()) {
             vTaskDelay(pdMS_TO_TICKS(kHandshakePollMs));
             r->err = esp_http_client_open(h, 0);

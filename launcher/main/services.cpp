@@ -25,7 +25,7 @@ extern crosspad::CrosspadStatus status;
 static const char *TAG = "launcher";
 
 /* Longer than a connection that does not come up is waited for (fw_http.h). */
-static constexpr int kStopWaitMs = 4000;
+static constexpr int kStopWaitMs = 4500;
 
 /* A board with no firmware in its slots gets the one it is sold with. */
 static char s_kit[sizeof(FwSlotInfo::kit)] = "full";

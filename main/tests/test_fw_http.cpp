@@ -24,6 +24,7 @@ namespace {
 struct World {
     int64_t ms = 1000;
     int deadConnects = 0;       // so many clients whose TCP connection never comes up
+    int connectMs = 10;         // the others' take this long
     int handshakePolls = 3;     // steps before the handshake is done
     bool handshakeFails = false;
     bool answers = true;        // the server sends a status line
@@ -74,11 +75,12 @@ esp_http_client_handle_t esp_http_client_init(const esp_http_client_config_t* c)
 esp_err_t esp_http_client_set_header(esp_http_client_handle_t, const char*, const char*) { return ESP_OK; }
 esp_err_t esp_http_client_set_timeout_ms(esp_http_client_handle_t h, int ms) { h->timeoutMs = ms; return ESP_OK; }
 esp_err_t esp_http_client_open(esp_http_client_handle_t h, int) {
-    if (w->clients <= w->deadConnects) {
+    if (w->clients <= w->deadConnects || (!h->opened && w->connectMs > h->timeoutMs)) {
         w->ms += h->timeoutMs;
         return h->async ? ESP_ERR_HTTP_EAGAIN : ESP_ERR_HTTP_CONNECT;
     }
-    w->ms += 10;
+    w->ms += h->opened ? 10 : w->connectMs;
+    h->opened = true;
     if (h->async && h->polls++ < w->handshakePolls) return ESP_ERR_HTTP_EAGAIN;
     if (w->handshakeFails) return ESP_ERR_HTTP_CONNECT;
     if (w->answers) CHECK(write(w->fds[1], "H", 1) == 1);   // readable from here on
@@ -159,13 +161,18 @@ TEST_CASE("a connection that does not come up is made again", "[fw][http]") {
         CHECK(g.ok);
         CHECK(world.clients == 3);
     }
+    SECTION("with more time, on a link where it takes long") {
+        world.connectMs = 3500;
+        const Got g = get(true);
+        CHECK(g.ok);
+    }
     SECTION("for as long as a request may take") {
         world.deadConnects = 99;
         const Got g = get(true);
         CHECK_FALSE(g.ok);
         CHECK(g.reply.err == ESP_ERR_TIMEOUT);
         CHECK(world.ms > 15000);
-        CHECK(world.ms < 20000);
+        CHECK(world.ms < 21000);
     }
 }
 
@@ -183,7 +190,7 @@ TEST_CASE("a cancel ends each wait of a request", "[fw][http]") {
     World world;
     w = &world;
     int within = 300;
-    SECTION("the connection") { world.deadConnects = 99; within = 2100; }
+    SECTION("the connection") { world.deadConnects = 99; within = 4100; }
     SECTION("the handshake") { world.handshakePolls = 1 << 20; }
     SECTION("the answer") { world.answers = false; within = 2100; }
     SECTION("the body") { world.bodyStalls = 1 << 20; }

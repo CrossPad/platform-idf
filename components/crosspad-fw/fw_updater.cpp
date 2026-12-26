@@ -196,6 +196,11 @@ static bool held() { return s_job.kind == JobKind::Check && s_hold.load(); }
 /* The job is to end here: a check abandoned or held, or a download its user cancelled. */
 static bool stopped() { return cancelled() || held() || s_userCancel.asked(); }
 
+/* The end of such a check; a background one has shown nothing. */
+static void end_held() {
+    if (!s_job.background) set_state(FWU_IDLE);
+}
+
 /* What the card fill stops at: an abandoned check or a job a forget() outdated. */
 static bool abandoned() { return cancelled() || held() || stale(); }
 
@@ -417,7 +422,7 @@ static void end_attempt(bool failed) {
 static bool take_lease() {
     if (s_job.lease) return true;
     if (held()) {
-        set_state(FWU_IDLE);
+        end_held();
         return false;
     }
     if (wifi_link_acquire(kLeaseReason)) {
@@ -645,7 +650,7 @@ static void run_check() {
     if (!fetched || stopped()) {
         heap_caps_free(cat);
         end_attempt(true);
-        if (held()) set_state(FWU_IDLE);
+        if (held()) end_held();
         else if (cancelled()) ESP_LOGI(TAG, "background check abandoned: the board is in use");
         else if (!s_job.background) set_state(FWU_FAILED);
         return;
@@ -658,7 +663,7 @@ static void run_check() {
     crosspad::FwCatalogVersion update;
     const bool found = find_update(*cat, &update);
     heap_caps_free(cat);
-    if (held()) return set_state(FWU_IDLE);   // the settings writer must not start now
+    if (held()) return end_held();   // the settings writer must not start now
     {
         Lock l;
         if (stale()) return;   // a factory reset ran meanwhile: its result is not to be written back

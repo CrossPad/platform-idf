@@ -93,6 +93,7 @@ enum class WayBack : uint8_t {
     PowerUp,    ///< by itself, the firmware hands over
     Pad16,      ///< pad 16 held at power-up starts the main firmware in the other slot
     OwnApp,     ///< a main firmware from before the launcher: its Firmware app installs a newer one
+    MainFirst,  ///< pad 16 would refuse: the main firmware there came over USB and has not run since. Not started
     None,       ///< a game that keeps the board, and nothing to go back to: not started
 };
 /// @p other: what is in the other slot while it runs.

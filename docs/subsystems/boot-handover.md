@@ -109,9 +109,10 @@ firmware is answered in `launcher/main/hosts.cpp` (`net_host`, `fw_host`), as `m
   | marked | anything | starts it |
   | a main firmware (`fw_main_kit.h`) | anything | asks: its own Firmware app installs a newer one |
   | another kit | a main firmware that was not rolled back | asks: pad 16 held at power-up goes back to that one (`fw_recovery_switch()`) |
+  | another kit | a main firmware that came over USB and has not run since | refuses until that one was started once: the recovery finds "other slot is empty" |
   | another kit, or an image without a kit | anything else | refuses |
 
-  The countdown never starts one: the menu waits. The console's `start` does as it is told and prints a warning:
+  The countdown never starts one: the menu waits, also when the newer version in the other slot is the one. The console's `start` does as it is told and prints a warning:
   who has a console has USB. A charge wake is passed on without a look at the mark.
 - **Updates are looked for** of the firmware that ran last, else of what is in the slots (`updatesSlot()`): a main
   firmware before a game, the newer of two. Empty slots count as Studio 0.0.0.
@@ -119,8 +120,8 @@ firmware is answered in `launcher/main/hosts.cpp` (`net_host`, `fw_host`), as `m
   page says "checking" until the last has failed: the first requests after the radio has started stall now and then,
   here as in Studio, for a reason that is not known. Studio does not ask again.
 - A start ends a running check first (`services_stop()`, `fw_updater_hold_checks()`): the restart switches Wi-Fi off,
-  and a request still open then logs errors. It takes 0.1 s, up to 2 s while a connection does not come up. A name
-  lookup cannot be ended: after 4 s the start goes on, and the errors are logged.
+  and a request still open then logs errors. It takes 0.1 s, up to 4 s while a connection does not come up. A name
+  lookup cannot be ended: after 4.5 s the start goes on, and the errors are logged.
 - No start while a slot is written or a download runs (`services_downloading()`), and the STM is told every 30 s
   that somebody is there, or its idle timer would switch the board off. A download can be cancelled until its
   install begins.

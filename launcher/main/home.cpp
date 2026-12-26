@@ -287,6 +287,13 @@ void ask_way(const Job &job, launcher::WayBack way)
 {
     if (way == launcher::WayBack::None)
         return tell(job.fw, "Not started", "No way back from it without CrossPad Studio");
+    if (way == launcher::WayBack::MainFirst) {
+        const char *main = s->slots[job.slot == 'A' ? 1 : 0].kit;
+        const int m = find(main);
+        char why[64];
+        snprintf(why, sizeof(why), "Start %s once, then try again", launcherShortName(m >= 0 ? s->fw[m].name : main));
+        return tell(job.fw, "Not started", why);
+    }
     s->wayBack = job;
     LauncherRow rows[2];
     rows[0].text = "Back";
@@ -782,7 +789,7 @@ void tick(lv_timer_t *)
     if (was != now) {
         if (was == FWU_CHECKING) {
             s->checkFailed = now == FWU_FAILED;
-            if (!s->checkFailed) s->checkedAt = lv_tick_get() | 1;
+            if (!s->checkFailed && now != FWU_IDLE) s->checkedAt = lv_tick_get() | 1;
         } else if (now == FWU_CHECKING) {
             s->checkFailed = false;
         }
@@ -837,8 +844,12 @@ static void open_on_lvgl(void *arg)
         s->prefs.view = (uint8_t)view;
         home_post({Order::Kind::Save, 0, false, {}});
     };
+    /* The countdown's is the row's slot, which holds a newer version sometimes. */
+    bool counts = d.outcome == Outcome::MenuCountdown;
+    for (size_t i = 0; i < s->count; ++i)
+        if (s->fw[i].lastUsed && s->rows[i].slot) counts &= fw_slot_hands_over(s->rows[i].slot);
     LauncherBegin begin;
-    begin.how = d.outcome == Outcome::MenuCountdown ? LauncherOpened::PowerUp
+    begin.how = counts                              ? LauncherOpened::PowerUp
               : d.outcome == Outcome::DidNotStart   ? LauncherOpened::DidNotStart
                                                     : LauncherOpened::FromFirmware;
     LauncherModel m;
