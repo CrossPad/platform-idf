@@ -25,6 +25,7 @@
 #include "soc/rtc.h"
 
 #include "fw_host.h"
+#include "fw_main_kit.h"
 #include "fw_switch_plan.h"
 #include "stm32_hal_init.h"
 #include "NvsSettingsStore.hpp"
@@ -374,17 +375,6 @@ static void slot_store(char label, const char *pkgName, const uint8_t sha[32], F
     nvs_close(h);
 }
 
-/* The kits a recovery goes back to: the ones with a home screen. "lite" is
- * the kit minimal replaced; a slot may still hold it. */
-static constexpr const char *kFwMainKits[] = {"full", "minimal", "lite"};
-
-static bool is_main_kit(const char *kit)
-{
-    for (const char *k : kFwMainKits)
-        if (strcmp(kit, k) == 0) return true;
-    return false;
-}
-
 bool fw_slots_write_would_replace_main(char slot, char *mainKit, size_t mainKitLen)
 {
     const char label = resolve_slot(slot);
@@ -393,7 +383,7 @@ bool fw_slots_write_would_replace_main(char slot, char *mainKit, size_t mainKitL
     fw_slots_get(slots);
     const FwSlotInfo &target = slots[label == 'A' ? 0 : 1];
     const FwSlotInfo &stays  = slots[label == 'A' ? 1 : 0];
-    if (is_main_kit(stays.kit) || !is_main_kit(target.kit) || target.state == FwSlotState::Empty)
+    if (fw_kit_is_main(stays.kit) || !fw_kit_is_main(target.kit) || target.state == FwSlotState::Empty)
         return false;
     if (mainKit && mainKitLen) snprintf(mainKit, mainKitLen, "%s", target.kit);
     return true;
@@ -639,7 +629,7 @@ bool fw_install_start(const char *packageName, char slot, bool allowUnknownBuild
     /* From a game in the second slot the slot written is the main firmware's:
      * Quit and the pad-16 recovery would have nothing to go back to. With
      * neither running, one main firmware may take another's place. */
-    if (fw_slots_write_would_replace_main(target, nullptr, 0) && (running || !is_main_kit(pkg.kit))) {
+    if (fw_slots_write_would_replace_main(target, nullptr, 0) && (running || !fw_kit_is_main(pkg.kit))) {
         return refuse("would replace the main firmware: switch back to it first", true);
     }
 
@@ -762,8 +752,8 @@ static bool switch_to(char slot, bool recovery, const char **error)
     const FwSlotInfo &other   = slots[label == 'A' ? 0 : 1];
     const FwSlotInfo &running = slots[label == 'A' ? 1 : 0];
 
-    if (recovery && is_main_kit(running.kit))   return refuse("the main firmware is running");
-    if (recovery && !is_main_kit(other.kit))    return refuse("the other slot holds no main firmware");
+    if (recovery && fw_kit_is_main(running.kit))   return refuse("the main firmware is running");
+    if (recovery && !fw_kit_is_main(other.kit))    return refuse("the other slot holds no main firmware");
     if (const char *why = start_refusal(other, other.state == FwSlotState::Empty, recovery)) return refuse(why);
 
     if (running.running) export_settings(running);

@@ -19,6 +19,7 @@
 #include "esp_timer.h"
 
 #include "crosspad/fw/FwPackage.hpp"
+#include "fw_install_phase.h"
 #include "fw_library.h"
 
 using FwSlotState = crosspad::FwSlotState;
@@ -27,8 +28,6 @@ using FwSlotInfo = crosspad::FwSlotInfo;
 /** Where a slot is named: 'A', 'B', or this for the one not running. It names
  *  none where neither runs (the launcher), which is refused. */
 static constexpr char FW_SLOT_OTHER = 0;
-
-enum class FwInstallPhase : uint8_t { Idle, Verifying, Writing, Done, Failed };
 
 #define FW_INSTALL_ERROR_LEN 64
 
