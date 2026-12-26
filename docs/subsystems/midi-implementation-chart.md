@@ -24,7 +24,7 @@
 | Mode | 3 (OMNI ON, POLY) — no MTC, no MMC, no song messages |
 | Note range | 36–51 (`pad 0..15`, shifted by `stm.noteOffset`); the DAW Control app sends `base_note + pad` instead |
 | Polyphony | 16 pads; the sampler voices per kit (drums 12, pitch 4, native engine's own cap, see [sampler-engine.md](sampler-engine.md)) |
-| MIDI implementation | `main/midiCallbacks.cpp` (callbacks), `main/midi_kit_pc.cpp` (Program Change → kit), `main/host_midi.cpp` (Control Change → levels, host pad LEDs), `main/midi_clock.cpp` (clock), `main/audio_route_control.cpp` + `crosspad-core` `SysExProtocol.h` (the CrossPad frames) |
+| MIDI implementation | `main/midiCallbacks.cpp` (callbacks), `main/midi_kit_pc.cpp` (Program Change → kit), `main/host_midi.cpp` (Control Change → levels, host pad LEDs), `main/midi_clock.cpp` (clock), `main/imu_midi.cpp` + `crosspad-core` `ImuMidiMapper` (Motion MIDI, §3b), `main/audio_route_control.cpp` + `crosspad-core` `SysExProtocol.h` (the CrossPad frames) |
 
 **Three ways in, one behaviour:** USB MIDI (both USB profiles), the TRS jacks and
 the USB port of the STM32 bridge (relayed as raw MIDI, [trs-midi.md](trs-midi.md)),
@@ -39,7 +39,7 @@ not one cable.
 | Note on (9n) | **yes**, vel ≠ 0 | **yes** | Pads send note `36 + pad + noteOffset`, velocity from the hit's force (pressure-sensing: the harder the hit, the higher). A host's note is the pad it names through the same map and reaches the engine (`stm32NoteToPad`); with DAW Control running, notes go to the app instead |
 | Note off (8n) | **yes**, vel = 0 (pads), and 0x40 for a release the app reports | **yes** | A pad's release also closes the note; a held pad released by an app switch sends note-off first |
 | Key aftertouch / channel pressure (An / Dn) | **yes** when Pad MIDI Output → aftertouch is on; per-note aftertouch as poly aftertouch | **yes** (poly → pad pressure, `notifyPadPressure`) | Pressure while a pad is held, 0–127. Keypad feedback `AFTERTOUCH` makes the pad's LED follow it |
-| Pitch bend change (En) | no (no bend source on the board) | **yes** (forwarded per routing) | The sampler does not bend on it; a pitched kit's bends come from its own pads/inst |
+| Pitch bend change (En) | **yes** when a Motion MIDI slot is set to send it (§3b; off by default) — nothing else on the board bends | **yes** (forwarded per routing) | Sent as the full 14-bit range, centre when the board is still. The sampler does not bend on a received one; a pitched kit's bends come from its own pads/inst |
 
 ## 2 · Program change
 
@@ -53,17 +53,48 @@ not one cable.
 | CC | Sent | Recognized | Default value | Affected parameter / remarks |
 |---|---|---|---|---|
 | 0 Bank MSB | **yes** — with a kit announcement (§6b) | **yes** | 0 | Kit bank for the next Program Change (§2), then stays for that channel |
-| 1 | **yes** | no (not mapped) | — | The rotary encoder, detent 0..15 — the board emits it, it does not listen (CLAUDE.md, DAW Control) |
+| 1 | **yes** | no (not mapped) | — | The rotary encoder, detent 0..15, on channel 1 — the board emits it, it does not listen (CLAUDE.md, DAW Control). **Also Motion MIDI slot 1** when Motion MIDI is on: tilt front/back, 1..127 with 64 = level, on channel 1 by default (§3b) — the same controller and channel as the encoder, so give the slot another CC number when a host should tell the two apart |
 | 32 Bank LSB | no — an announcement never sends it | **yes** (reported) | 0 | Carried for the kit bank's sake; a 7-bit pair is all Program Change can ask for |
 | 48–63 (`ccPanBase` .. +15) | **yes** (the pads' left/right stream) | **yes** | 64 = centre | `stm.ccPanBase` default 48, one per pad: pad pan for the active pad logic. These are **consumed** as pad state, not treated as a controller — that band belongs to the pads ([midiCallbacks.cpp:624-633](../../main/midiCallbacks.cpp)) |
 | 64 | **yes** | no (not mapped) | — | The encoder's switch (sustain by convention); global to the board |
 | 7 (channel volume) | no | **yes** where mapped | channel 16 → the built-in speakers, in the hardware (0..100 % after the DAC) | `MIDI_CC SET <ch> 7 channel "<name>" \| output <i> \| hardware <i> \| pad <i>` points a CC at a mixer channel, a mixer bus, a codec output, or one pad's live level. The map is in RAM (which mixer channels exist depends on the kit and the song loaded: [sampler-engine.md](sampler-engine.md)), `MIDI_CC MAP` shows it with the board's current value, `MIDI_CC RESET` returns to the two shipped rules. A 7-bit value becomes a level on a hardware taper (`levelFrom7`, squared — half a fader is not half as loud), pinned by `main/tests/test_host_midi.cpp` |
 | 10 (pan) | no | **yes** where mapped | channel 1 → the sampler's balance | Same mechanism with `PAN` asked for at the end of the line: `MIDI_CC SET 1 10 channel "Sampler" PAN`; −1..+1 with unity at the centre |
-| 11 (expression) | no | no (forwarded only) | — | Not mapped by default; free for `MIDI_CC SET` |
-| anything else | no | forwarded per the routing flags | — | Nothing local; `MIDI_CC STATUS` counts what was unmapped, so "did it reach?" is a read, not a guess |
+| 11 (expression) | only as Motion MIDI slot 3, when that slot is switched on (§3b) | no (forwarded only) | — | Not mapped by default; free for `MIDI_CC SET` |
+| 74 | only as Motion MIDI slot 2, when Motion MIDI is on (§3b) | no (forwarded only) | — | Tilt left/right, 1..127 with 64 = level |
+| anything else | no, unless a Motion MIDI slot is set to that number (§3b: any CC 0–127) | forwarded per the routing flags | — | Nothing local; `MIDI_CC STATUS` counts what was unmapped, so "did it reach?" is a read, not a guess |
 
 No RPN, no NRPN, no registered parameters — nothing on this board is a
 parameter number space yet.
+
+## 3b · Motion MIDI (the board's own movement as controllers)
+
+**Off by default.** Switched on in Settings → Motion MIDI (or `IMU_MIDI 1` over
+CDC), the board's motion sensor drives up to four slots; each slot sends one
+Control Change or Pitch Bend stream. Read from the code
+(`crosspad-core` `ImuMidiSettings.hpp`, `ImuMidiMapper.cpp`, `main/imu_midi.cpp`),
+not captured on the wire.
+
+| Slot | On when Motion MIDI is switched on | Source | Sends | Full scale |
+|---|---|---|---|---|
+| 1 | **yes** | tilt front/back | CC 1 | ±45° |
+| 2 | **yes** | tilt left/right | CC 74 | ±45° |
+| 3 | no, until switched on | turn around Z (rate) | CC 11 | ±250 °/s |
+| 4 | no, until switched on | turn around X (rate) | Pitch Bend | ±250 °/s |
+
+- **Per slot, in Settings:** on/off, source (tilt front/back, tilt left/right,
+  turn X/Y/Z), Control Change or Pitch Bend, CC number 0–127, channel. The
+  channel slider reads 0–15 and is MIDI channel 1–16 on the wire; every slot
+  starts on channel 1. `IMU_MIDI SLOT <idx> <src> <tgt> <cc> <ch> <inv> <span>`
+  over CDC sets the same and also the direction and the full-scale span, and
+  `IMU` prints the table and `sent=`.
+- **Values:** a Control Change is 1..127 with 64 when the board is level (or not
+  turning); Pitch Bend is −8191..+8191 with 0 at rest. Motion past the span stays
+  at the end value.
+- **Rate:** at most 50 messages per second per slot, and only when the value
+  changed — a board lying still sends nothing. Switching Motion MIDI on sends
+  each active slot's current value once.
+- **Where it goes:** the same pad-output routing as the encoder and the pads
+  (§6b), on USB, the STM32 bridge and BLE alike.
 
 ## 4 · System exclusive (the CrossPad frames, manufacturer 0x7D)
 
@@ -130,6 +161,7 @@ that it behaves the way the chart says:
 |---|---|
 | Encoder | CC 1 (detent 0..15) and CC 64 (the switch), as the board's own playing — the path every outgoing CC uses |
 | Pads played at the board | notes and aftertouch, per the pad routing |
+| Motion MIDI, **only when switched on** (off by default) | CC 1 and CC 74 from tilt, and whatever the other slots are set to — Control Changes or Pitch Bend (§3b) |
 | **A level the board moved itself** | the mapped `(channel, CC)` again, with the value the board is at now — so a DAW's fader follows a person at the desk, or a handover. On by default, `MIDI_CC ECHO off` for a host that does not want it, `echoed=`/`echo=` in `MIDI_CC STATUS` as the record |
 | **The kit the board is on** | Bank Select MSB + Program Change for it, in the mode's own ordering — the pair `KIT_PC MAP` shows for that kit, so the map and the announcement are one language. Announced once at boot (a board waking up says where it is), on by default, `KIT_PC ECHO off` to silence it, `announced=`/`ann=` in `KITPC:` as the record. The LSB is not sent: neither mode reads it |
 | Where those bytes go | the board's pad-output routing (Settings → send2USB / send2STM / send2BLE), not one fixed port — a test listens on whichever door the routing uses |

@@ -54,6 +54,11 @@ target_include_directories(lv_async_safe_tests PRIVATE
 )
 target_link_libraries(lv_async_safe_tests PRIVATE Catch2::Catch2WithMain)
 
+# Motion MIDI's left/right tilt, measured from a board lying face up.
+add_executable(imu_midi_tilt_tests test_imu_midi_tilt.cpp)
+target_include_directories(imu_midi_tilt_tests PRIVATE ${MAIN_DIR}/include)
+target_link_libraries(imu_midi_tilt_tests PRIVATE Catch2::Catch2WithMain)
+
 # The MIDI library's parser as the board has it, header-only.
 add_executable(midi_parser_tests test_midi_parser.cpp)
 target_include_directories(midi_parser_tests SYSTEM PRIVATE ${MAIN_DIR}/../components/arduino_midi_library/src)
@@ -127,6 +132,7 @@ include(Catch)
 catch_discover_tests(hil_text_tests)
 catch_discover_tests(lv_async_safe_tests)
 catch_discover_tests(midi_parser_tests)
+catch_discover_tests(imu_midi_tilt_tests)
 catch_discover_tests(cdc_line_tests)
 catch_discover_tests(kit_pc_tests)
 catch_discover_tests(host_midi_tests)
