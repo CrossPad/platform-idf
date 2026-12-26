@@ -1,8 +1,8 @@
 # CrossPad Platform — ESP-IDF implementations of crosspad-core interfaces
+# (what a firmware without audio and Bluetooth needs too is in crosspad-platform-base)
 
 if(IDF_TARGET STREQUAL "esp32s3")
     set(PLATFORM_S3_SRCS
-        "EspStm32MidiTransport.cpp"
         "engine_arena.cpp"
         "UsbAudioPort.cpp"
         "PitchedKitPort.cpp"    # reads the SD card through the BSP mount
@@ -36,19 +36,15 @@ endif()
 
 idf_component_register(
     SRCS
-        "EspLedStrip.cpp"
         "EspClock.cpp"
         "EspImu.cpp"
         ${PLATFORM_S3_SRCS}
         "IdfAudioModule.cpp"
         "LatTrace.cpp"
         "CrosspadPlatform.cpp"
-        "NvsSettingsStore.cpp"
-        "NvsWriteQueue.cpp"    # the settings write queue: policy only, no ESP, host-tested
         "SamplePlayerAccess.cpp"
         "SequenceStorePort.cpp"
         "EspBleMidi.cpp"
-        "EspEventBus.cpp"
         "Drv2605Driver.cpp"
     INCLUDE_DIRS
         "include"
@@ -56,6 +52,7 @@ idf_component_register(
         ${PLATFORM_S3_EMBED}
     REQUIRES
         crosspad-core
+        crosspad-platform-base   # event bus, LED strip, STM MIDI transport, settings store
     PRIV_REQUIRES
         esp_event
         esp_timer

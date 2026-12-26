@@ -38,7 +38,7 @@ extern "C" esp_err_t bsp_display_brightness_set(int brightness_percent);
 
 extern lv_indev_t * indev_encoderTop;
 #ifdef BSP_BOARD_CROSSPAD_S3
-void app_arm_softoff_boot_gate();
+#include "power_gate.h"
 #endif
 
 class IdfGuiPlatform : public crosspad_gui::IGuiPlatform {
@@ -180,7 +180,7 @@ public:
 #ifdef BSP_BOARD_CROSSPAD_S3
         // Arm before the first command, independently of the STM UART IRQ. The
         // marker survives the ESP software reset when its own USB keeps power.
-        app_arm_softoff_boot_gate();
+        power_gate_arm();
         // Dialog calls sendPowerOff() 3× with delays; gracefully stop codecs
         // once before STM32 cuts 3.3V (~500ms after first command).
         static bool s_codecsStopped = false;

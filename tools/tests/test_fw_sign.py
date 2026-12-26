@@ -84,4 +84,4 @@ def test_committed_header_matches_the_public_keys_in_config():
     # never reach a commit: release images would then trust that key.
     pems = sorted((REPO / "config" / "fw_signing").glob("*.pub.pem"))
     expected = fw_sign.header_text([fw_sign.public_der(p) for p in pems])
-    assert (REPO / "main" / "fw_sign_pubkey.h").read_text() == expected
+    assert (REPO / "components" / "crosspad-fw" / "fw_sign_pubkey.h").read_text() == expected

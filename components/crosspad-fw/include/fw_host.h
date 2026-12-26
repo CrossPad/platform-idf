@@ -1,0 +1,58 @@
+/**
+ * @file fw_host.h
+ * @brief What crosspad-fw asks of the firmware it is built into.
+ *
+ * Each firmware defines one `const FwHost fw_host = {...}`: a constant in
+ * flash, so there is nothing to register and no order of init to get wrong.
+ * It also defines fw_image_desc_running() (its CPFI, fw_image_desc.h).
+ *
+ * Every hook but `project` may be null; what null means is said at each.
+ */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+struct FwHost {
+    /** The project name of the images this board's slots take: a package with
+     *  another one is refused (WrongProject). */
+    const char *project;
+
+    /** Between two pieces of a bulk read off the card, `weight` pieces long:
+     *  who plays from the card goes first. Null: nobody does. Any task. */
+    void (*cardYield)(uint32_t weight);
+
+    /** The Authorization header for a request to `url`, false for none; *gen
+     *  names the link it belongs to and comes back when the server refused it.
+     *  Null: no account. Any task. */
+    bool (*authHeader)(const char *url, char *out, size_t n, uint32_t *gen);
+    void (*authRejected)(uint32_t gen);
+
+    /** Why nothing may be installed just now, null when it may. Null: always.
+     *  On the installing task. */
+    const char *(*installRefusal)();
+    /** Playback that cannot run beside a flash write stops: true when it was
+     *  running, and engineResume() is owed. Both null: nothing to stop. On the
+     *  install task. */
+    bool (*enginePause)();
+    void (*engineResume)();
+
+    /** The kit and version updates are looked for. Null: the running image's.
+     *  A copy in RAM: asked from a PSRAM stack, which must not read flash. */
+    const char *(*updateKit)();
+    const char *(*updateVersion)();
+    /** Nobody is using the board, a check nobody asked for may run. Null: never.
+     *  Short and non-blocking: a worker job polls it. */
+    bool (*idle)();
+    /** The boot is still loading; the boot's check waits. Null: it is not. */
+    bool (*settling)();
+    /** This boot makes no checks of its own (network mode). Null: it does. */
+    bool (*noBackgroundChecks)();
+    /** A check finished: the newest update, "" for none. May write NVS. */
+    void (*latestChanged)(const char *version);
+};
+
+extern const FwHost fw_host;
+
+/** FwHost::cardYield. */
+void fw_card_yield(uint32_t weight);

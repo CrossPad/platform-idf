@@ -22,6 +22,7 @@
 #include "fw_download.h"
 #include "fw_gc.h"
 #include "fw_image_desc.h"
+#include "fw_slots.h"
 
 /* The companion's reply mailbox is 481 bytes; the whole FWCAT line, header
  * and CRLF included, stays within this. */
@@ -197,7 +198,7 @@ bool fw_updater_handle(const char* cmd, void (*reply)(const char*)) {
             *skip_spaces(p) != '\0') {
             reply("ERR FW_DOWNLOAD <kit> <version> [INSTALL]\r\n");
         } else {
-            reply_start(fw_updater_download_start(kit, version, install, refusal_buf(), FWU_ERROR_LEN), reply);
+            reply_start(fw_updater_download_start(kit, version, install, FW_SLOT_OTHER, refusal_buf(), FWU_ERROR_LEN), reply);
         }
         return true;
     }

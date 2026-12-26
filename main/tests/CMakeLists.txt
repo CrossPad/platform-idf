@@ -19,7 +19,7 @@ FetchContent_MakeAvailable(Catch2)
 
 set(MAIN_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set(CORE_DIR ${MAIN_DIR}/../components/crosspad-core)
-set(PLATFORM_DIR ${MAIN_DIR}/../components/crosspad-platform-idf)
+set(PLATFORM_DIR ${MAIN_DIR}/../components/crosspad-platform-base)
 
 add_executable(hil_text_tests
     test_hil_text.cpp
@@ -98,7 +98,7 @@ if(NOT MSVC)
     target_link_options(surface_map_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
-# The settings write queue (crosspad-platform-idf/NvsWriteQueue.cpp): the part
+# The settings write queue (crosspad-platform-base/NvsWriteQueue.cpp): the part
 # of the store's deferral that is pure policy, so the cooldown, the read-back,
 # the erase and the retry rules are pinned without a board and without NVS.
 add_executable(nvs_write_queue_tests
@@ -113,13 +113,39 @@ if(NOT MSVC)
 endif()
 
 # What a firmware download shows before its own first byte
-# (main/include/fw_dl_progress.h), header-only for exactly this test.
+# (components/crosspad-fw/include/fw_dl_progress.h), header-only for exactly this test.
 add_executable(fw_dl_progress_tests test_fw_dl_progress.cpp)
-target_include_directories(fw_dl_progress_tests PRIVATE ${MAIN_DIR}/include)
+target_include_directories(fw_dl_progress_tests PRIVATE ${MAIN_DIR}/../components/crosspad-fw/include)
 target_link_libraries(fw_dl_progress_tests PRIVATE Catch2::Catch2WithMain)
 if(NOT MSVC)
     target_compile_options(fw_dl_progress_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
     target_link_options(fw_dl_progress_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
+# The FFT's bit reversal lists (components/crosspad-platform-idf/BitRevSwaps.hpp),
+# header-only for exactly this test.
+add_executable(bit_rev_swaps_tests test_bit_rev_swaps.cpp)
+target_include_directories(bit_rev_swaps_tests PRIVATE ${MAIN_DIR}/../components/crosspad-platform-idf)
+target_link_libraries(bit_rev_swaps_tests PRIVATE Catch2::Catch2WithMain)
+if(NOT MSVC)
+    target_compile_options(bit_rev_swaps_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(bit_rev_swaps_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
+# Who runs after a reset, the launcher or a slot (components/boot_handover):
+# its decisions and the order of its writes, against a model of the stock
+# bootloader and with the power cut after every write.
+set(HANDOVER_DIR ${MAIN_DIR}/../components/boot_handover)
+add_executable(boot_handover_tests
+    test_boot_handover.cpp
+    ${HANDOVER_DIR}/src/logic.cpp
+    ${HANDOVER_DIR}/src/flow.cpp
+)
+target_include_directories(boot_handover_tests PRIVATE ${HANDOVER_DIR}/include)
+target_link_libraries(boot_handover_tests PRIVATE Catch2::Catch2WithMain)
+if(NOT MSVC)
+    target_compile_options(boot_handover_tests PRIVATE -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(boot_handover_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
 include(CTest)
@@ -133,3 +159,5 @@ catch_discover_tests(host_midi_tests)
 catch_discover_tests(surface_map_tests)
 catch_discover_tests(nvs_write_queue_tests)
 catch_discover_tests(fw_dl_progress_tests)
+catch_discover_tests(bit_rev_swaps_tests)
+catch_discover_tests(boot_handover_tests)

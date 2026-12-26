@@ -17,8 +17,8 @@
 #include "include/usb_host_profile.h"
 #include "include/net_mode.h"
 #include "include/net_mode_screen.h"
-#include "include/fw_library.h"
-#include "include/fw_slots.h"
+#include "fw_library.h"
+#include "fw_slots.h"
 #include "include/kit_convert_port.h"
 #include "include/host_midi.h"
 #include "include/ota_cdc.h"
@@ -69,17 +69,17 @@
 #include "crosspad/settings/ISettingsUI.hpp"
 #include "crosspad-gui/platform/IGuiPlatform.h"
 #include "include/host_info.h"
-#include "include/fw_updater.h"
+#include "fw_updater.h"
 #include "include/cp_account.h"
 #include "include/cp_remote.h"
-#include "include/fw_ui_state.h"
+#include "fw_ui_state.h"
 #include "include/wifi_verbs.h"
 #include "include/song_verbs.h"
 #include "include/mixer_verbs.h"
 #include "include/kit_verbs.h"
 #include "include/sampler_verbs.h"
 #include "include/sample_player_port.h"
-#include "include/wifi_creds.h"
+#include "wifi_creds.h"
 #include "include/lvgl_stats.h"
 
 #include "gui.h"
@@ -735,7 +735,7 @@ static FwInstallCmdArgs s_fw_install_cmd_args;
 static void fw_install_cmd_task(void *)
 {
     const char *error = nullptr;
-    if (fw_install_start(s_fw_install_cmd_args.name, s_fw_install_cmd_args.force, &error)) {
+    if (fw_install_start(s_fw_install_cmd_args.name, FW_SLOT_OTHER, s_fw_install_cmd_args.force, &error)) {
         cdc_reply(fw_install_stm_proto_older() ? "OK warn=stm_proto_older\r\n" : "OK\r\n");
     } else {
         /* From the call, not from the status: a refusal because another
@@ -807,7 +807,7 @@ static volatile bool s_fw_switch_cmd_busy = false;
 static void fw_switch_cmd_task(void *)
 {
     const char *error = nullptr;
-    if (fw_switch_request(&error)) {
+    if (fw_switch_request(FW_SLOT_OTHER, &error)) {
         cdc_reply("OK reboot=1\r\n");
         vTaskDelay(pdMS_TO_TICKS(200));
         esp_restart();

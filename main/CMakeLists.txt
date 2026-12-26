@@ -1,3 +1,7 @@
+# The crosspad-* components that are not apps. A new one goes here and into
+# tools/twin_source_id.cmake (crosspad-pc's CMakeLists.txt keeps its own list).
+set(CROSSPAD_INFRA_COMPONENTS "^crosspad-(core|gui|platform-idf|platform-base|net|fw)$")
+
 # Include app-specific CMakeLists.txt
 include(${CMAKE_CURRENT_LIST_DIR}/app/CMakeLists.txt)
 
@@ -20,7 +24,7 @@ set(CROSSPAD_FW_IMAGE_APPS "")
 foreach(_list ${_crosspad_app_lists})
     get_filename_component(_dir "${_list}" DIRECTORY)
     get_filename_component(_name "${_dir}" NAME)
-    if(_name MATCHES "^crosspad-(core|gui|platform-idf)$")
+    if(_name MATCHES "${CROSSPAD_INFRA_COMPONENTS}")
         continue()
     endif()
     crosspad_fw_app_in_image(_in_image "${_dir}")
@@ -52,9 +56,7 @@ foreach(_dir ${_app_comp_dirs})
     get_filename_component(_name "${_dir}" NAME)
     # An uninitialized submodule is an empty folder, not a component.
     if(EXISTS "${_dir}/CMakeLists.txt" AND
-       NOT _name STREQUAL "crosspad-core" AND
-       NOT _name STREQUAL "crosspad-gui" AND
-       NOT _name STREQUAL "crosspad-platform-idf")
+       NOT _name MATCHES "${CROSSPAD_INFRA_COMPONENTS}")
         list(APPEND APP_COMPONENT_REQUIRES "${_name}")
     endif()
 endforeach()
@@ -82,6 +84,8 @@ if(IDF_TARGET STREQUAL "esp32s3")
         "usb_host_hid.cpp"
     )
     set(MAIN_S3_REQUIRES
+        boot_handover
+        power_gate
         stm32_hal
         perfmon
         usb_device_uac
@@ -117,19 +121,8 @@ idf_component_register(
         "lvgl_stats.cpp"
         "file_transfer.cpp"
         "fw_assets_sync.cpp"
+        "fw_host.cpp"
         "fw_image_desc.c"
-        "fw_library.cpp"
-        "fw_slots.cpp"
-        "fw_catalog.cpp"
-        "fw_download.cpp"
-        "fw_store_files.cpp"
-        "fw_view_data.cpp"
-        "fw_view_service.cpp"
-        "fw_ui_state.cpp"
-        "fw_gc.cpp"
-        "fw_http.cpp"
-        "fw_updater.cpp"
-        "fw_verify.cpp"
         "fw_updater_verbs.cpp"
         "cp_account.cpp"
         "cp_remote.cpp"
@@ -146,8 +139,7 @@ idf_component_register(
         "hil_text.cpp"
         "host_info.cpp"
         "usb_host_profile.cpp"
-        "wifi_creds.cpp"
-        "wifi_link.cpp"
+        "net_host.cpp"
         "wifi_ping.cpp"
         "device_serial.cpp"
         "wifi_verbs.cpp"
@@ -166,17 +158,19 @@ idf_component_register(
         "usb_keyboard.cpp"
         "motion_stream.cpp"
         "lv_async_safe.cpp"
+        "lodepng_crc.c"
         "lvgl_mem_psram.c"
         "lvgl_flush_wake.c"
         "wrap_stats.c"
         "gui/ota_overlay.cpp"
         "gui/stm_fw_overlay.cpp"
         "gui/fw_flow_overlay.cpp"
+        "gui/fw_view_host.cpp"
         "gui/charge_overlay.cpp"
         "gui/usb_serial_prompt.cpp"
         "gui/usb_transfer_screen.cpp"
         "gui/net_mode_screen.cpp"
-        "gui/wifi_page.cpp"
+        "gui/wifi_page_opts.cpp"
         "gui/acct_pair_overlay.cpp"
         "gui/wifi_fallback.cpp"
         "main.cpp"
@@ -205,7 +199,9 @@ idf_component_register(
         arduino_midi_library
         bblanchon__ArduinoJson
         crosspad-core
+        crosspad-fw
         crosspad-gui
+        crosspad-net
         crosspad-platform-idf
         crosspad-sampler
         efuse
@@ -303,7 +299,8 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-u lv_realloc_core"
     "-u lv_free_core"
     "-u lv_mem_monitor_core"
-    "-u lv_mem_test_core")
+    "-u lv_mem_test_core"
+    "-u lodepng_crc32")   # lodepng_crc.c, for the same reason
 
 
 # Ensure tinyusb include directory is added
@@ -334,6 +331,9 @@ idf_component_get_property(_lvgl_lib lvgl__lvgl COMPONENT_LIB)
 # that includes lvgl.h, hence PUBLIC. A directory of its own, so no other
 # header of main/ becomes visible to them.
 target_include_directories(${_lvgl_lib} PUBLIC "${CMAKE_CURRENT_LIST_DIR}/lvgl_assert")
+
+# lodepng's checksum is lodepng_crc.c instead of its 8 kB of tables.
+target_compile_definitions(${_lvgl_lib} PRIVATE LODEPNG_NO_COMPILE_CRC)
 
 # The firmware is built for size (CONFIG_COMPILER_OPTIMIZATION_SIZE): code and
 # rodata run from a copy in PSRAM (SPIRAM_FETCH_INSTRUCTIONS / SPIRAM_RODATA),
@@ -404,11 +404,9 @@ set_source_files_properties(${_core_dir}/src/sampler/SampleStore.cpp
 # sequences' card writer (a task that wakes every 500 ms), the song engine's
 # and the sample tools' board glue (their workers' card and NVS work; the
 # render's hooks are one-line forwards to core, which is -Os anyway), the
-# settings' NVS store, the engine arena's allocator (kit loads, rings), the
-# LED strip (the worker's frame, every 10 ms at most), the Buffer setting's
-# port (a choice applied from Settings or a verb, the render parked
-# meanwhile), the event bus and the haptics driver (both -Os while they lived
-# in core). Not CrosspadPlatform.cpp or PitchedKitPort.cpp: they construct the
+# engine arena's allocator (kit loads, rings), the Buffer setting's port (a
+# choice applied from Settings or a verb, the render parked meanwhile) and the
+# haptics driver. Not CrosspadPlatform.cpp or PitchedKitPort.cpp: they construct the
 # sampler, metronome, USB-input and pitched nodes, so the inline mix() of
 # those nodes is compiled in them.
 idf_component_get_property(_mixer_dir crosspad-mixer COMPONENT_DIR)
@@ -417,9 +415,8 @@ set_source_files_properties(${_mixer_dir}/src/MixerApp.cpp ${_mixer_dir}/src/Mix
     DIRECTORY ${_mixer_dir} PROPERTIES COMPILE_OPTIONS -Os)
 idf_component_get_property(_pidf_dir crosspad-platform-idf COMPONENT_DIR)
 set_source_files_properties(${_pidf_dir}/EspBleMidi.cpp ${_pidf_dir}/SequenceStorePort.cpp
-    ${_pidf_dir}/SongEnginePort.cpp ${_pidf_dir}/SampleToolsPort.cpp ${_pidf_dir}/NvsSettingsStore.cpp
-    ${_pidf_dir}/engine_arena.cpp ${_pidf_dir}/EspLedStrip.cpp ${_pidf_dir}/AudioBufferPort.cpp
-    ${_pidf_dir}/EspEventBus.cpp ${_pidf_dir}/Drv2605Driver.cpp
+    ${_pidf_dir}/SongEnginePort.cpp ${_pidf_dir}/SampleToolsPort.cpp
+    ${_pidf_dir}/engine_arena.cpp ${_pidf_dir}/AudioBufferPort.cpp ${_pidf_dir}/Drv2605Driver.cpp
     DIRECTORY ${_pidf_dir} PROPERTIES COMPILE_OPTIONS -Os)
 
 # Every verb runs inside hil_control_handle_cdc()'s frame, on the main task's

@@ -615,7 +615,7 @@ jobs:
     outputs:
       published: ${{ steps.publish.outputs.published }}
     steps:
-      # For main/stm32_fw/stm32_fw.bin, main/fw_sign_pubkey.h and tools/;
+      # For main/stm32_fw/stm32_fw.bin, components/crosspad-fw/fw_sign_pubkey.h and tools/;
       # the app images come from the build job's artifacts. Full history for
       # the provenance check.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

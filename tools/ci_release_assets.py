@@ -17,7 +17,7 @@ crosspad.app's /api/device/catalog. CrossPad-<tag>-components.json is the commit
 of every submodule the default kit was built from: its cells' components.txt, the
 build job's `git submodule status` after the kit's profile was applied -- a
 branch-tracked app is past the tag's gitlinks by then. Every signature is checked
-against main/fw_sign_pubkey.h first: a release whose firmware could not verify its
+against components/crosspad-fw/fw_sign_pubkey.h first: a release whose firmware could not verify its
 own packages fails here.
 """
 import argparse
@@ -32,7 +32,7 @@ import fw_sign
 import make_fw_package
 
 REPO = Path(__file__).resolve().parent.parent
-HEADER = REPO / "main" / "fw_sign_pubkey.h"
+HEADER = REPO / "components" / "crosspad-fw" / "fw_sign_pubkey.h"
 PROFILE_DIR = REPO / "config" / "profiles"
 DEFAULT_KIT = "full"
 PACKAGE_FILES = (("CrossPad.bin", "{b}.bin"), ("assets.bin", "{b}-assets.bin"),
@@ -117,7 +117,7 @@ def build_release(tag: str, dist: Path, out: Path, cells: list[dict], key: Path,
             if manifest["version"].removeprefix("v") != version:
                 raise SystemExit(f"{kit} {rev}: image version {manifest['version']!r} is not the tag {tag!r}")
             if not fw_sign.verify_with_header(header, pkg / "manifest.json", (pkg / "manifest.sig").read_bytes()):
-                raise SystemExit(f"{kit} {rev}: no key in {header.name} (main/fw_sign_pubkey.h) verifies this "
+                raise SystemExit(f"{kit} {rev}: no key in {header.name} (components/crosspad-fw/fw_sign_pubkey.h) verifies this "
                                  "release's signature -- the firmware could not install its own packages")
             base = f"CrossPad-{tag}-{rev}-{kit}"
             for name, pattern in (*PACKAGE_FILES, ICON_FILE):

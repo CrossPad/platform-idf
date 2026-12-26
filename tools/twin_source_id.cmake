@@ -13,7 +13,7 @@
 # Only what is compiled: C/C++ sources and headers, CMake files; not docs, tests, host
 # tools, hidden dirs (a stray review file must not make a twin "wrong"). What goes in:
 #   * every components/crosspad-* with a CMakeLists.txt, except crosspad-platform-idf
-#     (the board's own layer, not in the twin);
+#     and -base, crosspad-net, crosspad-fw (the board's own layers, not in the twin's id);
 #   * main/app/settings, main/app/update (built into the twin),
 #     main/idf_component.yml (the LVGL version); the fonts are crosspad-gui's;
 #   * apps.json (which apps the build registers).
@@ -27,7 +27,7 @@ endif()
 
 set(_roots "")
 file(GLOB _dirs LIST_DIRECTORIES true "${FW}/components/crosspad-*")
-list(FILTER _dirs EXCLUDE REGEX "/crosspad-platform-idf$")
+list(FILTER _dirs EXCLUDE REGEX "/crosspad-(platform-idf|platform-base|net|fw)$")
 foreach(_d ${_dirs})
   if(EXISTS "${_d}/CMakeLists.txt")                   # an uninitialized submodule is not built
     file(RELATIVE_PATH _r "${FW}" "${_d}")

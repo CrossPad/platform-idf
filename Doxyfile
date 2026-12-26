@@ -5,7 +5,7 @@ PROJECT_BRIEF          = "ESP32-S3 interactive pad controller"
 OUTPUT_DIRECTORY       = docs/doxygen
 
 # Input
-INPUT                  = main/ components/crosspad-platform-idf/
+INPUT                  = main/ components/crosspad-platform-idf/ components/crosspad-platform-base/
 RECURSIVE              = YES
 FILE_PATTERNS          = *.h *.hpp *.c *.cpp
 EXCLUDE                = main/app/app_registry_init.cpp

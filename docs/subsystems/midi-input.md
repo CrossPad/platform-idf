@@ -13,7 +13,7 @@ with it, and what it does not do.
 | In | How it reaches the ESP | Parsed by |
 |---|---|---|
 | USB MIDI, host straight into the ESP | TinyUSB, `0x303A:3456` (default profile, CDC + MIDI) or `0x303A:3457` (MIDI + UAC2, no CDC) — the MIDI interface is in both (`main/usb_descriptors.c:66`, `main/usb_descriptors_audio.c:57-58`) | `USB_MIDI` in `uartLoop` (`main/midiCallbacks.cpp:692-699`), started `MIDI_CHANNEL_OMNI` (`:579`) so all 16 channels are heard |
-| USB MIDI and TRS MIDI IN through the STM32 | the STM routes bytes to the ESP over the UART link as **raw MIDI**, not wrapped (`components/stm32_hal/stm32_uart.cpp:47`, `components/crosspad-platform-idf/EspStm32MidiTransport.cpp:145`); the routing bits are `REG_CTL_ROUTING_0/1` and the honored paths are MIDI IN → USB/ESP/OUT, USB → ESP/OUT, ESP → OUT (`docs/subsystems/trs-midi.md:24-25`) | `STM32MIDI` in the same task and loop |
+| USB MIDI and TRS MIDI IN through the STM32 | the STM routes bytes to the ESP over the UART link as **raw MIDI**, not wrapped (`components/stm32_hal/stm32_uart.cpp:47`, `components/crosspad-platform-base/EspStm32MidiTransport.cpp:145`); the routing bits are `REG_CTL_ROUTING_0/1` and the honored paths are MIDI IN → USB/ESP/OUT, USB → ESP/OUT, ESP → OUT (`docs/subsystems/trs-midi.md:24-25`) | `STM32MIDI` in the same task and loop |
 | BLE MIDI | the board's own NimBLE parser, running status included (`EspBleMidi.cpp:655`), and it only dispatches what it knows — see the table | `EspBleMidi::dispatchParsed` (`:677-690`) |
 
 Both USB and STM parsing run **in one task** (`uartLoop`), which is also the task

@@ -324,7 +324,10 @@ gets a `HilError` instead of idling out the read.
 
 `CONFIG_DSP_MAX_FFT_SIZE` is 8192 (the resampler's inverse) in
 `sdkconfig.defaults`, `sdkconfig.v1` and `sdkconfig.v2`; the 32 kB twiddle
-table lives in PSRAM. Its build is **retried** on every call until it works,
+table lives in PSRAM, with the 16 kB of bit-reversal swap lists
+(`BitRevSwaps.hpp`) that esp-dsp would link in as constants: calling
+`dsps_fft2r_init_fc32()` or `dsps_bit_rev2r_fc32()` anywhere brings those
+15.9 kB back into the image. The table's build is **retried** on every call until it works,
 never latched: the one runtime failure is 32 kB of PSRAM missing at the moment
 a kit load asks first, and that moment passes — a remembered failure would
 answer `no FFT` for the life of the process against a heap that has since

@@ -73,7 +73,7 @@ static char           s_taskError[FW_INSTALL_ERROR_LEN] = { 0 };
 
 static void install_task(void *) {
     const char * error = nullptr;
-    s_taskOk = fw_install_start(s_package, s_allowUnknown, &error);
+    s_taskOk = fw_install_start(s_package, FW_SLOT_OTHER, s_allowUnknown, &error);
     if (!s_taskOk) strlcpy(s_taskError, (error && error[0]) ? error : "install refused", sizeof(s_taskError));
     s_taskDone = true;
     vTaskDeleteWithCaps(nullptr);
@@ -85,7 +85,7 @@ static void switch_task(void *) {
         s_clearRollback = false;
     }
     const char * error = nullptr;
-    s_taskOk = fw_switch_request(&error);
+    s_taskOk = fw_switch_request(FW_SLOT_OTHER, &error);
     if (!s_taskOk) strlcpy(s_taskError, (error && error[0]) ? error : "refused", sizeof(s_taskError));
     s_taskDone = true;
     if (s_taskOk) {
