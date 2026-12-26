@@ -74,6 +74,8 @@ static constexpr uint32_t kWifiUpTimeoutMs = 20000;
 /* A background check looks at its cancel flag this often while the link comes up. */
 static constexpr uint32_t kWifiUpSliceMs = 250;
 static constexpr uint32_t kInstallPollMs = 250;
+/* Between two requests of a catalog that got no answer (FwHost::catalogRetries). */
+static constexpr uint32_t kCatalogRetryMs = 3000;
 /* fw_install_start() looks the package up (an image header off the card),
  * judges it against the slots and reads the charger over the STM
  * link: internal stack, like the settings writer. Transient, so the size is
@@ -132,6 +134,8 @@ static bool s_bootCheck = true;                        // under s_lock
  * cancelled(), which also tests s_job.background, so a stale set can never
  * abandon a user's job. */
 static std::atomic<bool> s_cancel{false};
+/* A restart is coming: no check starts, and the one that runs ends (fw_updater_hold_checks()). */
+static std::atomic<bool> s_hold{false};
 /* A user's download, by the user: open while it may be stopped. */
 static FwDlCancel s_userCancel;
 static std::atomic<bool> s_jobBackground{false};
@@ -186,11 +190,14 @@ static void set_state(fwu_state_t s) {
 /* The background job is asked to stop (a pad press, an app opening). */
 static bool cancelled() { return s_job.background && s_cancel.load(); }
 
-/* The job is to end here: a background one abandoned, or a download its user cancelled. */
-static bool stopped() { return cancelled() || s_userCancel.asked(); }
+/* The check, a user's too, is to end without a word: the board restarts. */
+static bool held() { return s_job.kind == JobKind::Check && s_hold.load(); }
 
-/* What the card fill stops at: an abandoned background check or a job a forget() outdated. */
-static bool abandoned() { return cancelled() || stale(); }
+/* The job is to end here: a check abandoned or held, or a download its user cancelled. */
+static bool stopped() { return cancelled() || held() || s_userCancel.asked(); }
+
+/* What the card fill stops at: an abandoned check or a job a forget() outdated. */
+static bool abandoned() { return cancelled() || held() || stale(); }
 
 /* One token on the FW_UPD_STATUS line: "<code>" or "<code>:<detail>", spaces as '_'. */
 static void set_error(const char* code, const char* detail = nullptr) {
@@ -336,13 +343,21 @@ static crosspad::FwCatalog* alloc_catalog() {
     return static_cast<crosspad::FwCatalog*>(heap_caps_calloc(1, sizeof(crosspad::FwCatalog), MALLOC_CAP_SPIRAM));
 }
 
-/* Into `cat` (the caller's PSRAM); publishes the compact list. */
+/* Into `cat` (the caller's PSRAM); publishes the compact list. The state stays
+ * as it is while a request without an answer is made again. */
 static bool fetch_catalog(crosspad::FwCatalog& cat, int64_t* fetchedAt) {
     char url[FWU_URL_LEN];
     fw_updater_get_url(url, sizeof url);
-    const FwCatalogFetch r = fw_catalog_fetch(url, cat, fetchedAt, stopped);
+    FwCatalogFetch r = fw_catalog_fetch(url, cat, fetchedAt, stopped);
+    for (uint8_t again = 0; r == FwCatalogFetch::Network && again < fw_host.catalogRetries; ++again) {
+        for (uint32_t waited = 0; waited < kCatalogRetryMs && !stopped(); waited += kWifiUpSliceMs)
+            vTaskDelay(pdMS_TO_TICKS(kWifiUpSliceMs));
+        if (stopped()) return false;
+        ESP_LOGI(TAG, "the catalog is asked for again");
+        r = fw_catalog_fetch(url, cat, fetchedAt, stopped);
+    }
     if (r != FwCatalogFetch::Ok) {
-        if (r != FwCatalogFetch::Cancelled) set_error("catalog", fw_catalog_fetch_name(r));
+        if (r != FwCatalogFetch::Cancelled && !stopped()) set_error("catalog", fw_catalog_fetch_name(r));
         return false;
     }
     if (stopped()) return false;
@@ -401,6 +416,10 @@ static void end_attempt(bool failed) {
  * job's changes nothing the user sees, and the next trigger tries again. */
 static bool take_lease() {
     if (s_job.lease) return true;
+    if (held()) {
+        set_state(FWU_IDLE);
+        return false;
+    }
     if (wifi_link_acquire(kLeaseReason)) {
         s_job.lease = true;
         return true;
@@ -622,11 +641,12 @@ static void run_check() {
         return;
     }
     int64_t fetchedAt = 0;
-    const bool fetched = wait_link() && !cancelled() && fetch_catalog(*cat, &fetchedAt);
-    if (!fetched || cancelled()) {
+    const bool fetched = wait_link() && !stopped() && fetch_catalog(*cat, &fetchedAt);
+    if (!fetched || stopped()) {
         heap_caps_free(cat);
         end_attempt(true);
-        if (cancelled()) ESP_LOGI(TAG, "background check abandoned: the board is in use");
+        if (held()) set_state(FWU_IDLE);
+        else if (cancelled()) ESP_LOGI(TAG, "background check abandoned: the board is in use");
         else if (!s_job.background) set_state(FWU_FAILED);
         return;
     }
@@ -638,6 +658,7 @@ static void run_check() {
     crosspad::FwCatalogVersion update;
     const bool found = find_update(*cat, &update);
     heap_caps_free(cat);
+    if (held()) return set_state(FWU_IDLE);   // the settings writer must not start now
     {
         Lock l;
         if (stale()) return;   // a factory reset ran meanwhile: its result is not to be written back
@@ -703,7 +724,7 @@ __attribute__((noinline)) static void read_slot_packages() {
  * as this job's. */
 static bool start_job(const Job& job, fwu_state_t first, char* refusal = nullptr, size_t refusalLen = 0) {
     bool expected = false;
-    if (!s_busy.compare_exchange_strong(expected, true)) {
+    if ((job.kind == JobKind::Check && s_hold.load()) || !s_busy.compare_exchange_strong(expected, true)) {
         if (refusal) strlcpy(refusal, kRefusalBusy, refusalLen);
         return false;
     }
@@ -910,6 +931,8 @@ uint8_t fw_updater_progress(void) {
         default:                   return 0;
     }
 }
+
+void fw_updater_hold_checks(bool hold) { s_hold.store(hold); }
 
 bool fw_updater_download_cancel(void) { return s_userCancel.ask(); }
 

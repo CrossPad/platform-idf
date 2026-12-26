@@ -69,6 +69,9 @@ void fw_library_package_name(const char* kit, const char* version, char* out, si
 /** True when FW_PKG_ROOT/<name>/.complete exists: a download finished and verified. */
 bool fw_library_is_complete(const char* name);
 
+/** The image of FW_PKG_ROOT/<name> gives the board to the launcher at power-up (fw_image_desc.h). */
+bool fw_library_hands_over(const char* name);
+
 /** Deletes FW_PKG_ROOT/<name> and the files in it (packages are flat). True
  * when it is gone. SD-heavy: never on the LVGL thread or the CDC drain loop. */
 bool fw_library_remove(const char* name);

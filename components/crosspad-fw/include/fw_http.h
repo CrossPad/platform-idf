@@ -24,7 +24,10 @@ struct FwHttpReply {
     uint32_t authGen = 0;        // ... of this link generation: a 401 for an older one unlinks nothing
 };
 
-/* Asked between reads: true abandons the transfer (out->err ESP_ERR_INVALID_STATE). */
+/* True abandons the transfer (out->err ESP_ERR_INVALID_STATE) without a line in
+ * the log. Asked every 100 ms while an answer is waited for and between two
+ * steps of the TLS handshake; a TCP connection that does not come up is waited
+ * for in pieces of 2 s, and a name lookup to its end. */
 using FwHttpCancel = bool (*)();
 
 /* The whole 200 body into buf (NUL-terminated, at most cap-1 bytes). False on

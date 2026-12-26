@@ -493,9 +493,11 @@ measurements below.
   (`not_in_catalog`). If the catalog has `x.y.0`, the job continues with the
   catalog's own string (`x.y.0`) for the package directory, the install and
   `FW_UPD_STATUS`'s target.
-- **The cancel flag is read between reads**, so a pad press during a TLS
-  handshake takes effect after it. A user's cancel waits for the same: on a dead
-  network for the request's timeouts, 15 s each.
+- **A cancel is not always at once.** The catalog and Store file requests take a cancel (a pad press, `fw_updater_hold_checks()`) within about
+  0.1 s, also in the TLS handshake; a TCP connection that does not come up is
+  waited for in pieces of 2 s and a name lookup to its end. A package download
+  reads its flag between reads: on a dead network after the request's timeouts,
+  15 s each.
 - **A press is not held on a trial boot** -- background checks and the
   Updates view's automatic check are. A view opened in the first ~12 s after a
   switch does not check on its own until it is shown again; *Check* checks at

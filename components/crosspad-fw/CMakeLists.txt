@@ -5,7 +5,7 @@
 # not here.
 idf_component_register(
     SRCS "fw_catalog.cpp" "fw_download.cpp" "fw_gc.cpp" "fw_http.cpp" "fw_image_desc_read.c"
-         "fw_library.cpp" "fw_slots.cpp" "fw_store_files.cpp" "fw_ui_state.cpp" "fw_updater.cpp"
+         "fw_image_mark.cpp" "fw_library.cpp" "fw_slots.cpp" "fw_store_files.cpp" "fw_ui_state.cpp" "fw_updater.cpp"
          "fw_verify.cpp" "fw_view_data.cpp" "fw_view_service.cpp"
     INCLUDE_DIRS "include"
     REQUIRES crosspad-core crosspad-gui bblanchon__ArduinoJson esp_app_format esp_timer

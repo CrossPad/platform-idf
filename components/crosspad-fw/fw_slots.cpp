@@ -326,6 +326,14 @@ void fw_slots_get(FwSlotInfo out[2])
     fill_slot(slot_partition('B'), 'B', &out[1]);
 }
 
+bool fw_slot_hands_over(char slot)
+{
+    const esp_partition_t *part = slot_partition(slot);
+    fw_image_mark_t mark;
+    return part && esp_partition_read(part, FW_MARK_FILE_OFFSET, &mark, sizeof(mark)) == ESP_OK &&
+           fw_image_mark_hands_over(&mark);
+}
+
 static void idle_slots_refresh(void)
 {
     FwSlotInfo slots[2];

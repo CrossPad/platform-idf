@@ -60,6 +60,13 @@ void fw_library_package_name(const char* kit, const char* version, char* out, si
     crosspad::fwPackageName(kit, version, out, n);
 }
 
+bool fw_library_hands_over(const char* name)
+{
+    char path[FW_PKG_PATH_MAX];
+    snprintf(path, sizeof(path), "%s/%s/CrossPad.bin", FW_PKG_ROOT, name);
+    return fw_image_hands_over(path);
+}
+
 bool fw_library_is_complete(const char* name)
 {
     char path[FW_PKG_PATH_MAX];

@@ -50,6 +50,8 @@ struct World {
     bool idle = false;
     TaskFunction_t deferred = nullptr;
     FwCatalogFetch fetch = FwCatalogFetch::Ok;
+    int noAnswers = 0;   // the first so many requests get none
+    int fetches = 0;
     FwDlResult download = FwDlResult::Ok;
     bool fetchToldToStop = false;
     int acquires = 0, releases = 0, installs = 0, downloads = 0, waits = 0;
@@ -96,7 +98,7 @@ int64_t esp_timer_get_time(void) { return 1000000; }
 
 static bool host_idle() { return w.idle; }
 extern const FwHost fw_host = {"CrossPad", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-                               nullptr,    nullptr, host_idle, nullptr, nullptr, nullptr};
+                               nullptr,    nullptr, host_idle, nullptr, nullptr, nullptr, 2};
 
 BaseType_t xTaskCreatePinnedToCoreWithCaps(TaskFunction_t fn, const char* name, uint32_t, void* arg, UBaseType_t,
                                            TaskHandle_t*, BaseType_t, uint32_t) {
@@ -138,7 +140,12 @@ uint8_t wifi_link_fail(void) { return static_cast<uint8_t>(crosspad::WifiFail::N
 
 const char* fw_catalog_fetch_name(FwCatalogFetch r) { return r == FwCatalogFetch::Network ? "network" : "other"; }
 FwCatalogFetch fw_catalog_fetch(const char*, crosspad::FwCatalog& out, int64_t* checkedAt, bool (*cancel)()) {
+    ++w.fetches;
     seam("fetch");
+    if (w.noAnswers > 0) {
+        --w.noAnswers;
+        return FwCatalogFetch::Network;
+    }
     if (cancel && cancel()) {
         w.fetchToldToStop = true;
         return FwCatalogFetch::Cancelled;
@@ -578,4 +585,73 @@ TEST_CASE("updater: the bytes of the running download, both of the same one", "[
         CHECK(at("run:end") == Bytes{kSum, kSum});
         CHECK(bytes() == Bytes{kSum, kSum});   // and of the last one afterwards
     }
+}
+
+TEST_CASE("updater: a request that gets no answer is made again before the check has failed", "[fw][updater]") {
+    Updater u;
+    w.at = [](const std::string& s) {
+        if (s == "fetch") CHECK(fw_updater_state() == FWU_CHECKING);
+    };
+    SECTION("the second try answers") {
+        w.noAnswers = 1;
+        REQUIRE(check());
+        CHECK(w.fetches == 2);
+        CHECK(fw_updater_state() == FWU_AVAILABLE);
+        CHECK(error().empty());
+    }
+    SECTION("none does") {
+        w.noAnswers = 9;
+        REQUIRE(check());
+        CHECK(w.fetches == 3);
+        CHECK(fw_updater_state() == FWU_FAILED);
+        CHECK(error() == "catalog:network");
+    }
+    SECTION("a server that answers with an error is not asked again") {
+        w.fetch = FwCatalogFetch::Http;
+        REQUIRE(check());
+        CHECK(w.fetches == 1);
+        CHECK(fw_updater_state() == FWU_FAILED);
+    }
+}
+
+TEST_CASE("updater: a cancelled download does not ask again", "[fw][updater]") {
+    Updater u;
+    w.noAnswers = 1;
+    Press press;
+    pressAt("fetch", press);
+    REQUIRE(download());
+    requireCancelled(press);
+    CHECK(w.fetches == 1);
+}
+
+TEST_CASE("updater: checks held for a restart end quietly", "[fw][updater]") {
+    Updater u;
+    const std::string where = GENERATE("acquire", "wait_up", "fetch", "fetch:answered", "store_files");
+    INFO("held at " << where);
+    w.at = [&](const std::string& s) {
+        if (s == where) fw_updater_hold_checks(true);
+    };
+    REQUIRE(check());
+    CHECK(fw_updater_state() == FWU_IDLE);
+    CHECK(error().empty());
+    CHECK_FALSE(fw_updater_busy());
+    CHECK(w.releases == w.acquires);
+    CHECK(w.fetches <= 1);
+
+    w.at = [](const std::string&) {};
+    CHECK_FALSE(check());   // and none starts
+    CHECK_FALSE(fw_updater_busy());
+    fw_updater_hold_checks(false);
+    CHECK(check());
+    CHECK(fw_updater_state() == FWU_AVAILABLE);
+}
+
+TEST_CASE("updater: a hold does not touch a download", "[fw][updater]") {
+    Updater u;
+    w.at = [](const std::string& s) {
+        if (s == "fetch") fw_updater_hold_checks(true);
+    };
+    REQUIRE(download());
+    CHECK(fw_updater_state() == FWU_READY_TO_RESTART);
+    fw_updater_hold_checks(false);
 }

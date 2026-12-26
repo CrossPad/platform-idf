@@ -39,6 +39,7 @@ const char *fw_updater_state_name(fwu_state_t s);     /* "idle" ... "ready_to_re
 bool        fw_updater_busy(void);                    /* a job is running */
 bool        fw_updater_background_busy(void);         /* ...and it is a trigger's (the boot check, the daily one), not the user's */
 bool        fw_updater_check_start(char *refusal, size_t n);   /* a user's check, started without waiting for the link; on false `refusal` is "busy" or "no_mem", for the caller to show -- the state and error stay as they were. The job takes the WiFi lease itself: a refusal there is a failed state with err= */
+void        fw_updater_hold_checks(bool hold);        /* before a restart: a check that runs, a user's too, ends without a result or an error, and none starts until hold=false. fw_updater_busy() says when it has ended (fw_http.h: how soon). A download goes on */
 uint8_t     fw_updater_progress(void);                /* 0..100 of the transfer or install in progress */
 void        fw_updater_catalog_each(bool (*fn)(const FwCatalogEntry *entry, void *ctx), void *ctx);   /* under the updater's lock; fn must not call back in; false stops */
 void        fw_updater_error(char *out, size_t n);    /* "" or one token: "catalog:network", "card_full", ... */

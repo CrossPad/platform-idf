@@ -232,6 +232,21 @@ if(NOT MSVC)
     target_link_options(fw_updater_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
+# The updater's requests (components/crosspad-fw/fw_http.cpp) over a client that
+# plays the server (fakes_http/ before fakes_fwu/).
+add_executable(fw_http_tests test_fw_http.cpp ${FW_DIR}/fw_http.cpp)
+target_include_directories(fw_http_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/fakes_http
+    ${CMAKE_CURRENT_SOURCE_DIR}/fakes_fwu
+    ${FW_DIR}/include
+    ${CORE_DIR}/include
+)
+target_link_libraries(fw_http_tests PRIVATE Catch2::Catch2WithMain)
+
+add_executable(fw_image_mark_tests test_fw_image_mark.cpp ${FW_DIR}/fw_image_mark.cpp)
+target_include_directories(fw_image_mark_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/fakes_fwu ${FW_DIR}/include)
+target_link_libraries(fw_image_mark_tests PRIVATE Catch2::Catch2WithMain)
+
 # The launcher's home and its Wi-Fi page without a screen (../../launcher/main), with
 # crosspad-gui's own model; the one LVGL type its headers name is in fakes_launcher/.
 set(LAUNCHER_DIR ${MAIN_DIR}/../launcher/main)
@@ -284,4 +299,6 @@ catch_discover_tests(fw_dl_cancel_tests)
 catch_discover_tests(fw_switch_plan_tests)
 catch_discover_tests(wifi_link_tests)
 catch_discover_tests(fw_updater_tests)
+catch_discover_tests(fw_http_tests)
+catch_discover_tests(fw_image_mark_tests)
 catch_discover_tests(launcher_model_tests)

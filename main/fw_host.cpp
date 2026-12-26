@@ -168,4 +168,5 @@ const FwHost fw_host = {
     .settling = kits_settling,
     .noBackgroundChecks = net_mode_active,
     .latestChanged = host_info_set_latest,
+    .catalogRetries = 0,
 };

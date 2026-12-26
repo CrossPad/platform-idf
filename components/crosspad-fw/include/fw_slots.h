@@ -51,6 +51,11 @@ void fw_slots_init(void);
 /** out[0] = slot A (ota_0), out[1] = slot B (ota_1). */
 void fw_slots_get(FwSlotInfo out[2]);
 
+/** The image in `slot` gives the board to the launcher at power-up
+ * (fw_image_desc.h); false for one from before the launcher and for an empty
+ * slot. Reads flash: an internal stack. */
+bool fw_slot_hands_over(char slot);
+
 /** A slot not running holds an image that can boot (not empty, not rolled
  * back) of this kit and version ("v1.3.0" = "1.3.0"). A RAM copy kept current
  * by this module: safe from any task and any stack, no flash read. */

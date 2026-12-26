@@ -84,6 +84,12 @@ An image without the block (anything built before this feature) reads as
 `FwPkgVerdict::UnknownBuild` — installable only with an explicit second
 confirmation (`FORCE` over CDC, a stronger-worded dialog in the Firmware app).
 
+An image that hands the board to the launcher ([boot-handover.md](boot-handover.md))
+carries eight more bytes right behind the block, at **0x158**: `'CPFX'` and flags,
+bit 0 = hands over (`fw_image_mark_t`). Any other image has unrelated data there, so
+only the magic counts. `fw_slot_hands_over()` reads it from a slot,
+`fw_library_hands_over()` from a package.
+
 **The image's own `CPFI` block is the authority**, always, over anything a
 `manifest.json` claims. `tools/fw_image_desc.py` (host) and
 `fw_image_desc_read_file()` (device) both read the same 56-byte struct at the

@@ -50,6 +50,10 @@ struct FwHost {
     bool (*noBackgroundChecks)();
     /** A check finished: the newest update, "" for none. May write NVS. */
     void (*latestChanged)(const char *version);
+    /** How often the catalog is asked for again when no answer came, before
+     *  the check or download has failed: the first request after the radio
+     *  has started stalls now and then. */
+    uint8_t catalogRetries;
 };
 
 extern const FwHost fw_host;
