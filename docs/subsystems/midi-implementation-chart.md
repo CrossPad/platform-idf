@@ -70,9 +70,10 @@ parameter number space yet.
 
 **Off by default.** Switched on in Settings → Motion MIDI (or `IMU_MIDI 1` over
 CDC), the board's motion sensor drives up to four slots; each slot sends one
-Control Change or Pitch Bend stream. Read from the code
-(`crosspad-core` `ImuMidiSettings.hpp`, `ImuMidiMapper.cpp`, `main/imu_midi.cpp`),
-not captured on the wire.
+Control Change or Pitch Bend stream. The table is the code's
+(`crosspad-core` `ImuMidiSettings.hpp`, `ImuMidiMapper.cpp`, `main/imu_midi.cpp`);
+slots 1 and 2 were recorded over USB MIDI on a v2 board lying flat on
+2026-12-26 (CC 1 = 67, CC 74 = 65, channel 1), slots 3 and 4 were not.
 
 | Slot | On when Motion MIDI is switched on | Source | Sends | Full scale |
 |---|---|---|---|---|
