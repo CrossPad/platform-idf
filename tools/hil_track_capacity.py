@@ -32,7 +32,8 @@ import time
 from pathlib import Path
 
 from hil_perf_song import (BLOCK_US, DRUMS_PATTERN, SLICE_PATTERN, PITCH_PATTERN, BenchError, Board, asong, current_kit,
-                           fields, kit_ids, kit_track, load_kit, num, record_track, song_name, wait_song_ready)
+                           fields, kit_ids, kit_track, lanes, load_kit, num, record_track, rows, slice_kit_path, song_name,
+                           wait_song_ready)
 from hil_stress_song import reset_log_head
 
 BARS = 16
@@ -42,22 +43,8 @@ WAVS = {"rec_062": 2432556, "rec_060": 1974572, "rec_067": 3489068, "rec_063": 1
 FRAMES_PER_BAR = 44100 * 2                     # 120 BPM, 4/4
 REC_DIR = "/sdcard/crosspad/recordings"
 DRUMS = "POP_ICONIC"
-SLICE_KIT = "/crosspad/slicer/PERF_SLICE/kit.json"
+SLICE_KIT = "PERF_SLICE"           # hil_perf_song.py makes it
 INSTRUMENT = "/crosspad/pitchplay/BASS_Reese/instrument.json"
-
-
-def rows(b: Board, verb: str, last: str, secs: float = 2.0) -> list[str]:
-    assert b.s
-    b.s.reset_input_buffer()
-    b.s.write((verb + "\r\n").encode())
-    buf = b""
-    end = time.time() + secs
-    while time.time() < end:
-        buf += b.s.read(4096)
-        i = buf.find(last.encode())
-        if i >= 0 and b"\n" in buf[i:]:
-            break
-    return [l.strip() for l in buf.decode(errors="replace").splitlines() if l.strip()]
 
 
 def tracks(b: Board) -> list[dict[str, str]]:
@@ -130,6 +117,7 @@ def measure(b: Board, seconds: float, rng: random.Random) -> dict:
     b.cmd("RT_PROF", "RTPROF:")
     b.cmd("ASONG_DBG", "ASONGDBG:")                      # clears its maxima
     before = counters(b)
+    lanes(b)                                             # on SEQS the chords would launch sequences
     b.cmd("ASONG PLAY 0", "ASONG:")
     t_end = time.time() + seconds
     avg_max = worst = 0.0
@@ -196,7 +184,9 @@ def build_and_measure(b: Board, mix: str, args, rng: random.Random, ids: dict[st
             for blk in range(1, BARS // 2 - 1):
                 b.cmd(f"ASONG DUP {t} {blk}", "ASONG:")
         elif kind == "kit2":
-            kit_track(b, SLICE_KIT)
+            if SLICE_KIT not in ids:
+                raise BenchError(f"no kit called {SLICE_KIT}: run hil_perf_song.py --only A first")
+            kit_track(b, slice_kit_path(b), ids[SLICE_KIT])
             record_track(b, SLICE_PATTERN, 1)
             for blk in range(BARS - 1):
                 b.cmd(f"ASONG DUP {t} {blk}", "ASONG:")
