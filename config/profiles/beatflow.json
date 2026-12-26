@@ -1,0 +1,20 @@
+{
+  "name": "beatflow",
+  "display_name": "Beat Flow",
+  "icon": "icons/beatflow.png",
+  "description": "A beat in minutes on one loop: a kit, a sliced take, an 808 and a Pitch Play instrument at once. Overdub, undo, saves itself. No radio.",
+  "category": "music",
+  "platform": "esp-idf",
+  "features": {},
+  "standalone": "BeatFlow",
+  "top_bar": false,
+  "sample_engine": false,
+  "song_engine": false,
+  "radio": false,
+  "sdkconfig": [
+    "# CONFIG_BT_ENABLED is not set"
+  ],
+  "apps": {
+    "beatflow": { "track": "pinned", "commit": "ff71b800888d7e31e998b6188cb2277818545b43" }
+  }
+}

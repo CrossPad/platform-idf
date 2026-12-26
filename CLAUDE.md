@@ -77,8 +77,7 @@ main/
 │   ├── gui.cpp           ← Launcher UI, app lifecycle management
 │   └── ota_overlay.cpp   ← OTA progress UI
 ├── app/
-│   ├── CMakeLists.txt    ← Auto-discovers main/app/*/CMakeLists.txt, generates app_registry_init.cpp (core cmake/crosspad_app_registry.cmake)
-│   ├── app_registry_init.cpp    ← AUTO-GENERATED — never edit manually
+│   ├── CMakeLists.txt    ← Auto-discovers main/app/*/CMakeLists.txt, generates build_<rev>/app_registry_init.cpp (core cmake/crosspad_app_registry.cmake)
 │   ├── example/          ← Template app (copy this for new apps; off by default)
 │   ├── settings/         ← Settings app (7 categories: display/audio/pads/vibration/connectivity/midi/system)
 │   └── update/           ← Firmware app: A/B slot switch, SD-card firmware library, OTA
@@ -483,6 +482,7 @@ Each subsystem has a page that is its source of truth. **Read the page before yo
 | Audio routing, USB audio | [audio-routing](docs/subsystems/audio-routing.md) | **MIDI+UAC2 is the default USB profile and has no CDC.** The RT task is the only I2S writer and reader. A DAC→ADC bus preset monitored by a DAW closes an analog loop. A new preset = enum + `k_presets` row + `kRoutePresetOptions`, in step. |
 | Audio engine rate | [audio-engine-rate](docs/subsystems/audio-engine-rate.md) | 44.1 kHz by default. I2S0 RX is initialised before TX, and MCLK is bound back to the RX divider after the TX init. |
 | FX Pad (the fxpad kit) | [fx-pad](docs/subsystems/fx-pad.md) | `-DCROSSPAD_FW_KIT=fxpad`. One FX insert bus in the mixer (`IFxBus`); no buffer is cleared on the render thread. |
+| Beat Flow (the beatflow kit) | [beatflow](docs/subsystems/beatflow.md) | `-DCROSSPAD_FW_KIT=beatflow`, its own `-B build_v2_beatflow`. OTA from inside it replaces the full firmware: go back first (power, TAK). |
 | BLE MIDI, companion control | [ble-midi](docs/subsystems/ble-midi.md) | BLE costs ~30–60 kB of internal RAM while running: check `MEM` / `MEM_BLOCKS`. The companion verbs also ride SysEx `0x1F`. No files or OTA over BLE or SysEx. |
 | WiFi, network mode | [wifi](docs/subsystems/wifi.md) | On demand through a lease (`wifi_link_acquire/release`); one task makes every `esp_wifi_*` call. Refused with a Sampler kit loaded (`no_mem`) → network mode. **Credentials come from the environment, never a repo.** |
 | Pitched instrument, engine arena | [pitched-instrument](docs/subsystems/pitched-instrument.md) | The engines take turns owning one PSRAM arena under `EngineArenaOwner` (taken before the native `LoaderLock`); a bank from before a reset forgets its blocks, never frees them. |
@@ -711,7 +711,7 @@ documentation ships with the code. Full text: [docs/MANIFESTO.md](docs/MANIFESTO
 | LVGL→PSRAM allocator wrap | `main/lvgl_mem_psram.c` |
 | Audio task creation | `main/audio/audio_task.cpp` |
 | Factory provisioning | `tools/factory_provision.py` |
-| Auto-generated registry | `main/app/app_registry_init.cpp` (never edit) |
+| Auto-generated registry | `build_<rev>/app_registry_init.cpp` (one per build dir, so kits never share it) |
 | Bench entry point (check / ready / flash / test) | `tools/bench.py` |
 | Board revision resolver (`idf.py board`) | `tools/crosspad_board.py` |
 | HIL command set (device side) | `main/hil_control.cpp` |
