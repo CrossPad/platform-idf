@@ -119,17 +119,4 @@ Trim trimTake(const Peaks& p) {
     return t;
 }
 
-void slicesToSet(const SampleBuf* buf, const Slices& s, SoundSet& out) {
-    out = SoundSet{};
-    out.whole.buf = buf;
-    out.whole.choke = 1;
-    for (int i = 0; i < s.count && i < SoundSet::kSounds; ++i) {
-        Sound& p = out.pad[i];
-        p.buf = buf;
-        p.start = s.start[i];
-        p.end = s.endOf(i);
-        p.choke = 1;   // one slice at a time, as a chopped loop is played
-    }
-}
-
 } // namespace beatflow

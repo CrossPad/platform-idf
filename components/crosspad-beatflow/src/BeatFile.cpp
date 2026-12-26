@@ -27,6 +27,79 @@ void put32(uint8_t* p, uint32_t v) { for (int i = 0; i < 4; ++i) p[i] = (uint8_t
 uint16_t get16(const uint8_t* p) { return (uint16_t)(p[0] | p[1] << 8); }
 } // namespace
 
+/// A sequence's sound; @p names: with what the pads of their own are called.
+static std::string soundJson(const SeqSound& snd, const BeatMeta& meta, bool names) {
+    std::string o = "\"eq\": [";
+    char num[64];
+    for (int t = 0; t < kTracks; ++t) {
+        std::snprintf(num, sizeof num, "%s[%d, %d, %d]", t ? ", " : "", snd.eq[t][kEqLow], snd.eq[t][kEqMid], snd.eq[t][kEqHigh]);
+        o += num;
+    }
+    o += "],\n  \"pads\": [";
+    for (int p = 0; p < kPads; ++p) {
+        const PadMix& m = snd.pads[p];
+        std::snprintf(num, sizeof num, "%s[%u, %d, %d", p ? ", " : "", m.level, m.pan, m.semis);
+        o += num;
+        if (names && (meta.ownPads & (1u << p))) {
+            o += ", ";
+            jsonString(o, meta.padName[p]);
+        }
+        o += ']';
+    }
+    o += "],\n  \"pad_edit\": [";
+    bool first = true;
+    auto edited = [&](const char* what, int at, const PadEdit& e) {
+        std::snprintf(num, sizeof num, "%s{\"%s\": %d", first ? "" : ", ", what, at);
+        o += num;
+        first = false;
+        if (e.trim) {
+            std::snprintf(num, sizeof num, ", \"start\": %u, \"end\": %u", (unsigned)e.start, (unsigned)e.end);
+            o += num;
+        }
+        if (e.fx) {
+            std::snprintf(num, sizeof num, ", \"hp\": %u, \"lp\": %u, \"reverse\": %s", e.hp, e.lp, e.reverse ? "true" : "false");
+            o += num;
+        }
+        if (e.norm) o += ", \"norm\": true";
+        if (e.choke >= 0) {
+            std::snprintf(num, sizeof num, ", \"choke\": %d", e.choke);
+            o += num;
+        }
+    };
+    for (int p = 0; p < kPads; ++p) {
+        if (!snd.edit[p].any()) continue;
+        edited("pad", p, snd.edit[p]);
+        o += '}';
+    }
+    auto knobs = [&](const Tone& t) {
+        for (int k = 0; k < kToneKnobs; ++k) {
+            std::snprintf(num, sizeof num, "%s%d", k ? ", " : "", t.v[k]);
+            o += num;
+        }
+    };
+    o += "],\n  \"slice_edit\": [";
+    first = true;
+    for (int p = 0; p < kPads; ++p) {
+        const SliceEdit& s = snd.slice[p];
+        if (!meta.hasSample || !(s.any() || snd.sliceTones.has(p))) continue;
+        edited("slice", p, s.edit);
+        std::snprintf(num, sizeof num, ", \"level\": %u, \"pan\": %d, \"semis\": %d", s.mix.level, s.mix.pan, s.mix.semis);
+        o += num;
+        if (snd.sliceTones.has(p)) {
+            o += ", \"tone\": [";
+            knobs(snd.sliceTones.tone[p]);
+            o += ']';
+        }
+        o += '}';
+    }
+    if (meta.hasSample && snd.tone.any()) {
+        o += "],\n  \"tone\": [";
+        knobs(snd.tone);
+    }
+    o += ']';
+    return o;
+}
+
 std::string beatJson(const BeatData& beat, const BeatMeta& meta) {
     std::string o;
     o.reserve(2048);
@@ -52,17 +125,32 @@ std::string beatJson(const BeatData& beat, const BeatMeta& meta) {
         std::snprintf(num, sizeof num, "%s%u", i ? ", " : "", meta.master.knob[i]);
         o += num;
     }
-    std::snprintf(num, sizeof num, "],\n  \"master_on\": %s,\n  \"pads\": [", meta.master.on ? "true" : "false");
+    std::snprintf(num, sizeof num, "],\n  \"master_on\": %s,\n  ", meta.master.on ? "true" : "false");
     o += num;
-    for (int p = 0; p < kPads; ++p) {
-        const PadMix& m = meta.pads[p];
-        std::snprintf(num, sizeof num, "%s[%u, %d, %d", p ? ", " : "", m.level, m.pan, m.semis);
+    /* The first sequence's sound stands for all (and is what an older Beat Flow
+     * reads); one that sounds otherwise is said after it, or like which other. */
+    int first = 0;
+    while (first < kSeqs && !beat.seqs[first].used) ++first;
+    if (first == kSeqs) first = 0;
+    o += soundJson(meta.sound[first], meta, true);
+    o += ",\n  \"sounds\": [";
+    std::string said[kSeqs];
+    said[first] = soundJson(meta.sound[first], meta, false);
+    for (int s = first + 1, n = 0; s < kSeqs; ++s) {
+        if (!beat.seqs[s].used) continue;
+        said[s] = soundJson(meta.sound[s], meta, false);
+        int as = first;
+        while (said[as] != said[s]) ++as;
+        if (as == first) continue;
+        std::snprintf(num, sizeof num, "%s{\"seq\": %d, ", n++ ? ",\n    " : "\n    ", s);
         o += num;
-        if (meta.ownPads & (1u << p)) {
-            o += ", ";
-            jsonString(o, meta.padName[p]);
+        if (as < s) {
+            std::snprintf(num, sizeof num, "\"as\": %d", as);
+            o += num;
+        } else {
+            o += said[s];
         }
-        o += ']';
+        o += '}';
     }
     o += "],\n";
     o += "  \"sample\": ";
@@ -97,6 +185,54 @@ std::string beatJson(const BeatData& beat, const BeatMeta& meta) {
     return o;
 }
 
+/// A sequence's sound out of @p doc; with @p meta the names of the pads of their own too.
+static void readSound(JsonObjectConst doc, SeqSound& snd, BeatMeta* meta) {
+    JsonArrayConst eq = doc["eq"].as<JsonArrayConst>();
+    for (int t = 0; t < kTracks; ++t)
+        for (int b = 0; b < kEqBands; ++b) snd.eq[t][b] = (int8_t)std::clamp<int>(eq[t][b] | 0, -kEqMax, kEqMax);
+    JsonArrayConst pads = doc["pads"].as<JsonArrayConst>();
+    for (int p = 0; p < kPads && p < (int)pads.size(); ++p) {
+        snd.pads[p].level = (uint8_t)std::clamp<int>(pads[p][0] | 100, 0, kPadLevelMax);
+        snd.pads[p].pan = (int8_t)std::clamp<int>(pads[p][1] | 0, -50, 50);
+        snd.pads[p].semis = (int8_t)std::clamp<int>(pads[p][2] | 0, -12, 12);
+        if (const char* own = meta ? pads[p][3].as<const char*>() : nullptr) {
+            meta->ownPads |= (uint16_t)(1u << p);
+            meta->padName[p] = own;
+        }
+    }
+    auto edited = [](JsonObjectConst o, PadEdit& e) {
+        e.trim = !o["start"].isNull();
+        e.start = o["start"] | 0u;
+        e.end = o["end"] | 0u;
+        e.fx = !o["hp"].isNull();
+        e.hp = (uint16_t)std::min<unsigned>(o["hp"] | 0u, 20000);
+        e.lp = (uint16_t)std::min<unsigned>(o["lp"] | 0u, 20000);
+        e.reverse = o["reverse"] | false;
+        e.norm = o["norm"] | false;
+        e.choke = (int8_t)std::clamp<int>(o["choke"] | -1, -1, 7);
+    };
+    for (JsonObjectConst o : doc["pad_edit"].as<JsonArrayConst>()) {
+        const int p = o["pad"] | -1;
+        if (p >= 0 && p < kPads) edited(o, snd.edit[p]);
+    }
+    auto toneOf = [](JsonArrayConst a, Tone& t) {
+        for (int k = 0; k < kToneKnobs && k < (int)a.size(); ++k) t.v[k] = (int8_t)std::clamp<int>(a[k] | 0, -100, 100);
+    };
+    for (JsonObjectConst o : doc["slice_edit"].as<JsonArrayConst>()) {
+        const int p = o["slice"] | -1;
+        if (p < 0 || p >= kPads) continue;
+        SliceEdit& s = snd.slice[p];
+        edited(o, s.edit);
+        s.mix.level = (uint8_t)std::clamp<int>(o["level"] | 100, 0, kPadLevelMax);
+        s.mix.pan = (int8_t)std::clamp<int>(o["pan"] | 0, -50, 50);
+        s.mix.semis = (int8_t)std::clamp<int>(o["semis"] | 0, -12, 12);
+        if (o["tone"].isNull()) continue;
+        toneOf(o["tone"].as<JsonArrayConst>(), snd.sliceTones.tone[p]);
+        snd.sliceTones.own |= (uint16_t)(1u << p);
+    }
+    toneOf(doc["tone"].as<JsonArrayConst>(), snd.tone);
+}
+
 bool parseBeatJson(const std::string& text, BeatData& beat, BeatMeta& meta, std::string* why) {
     JsonDocument doc;
     if (deserializeJson(doc, text)) {
@@ -121,16 +257,20 @@ bool parseBeatJson(const std::string& text, BeatData& beat, BeatMeta& meta, std:
     for (int i = 0; i < kMasterKnobs && i < (int)knobs.size(); ++i)
         meta.master.knob[i] = (uint8_t)std::clamp<int>(knobs[i] | 50, 0, 100);
     meta.master.on = doc["master_on"] | true;
-    JsonArrayConst pads = doc["pads"].as<JsonArrayConst>();
-    for (int p = 0; p < kPads && p < (int)pads.size(); ++p) {
-        meta.pads[p].level = (uint8_t)std::clamp<int>(pads[p][0] | 100, 0, kPadLevelMax);
-        meta.pads[p].pan = (int8_t)std::clamp<int>(pads[p][1] | 0, -50, 50);
-        meta.pads[p].semis = (int8_t)std::clamp<int>(pads[p][2] | 0, -12, 12);
-        if (const char* own = pads[p][3].as<const char*>()) {
-            meta.ownPads |= (uint16_t)(1u << p);
-            meta.padName[p] = own;
+    readSound(doc.as<JsonObjectConst>(), meta.sound[0], &meta);
+    for (int s = 1; s < kSeqs; ++s) meta.sound[s] = meta.sound[0];
+    for (JsonObjectConst o : doc["sounds"].as<JsonArrayConst>()) {
+        const int at = o["seq"] | -1, as = o["as"] | -1;
+        if (at < 0 || at >= kSeqs) continue;
+        if (as >= 0 && as < kSeqs) {
+            meta.sound[at] = meta.sound[as];
+        } else {
+            meta.sound[at] = SeqSound{};
+            readSound(o, meta.sound[at], nullptr);
         }
     }
+    JsonArrayConst tone = doc["tone"].as<JsonArrayConst>();
+    meta.spaceIn = tone.size() == 8 && (tone[(int)kToneSpace] | 0) != 0;
     beat.bpm = std::clamp<float>(doc["bpm"] | 90.0f, 40.0f, 240.0f);
     beat.swing = (uint8_t)std::min<int>(doc["swing"] | 0, 100);
     beat.quant = (Quant)std::min<unsigned>(doc["quant"] | 2u, (unsigned)Quant::SixteenthT);
@@ -151,9 +291,12 @@ bool parseBeatJson(const std::string& text, BeatData& beat, BeatMeta& meta, std:
         Seq& q = beat.seqs[s];
         JsonObjectConst js = s < (int)seqs.size() ? seqs[s].as<JsonObjectConst>() : JsonObjectConst();
         std::memset(q.name, 0, sizeof q.name);
-        std::strncpy(q.name, js["name"] | "", sizeof q.name - 1);
+        const char* name = js["name"] | "";
+        if (!std::strcmp(name, "ZWROTKA")) name = "VERSE";       // the names of beats before 0.6
+        else if (!std::strcmp(name, "REFREN")) name = "CHORUS";
+        std::strncpy(q.name, name, sizeof q.name - 1);
         const int bars = js["bars"] | 2;
-        q.bars = (uint8_t)(bars == 1 || bars == 4 ? bars : 2);
+        q.bars = (uint8_t)(Seq::validBars(bars) ? bars : 2);
         q.used = js["used"] | (s == 0);
     }
     beat.chainLen = 0;

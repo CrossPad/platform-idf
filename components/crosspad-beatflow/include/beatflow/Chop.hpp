@@ -5,7 +5,7 @@
  * the sample's start. Equal parts, or AUTO -- a cut at each of the strongest
  * attacks. Also the picture of the sample the tab draws. */
 
-#include "beatflow/RamSampler.hpp"
+#include "beatflow/CardSound.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -52,8 +52,5 @@ void moveCut(Slices& s, int i, int32_t delta);
 
 /// The sample's level in @p n columns, 0..100 each.
 void overview(const Peaks& p, uint8_t* cols, int n);
-
-/// The slices as pads: pad i plays slice i, the pads past the last are empty.
-void slicesToSet(const SampleBuf* buf, const Slices& s, SoundSet& out);
 
 } // namespace beatflow

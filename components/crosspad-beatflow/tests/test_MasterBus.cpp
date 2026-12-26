@@ -54,7 +54,7 @@ TEST_CASE("MasterBus: flat knobs change nothing below the ceiling, the limiter h
     CHECK(run(m, 44100, 3.0f).peak <= 0.971f);
 }
 
-TEST_CASE("MasterBus: DOCISK brings a quiet beat up and never past the ceiling", "[beatflow]") {
+TEST_CASE("MasterBus: PRESS brings a quiet beat up and never past the ceiling", "[beatflow]") {
     MasterBus a, b;
     a.set(flat());
     MasterSettings s = flat();
@@ -85,7 +85,7 @@ TEST_CASE("MasterBus: every effect held stays in bounds and lets go again", "[be
     }
 }
 
-TEST_CASE("MasterBus: CISZA is silent, TAPE STOP comes to rest, a stutter goes on without the beat", "[beatflow]") {
+TEST_CASE("MasterBus: SILENCE is silent, TAPE STOP comes to rest, a stutter goes on without the beat", "[beatflow]") {
     MasterBus m;
     REQUIRE(m.enableFx());
     uint32_t at = 0;

@@ -17,6 +17,9 @@
 
 namespace beatflow {
 
+/// Between two beats, on a beat, on a bar's first.
+enum class Click : uint8_t { Between, Beat, Bar };
+
 /// What the sequencer plays through: the node that owns the sounds.
 class ISounds {
 public:
@@ -26,8 +29,8 @@ public:
     virtual void trigger(uint8_t track, uint8_t id, uint8_t vel, uint32_t offset) = 0;
     /// A held note ends (808, PITCH).
     virtual void release(uint8_t track, uint8_t id, uint32_t offset) = 0;
-    /// The metronome, on a beat; @p downbeat on a bar's first.
-    virtual void click(bool downbeat, uint32_t offset) = 0;
+    /// The metronome.
+    virtual void click(Click kind, uint32_t offset) = 0;
     /// A frozen track's audio: @p frames stereo frames from @p pcm, at
     /// @p offset into the block.
     virtual void stream(uint8_t track, const int16_t* pcm, uint32_t offset, uint32_t frames) {
@@ -40,12 +43,26 @@ struct Hit {
     uint8_t track = 0;
     uint8_t id    = 0;
     uint8_t vel   = 0;   ///< 0: release
+    bool    finger = false;   ///< a pad held down: note repeat plays it on, its release is to come
+};
+
+/// The metronome's settings (CmdType::Metronome).
+enum class Metro : uint8_t {
+    On,
+    Always,    ///< in PLAY too, not only while a track records
+    Division,  ///< clicks a beat: 1, 2, 4
+    CountIn,   ///< bars counted before a REC that starts the transport: 0..2, heard whether it is on or not
 };
 
 enum class CmdType : uint8_t {
     Play, Stop, Record, SetBpm, SetSwing, SetQuant, Queue, Select, NewSeq, CopySeq,
     SetBars, Rename, Undo, ClearPad, ClearTrack, Mute, Solo, Chain, ChainAdd, ChainClear,
-    Metronome, Load,
+    // NewSeq a: the place, taken if it is free; 0: the first free one
+    Metronome,                   ///< a: a Metro, b: its value
+    Load,
+    Double,    ///< a: the sequence; twice as long, its notes in both halves, one UNDO step
+    SetStep,   ///< a: the track, ev: its step in the current sequence -- on, or its vel and len; vel 0: off
+    Repeat,    ///< a: ticks between the hits of a held pad, 0: off
     Freeze,   ///< a: the track; ptr: a FrozenAudio (nullptr: thaw)
 };
 
@@ -54,7 +71,8 @@ struct Cmd {
     uint8_t a = 0, b = 0;
     float   f = 0.0f;
     char    text[12] = {};
-    const void* ptr = nullptr;   ///< Load: a Beat to copy in
+    Event   ev{};                ///< SetStep
+    const void* ptr = nullptr;   ///< Load: a BeatData to copy in, nullptr: an empty one
 };
 
 /// The whole beat as a file holds it (BeatFile): what Load copies in.
@@ -67,9 +85,12 @@ struct BeatData {
     uint8_t   chainLen = 0;
 };
 
+/// A tick's sleep, for who waits on the render.
+void aTick();
+
 class BeatEngine {
 public:
-    BeatEngine();
+    [[gnu::cold]] BeatEngine();
 
     void setSounds(ISounds* s) { sounds_ = s; }
     void setSampleRate(uint32_t sr);
@@ -99,10 +120,12 @@ public:
         uint16_t tick    = 0;       ///< in the current sequence
         uint8_t bars     = 2;
         bool    metronome = true;
+        uint8_t countIn = 0;        ///< beats still to count before REC's first bar, 0: none
         bool    mute[kTracks] = {};
         bool    solo[kTracks] = {};
         uint16_t undoSteps = 0;
         uint32_t gen     = 0;       ///< moves with every write to the events (a loop's end too)
+        uint32_t loads   = 0;       ///< Loads carried out: their beats are read and can go
         uint32_t edits   = 0;       ///< moves only when the beat itself changed: what a save is due on
         const FrozenAudio* frozen[kTracks] = {};   ///< what the engine holds (free the rest)
         bool    frozenLive[kTracks] = {};          ///< ... and plays now
@@ -129,16 +152,38 @@ public:
     /// The render's: frames a quarter, and into the loop.
     uint32_t beatFrames() const { return tickToSample(kPpq); }
     uint32_t position() const { return pos_; }
+    /// ... the sequence it plays, and whether what it triggers is a finger's hit.
+    uint8_t current() const { return cur_; }
+    bool    hitting() const { return hitting_; }
 
 private:
-    struct UndoEntry { uint8_t seq, track; uint16_t first, count; };
+    /// A pass recorded or a step set; with @c removed a step taken out; with
+    /// @c bars a sequence doubled from that many (no events in the pool).
+    struct UndoEntry { uint8_t seq, track; uint16_t first, count; uint8_t bars = 0; bool removed = false; };
     static constexpr int kHitRing = 64, kCmdRing = 32, kUndoMax = 32, kUndoPool = 4096;
 
-    void runCmd(const Cmd& c);
-    void runHit(const Hit& h);
+    /// Cold: once a press, not once a block -- small rather than fast, as the image is PSRAM.
+    [[gnu::cold]] void runCmd(const Cmd& c);
+    [[gnu::cold]] void runHit(const Hit& h);
     void fireRange(uint32_t a, uint32_t b, uint32_t base);
+    /// The count before REC: @p n frames of it from @p done; the loop stands at its start.
+    void countIn(uint32_t n, uint32_t done);
     void loopEnd();
     void endPass();
+    void pushUndo(const UndoEntry& u);
+    void forget(uint8_t seq, uint8_t track = 0xFF);
+    /// Into the pass under way.
+    void record(uint8_t track, const Event& e);
+    [[gnu::cold]] void setStep(uint8_t track, const Event& ev);
+    // Note repeat: the pads held, each on every line of the grid while the beat plays, by its own clock while not.
+    struct Rep { uint8_t track, id, vel; uint32_t left; };
+    void fireRepeats(uint32_t a, uint32_t b, uint32_t done);
+    void fireRepeat(const Rep& r, uint16_t tick, uint32_t offset, uint32_t into);
+    void soundRepeat(const Rep& r, uint32_t offset, uint32_t into);
+    void repeatStopped(uint32_t frames);
+    uint16_t repeatLen(uint8_t track) const { return isMelodic(track) ? (uint16_t)(repeat_ * 3 / 4) : 0; }
+    /// The notes whose length has played, @p n frames on from @p done.
+    void endNotes(uint32_t n, uint32_t done);
     /// Ends the held notes of @p track (all with 0xFF).
     void releaseHeld(uint8_t track, uint32_t offset);
     bool frozenNow(uint8_t track) const;
@@ -164,7 +209,10 @@ private:
     bool     chainOn_ = false;
     uint8_t  chainPos_ = 0, chainLeft_ = 0;
     uint32_t pos_ = 0;             ///< samples into the loop
-    bool     metronome_ = true;
+    bool     metronome_ = true, metroAlways_ = false;
+    uint8_t  metroDiv_ = 1, countBars_ = 0;
+    bool     hitting_ = false;
+    uint32_t lead_ = 0;            ///< frames of the count still to go
     bool     mute_[kTracks] = {}, solo_[kTracks] = {};
     bool     passHits_ = false;    ///< the pass under way recorded something
     uint16_t passFirst_ = 0;       ///< its first event in the undo pool
@@ -173,6 +221,9 @@ private:
     static constexpr int kHeldMax = 2 * kPads;
     Held     held_[kHeldMax] = {};
     uint8_t  heldCount_ = 0;
+    Rep      reps_[kPads] = {};
+    uint8_t  repCount_ = 0;
+    uint16_t repeat_ = 0;
     // Undo: passes, newest last; their events in one pool.
     UndoEntry undo_[kUndoMax] = {};
     uint16_t undoCount_ = 0;
@@ -190,7 +241,7 @@ private:
     std::atomic<uint32_t> gen_{0};
     std::atomic<uint32_t> statusGen_{0};
     Status pub_;
-    uint32_t edits_ = 0;
+    uint32_t edits_ = 0, loads_ = 0;
     void publish();
 };
 

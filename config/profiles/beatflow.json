@@ -9,7 +9,11 @@
   "standalone": "BeatFlow",
   "top_bar": false,
   "sample_engine": false,
+  "song_engine": false,
   "radio": false,
+  "sdkconfig": [
+    "# CONFIG_BT_ENABLED is not set"
+  ],
   "apps": {
     "beatflow": { "track": "branch" }
   }

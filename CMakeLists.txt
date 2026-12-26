@@ -120,6 +120,8 @@ endif()
 # panel; "sample_engine": false leaves the sampler's 4.6 MB arena, the
 # start-up sound, the kit scan and the open song's kit and instrument
 # (song_sounds) out of the boot (a game needs the PSRAM);
+# "song_engine": false leaves Arrange's song engine out of the image, which
+# is PSRAM too (the image runs from there);
 # "radio": false hands the radio to the app -- no WiFi lease, no BLE, no
 # remote session is ever started (the SDR receives through it); "audio":
 # false starts no audio tasks, codecs or USB audio, whose internal RAM such
@@ -135,6 +137,7 @@ endif()
 set(CROSSPAD_FW_STANDALONE "")
 set(CROSSPAD_FW_TOP_BAR 1)
 set(CROSSPAD_FW_SAMPLE_ENGINE 1)
+set(CROSSPAD_FW_SONG_ENGINE 1)
 set(CROSSPAD_FW_RADIO 1)
 set(CROSSPAD_FW_AUDIO 1)
 set(CROSSPAD_FW_APPS_ONLY 0)
@@ -166,6 +169,10 @@ if(DEFINED CROSSPAD_FW_KIT)
         string(JSON _v ERROR_VARIABLE _err GET "${_kit_profile}" sample_engine)
         if(NOT _err AND NOT _v)
             set(CROSSPAD_FW_SAMPLE_ENGINE 0)
+        endif()
+        string(JSON _v ERROR_VARIABLE _err GET "${_kit_profile}" song_engine)
+        if(NOT _err AND NOT _v)
+            set(CROSSPAD_FW_SONG_ENGINE 0)
         endif()
         string(JSON _v ERROR_VARIABLE _err GET "${_kit_profile}" radio)
         if(NOT _err AND NOT _v)

@@ -6,6 +6,8 @@
  *               which kit and instruments, the sample's cuts
  *   seq.bin     every sequence's events, binary
  *   sample.wav  the sample, as it was in RAM
+ *   sample_fx_<hash>.wav  the same through SLICER's FX, one for each setting of
+ *               the knobs the sequences have (before 0.9.9 sample_fx.wav, the one)
  *   pad_NN.wav  a drum pad recorded or picked over the kit's
  * Read only when a beat is opened, written only when it is saved. */
 
@@ -15,6 +17,7 @@
 
 #include <cstdio>
 #include <string>
+#include <vector>
 
 namespace beatflow {
 
@@ -34,7 +37,8 @@ struct BeatMeta {
     uint8_t     root      = 36;     ///< pad 1's note on 808: C1
     uint8_t     pitchOct  = 2;      ///< PITCH's pad 1 is this many octaves above it: C3, in the same scale
     uint8_t     level[kTracks] = {80, 80, 80, 80};   ///< percent
-    PadMix      pads[kPads];
+    std::vector<SeqSound> sound = std::vector<SeqSound>(kSeqs);
+    bool        spaceIn = false;   ///< read from a beat of before 0.9.7: its sample_fx.wav has SPACE in it
     /// Pads with a sound of their own over the kit's: pad_NN.wav in the beat's folder.
     uint16_t    ownPads = 0;
     std::string padName[kPads];

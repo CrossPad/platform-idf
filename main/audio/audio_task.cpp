@@ -132,6 +132,11 @@ static constexpr int64_t kLiveQuietUs = 2000000;
 static std::atomic<int64_t> g_liveAtUs{INT64_MIN / 2};
 static std::atomic<bool> g_offlineDrop{false};
 
+/* An app with engines of its own (Beat Flow) holds their polyphony too: told
+ * by the render when it goes over the budget and when it is back. */
+static std::atomic<void (*)(bool)> s_overloadHook{nullptr};
+extern "C" void audio_rt_set_overload_hook(void (*hook)(bool over)) { s_overloadHook.store(hook, std::memory_order_release); }
+
 static constexpr uint32_t kShedOnPct = 85;
 static constexpr uint32_t kShedOffPct = 75;
 /* Over the whole block and staying there, holding the polyphony is not
@@ -292,6 +297,7 @@ void AudioTask_RT(void *pvParameters)
             shed = over;
             if (pitched) pitched->setOverloaded(over);
             native_sampler_set_overloaded(over);
+            if (auto* hook = s_overloadHook.load(std::memory_order_acquire)) hook(over);
         }
         if (busyAvg > blockUs) {
             if (++overPasses >= kShedVoiceEvery) {

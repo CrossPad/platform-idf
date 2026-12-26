@@ -41,11 +41,13 @@ if(_bf_srcs)
     # WHOLE_ARCHIVE keeps the REGISTER_APP-generated _register_BeatFlow_app()
     # alive through linking -- main calls it via AppRegistry_InitAll().
     set_property(TARGET ${COMPONENT_LIB} PROPERTY WHOLE_ARCHIVE ON)
-    # The render path runs every audio block: -O2 as the other audio code (CLAUDE.md, Build Gotchas).
+    # The render path runs every audio block, and somebody waits for SLICER's FX: -O2 as the other audio code (CLAUDE.md, Build Gotchas).
     set_source_files_properties(
         ${CMAKE_CURRENT_LIST_DIR}/src/BeatEngine.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/BeatPlayer.cpp
         ${CMAKE_CURRENT_LIST_DIR}/src/MasterBus.cpp
-        ${CMAKE_CURRENT_LIST_DIR}/src/RamSampler.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/SampleTone.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/Space.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/src/StudioSampler.cpp
         PROPERTIES COMPILE_OPTIONS "-O2")
 endif()

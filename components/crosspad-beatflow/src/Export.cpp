@@ -17,9 +17,21 @@ constexpr uint32_t kPiece = 512;   // frames a block
 /// A block, and what its voices will read next: off the clock nobody else streams for them.
 void renderPiece(BeatPlayer& p, float* mix, uint32_t n) {
     p.render(mix, n);
-    while (p.sampler().serviceStreams()) {}
+    p.sampler().serviceAhead(kPiece);
 }
 } // namespace
+
+/// What rings on after it: a second, a hall longer.
+bool hasSpace(const ExportJob& job, uint8_t seq) {
+    const uint8_t (&space)[BeatPlayer::kSends] = job.look[seq].space;
+    return std::any_of(space, space + BeatPlayer::kSends, [](uint8_t k) { return k != 0; });
+}
+/// ... in what is exported.
+bool hasSpace(const ExportJob& job) {
+    if (!job.beat->chainLen) return hasSpace(job, job.seq < kSeqs ? job.seq : (uint8_t)0);
+    return std::any_of(job.beat->chain, job.beat->chain + job.beat->chainLen, [&](const ChainStep& c) { return hasSpace(job, c.seq); });
+}
+uint32_t tailFrames(const ExportJob& job) { return hasSpace(job) ? 4 * job.rate : job.rate; }
 
 /// The music without its tail, a loop at a time as the engine counts it.
 uint32_t musicFrames(const ExportJob& job) {
@@ -38,7 +50,7 @@ uint32_t musicFrames(const ExportJob& job) {
 
 uint32_t exportFrames(const ExportJob& job) {
     if (!job.beat) return 0;
-    return musicFrames(job) + job.rate;   // a second of tail
+    return musicFrames(job) + tailFrames(job);
 }
 
 bool exportBeat(const ExportJob& job, const char* path, ExportProgress progress, void* ctx, std::string* why) {
@@ -49,13 +61,20 @@ bool exportBeat(const ExportJob& job, const char* path, ExportProgress progress,
     std::unique_ptr<BeatPlayer> player(new (std::nothrow) BeatPlayer(*engine));
     if (!player) return fail("not enough memory to export");
     player->setRate(job.rate);
-    player->sampler().setCard(job.pool, job.read);
+    player->sampler().setCard(job.pool, job.growPool);
+    if (!player->sampler().ok()) return fail("not enough memory to export");
     player->setClickEnabled(false);
-    for (uint8_t p = 0; p < kPads; ++p) player->sampler().setPadMix(p, job.pads[p]);
+    for (uint8_t q = 0; q < kSeqs; ++q) {
+        for (uint8_t p = 0; p < kPads; ++p) player->sampler().setPadMix(p, job.look[q].pads[p], q);
+        for (uint8_t t = 0; t < kTracks; ++t)
+            for (uint8_t b = 0; b < kEqBands; ++b) player->setEq(t, b, job.look[q].eq[t][b], q);
+        player->setSpace(job.look[q].space, q);
+    }
     player->master().set(job.master);
+    if (hasSpace(job) && !player->enableSpace()) return fail("not enough memory to export");
     for (uint8_t t = 0; t < kTracks; ++t) {
         player->setLevel(t, job.level[t]);
-        player->sampler().publish(t, job.sets[t]);
+        if (job.sounds[t]) player->sampler().load(t, *job.sounds[t]);
     }
     Cmd c;
     c.type = CmdType::Load;
@@ -80,7 +99,7 @@ bool exportBeat(const ExportJob& job, const char* path, ExportProgress progress,
     std::FILE* f = std::fopen(path, "wb");
     if (!f) return fail("cannot write the file");
     const uint32_t music = musicFrames(job);
-    const uint32_t total = music + job.rate;
+    const uint32_t total = music + tailFrames(job);
     uint8_t hdr[44];
     wavHeader(hdr, 2, job.rate, total);
     bool ok = std::fwrite(hdr, 1, sizeof hdr, f) == sizeof hdr;
@@ -129,11 +148,16 @@ bool renderFreeze(const ExportJob& job, uint8_t track, FrozenAudio& out, const A
     std::unique_ptr<BeatPlayer> player(new (std::nothrow) BeatPlayer(*engine));
     if (!player) return fail("not enough memory to freeze");
     player->setRate(job.rate);
-    player->sampler().setCard(job.pool, job.read);
+    player->sampler().setCard(job.pool, job.growPool);
+    if (!player->sampler().ok()) return fail("not enough memory to freeze");
     player->setClickEnabled(false);
-    for (uint8_t p = 0; p < kPads; ++p) player->sampler().setPadMix(p, job.pads[p]);
+    for (uint8_t p = 0; p < kPads; ++p) player->sampler().setPadMix(p, job.look[job.seq].pads[p], job.seq);
     for (uint8_t t = 0; t < kTracks; ++t) player->setLevel(t, t == track ? 1.0f : 0.0f);
-    player->sampler().publish(track, job.sets[track]);
+    if (job.sounds[track]) player->sampler().load(track, *job.sounds[track]);
+    if (track == kSample && hasSpace(job, job.seq)) {
+        if (!player->enableSpace()) return fail("not enough memory to freeze");
+        player->setSpace(job.look[job.seq].space, job.seq);
+    }
     Cmd c;
     c.type = CmdType::Load;
     c.ptr = job.beat;
