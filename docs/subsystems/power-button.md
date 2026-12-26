@@ -86,7 +86,8 @@ on the `BTN_ARMED_SLEEP` release, so the drawer hold only opens the drawer. On
 STM ≤1.3 the same hold also dims the screen and pads underneath it, and the
 ESP's `REG_CMD_USER_ACTIVITY` kick (`kPowerLightCancelWindowMs`, 2.5 s, in
 crosspad-gui's `power_button_classifier.h`; sent from `main/power_button.cpp`)
-cancels that a beat later; against 1.4 the kick is a no-op. Auto-dim by idle timeout is a different path (`inactivity.c`).
+cancels that a beat later; against 1.4 the kick is a no-op. Auto-dim by idle
+timeout is a different path (`inactivity.c`).
 
 The soft-off threshold is `REG_CTL_LONG_PRESS`, which the ESP pushes from
 `Stm32Settings::longPressMs` on every `pushAll()` — the STM's own compile-time
