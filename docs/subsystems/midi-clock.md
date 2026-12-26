@@ -9,8 +9,9 @@ CrossPad keeps one MIDI clock for everything plugged into it. Design:
 (tempo from a 4-beat fit, click transport from FA/FB/FC), hands back to the
 metronome's tempo after 1 s without host traffic and then generates the clock
 itself (`esp_timer`, drift-free). Every tick and transport byte goes to BLE MIDI
-(with a peer) and the STM, never back to the host. The Sequencer app's BPM field turns
-blue and refuses edits while the host drives. `CLOCK_STATUS` over CDC;
+(with a peer) and the STM, never back to the host. While the host drives, the
+transport bar's BPM field refuses edits with a toast and the Sequencer's Tempo
+panel reads `HOST CLOCK`. `CLOCK_STATUS` over CDC;
 `crosspad-hil run midi_clock`. The clock reaches TRS MIDI OUT (STM 1.14) and, on
 PCB r21 (STM 1.28), a device on the STM's USB port; a second CrossPad there follows
 it and sends its tempo edits and PLAY/STOP back (Two CrossPads, below).
@@ -55,10 +56,15 @@ it and sends its tempo edits and PLAY/STOP back (Two CrossPads, below).
   through `stm32_uart_send()`, which stays off the wire while the STM updater
   owns it. Never back to the USB host (both transports keep thru off).
 - **UI.** The host tempo is written to the metronome directly, not through the
-  sequencer, so it never dirties `sequences.json` or the kit. The Sampler's BPM
-  field turns blue and snaps back from manual edits while the host drives;
-  the clock repeats the host state once a second so a panel opened mid-song is
-  current.
+  sequencer, so it never dirties `sequences.json` or the kit. While the host drives
+  (`transportSetTempoFromHost()`), the shared transport bar's BPM field does
+  not open for editing and shows the toast `Tempo follows the host's MIDI
+  clock` (crosspad-gui `transport_bar.cpp`); the Sequencer's Tempo panel is
+  titled `HOST CLOCK` and its BPM value, −/+ and TAP leave the tempo alone
+  (`tempo_from_host()`, `seq_editor.cpp`). The Sampler has no tempo field of its own. A tempo set
+  some other way lasts one tick at most: the clock re-asserts the host tempo
+  on the metronome every tick, and repeats the host state once a second so a
+  panel opened mid-song is current.
 
 ## Two CrossPads
 
