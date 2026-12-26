@@ -232,6 +232,41 @@ if(NOT MSVC)
     target_link_options(fw_updater_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
+# The launcher's home and its Wi-Fi page without a screen (../../launcher/main), with
+# crosspad-gui's own model; the one LVGL type its headers name is in fakes_launcher/.
+set(LAUNCHER_DIR ${MAIN_DIR}/../launcher/main)
+set(GUI_DIR ${MAIN_DIR}/../components/crosspad-gui)
+add_executable(launcher_model_tests
+    test_launcher_home.cpp
+    test_launcher_nets.cpp
+    test_launcher_encoder.cpp
+    ${LAUNCHER_DIR}/home_model.cpp
+    ${LAUNCHER_DIR}/nets.cpp
+    ${GUI_DIR}/src/launcher/LauncherHome.cpp
+    ${CORE_DIR}/src/fw/FwCatalog.cpp
+    ${CORE_DIR}/src/fw/FwKit.cpp
+    ${CORE_DIR}/src/fw/FwManifest.cpp
+    ${CORE_DIR}/src/fw/FwPackage.cpp
+    ${CORE_DIR}/src/fw/FwStore.cpp
+    ${CORE_DIR}/src/fw/Semver.cpp
+    ${CORE_DIR}/src/net/WifiNetworkList.cpp
+)
+target_include_directories(launcher_model_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/fakes_launcher
+    ${LAUNCHER_DIR}
+    ${GUI_DIR}/include
+    ${GUI_DIR}/src
+    ${FW_DIR}/include
+    ${NET_DIR}/include
+    ${CORE_DIR}/include
+)
+target_compile_definitions(launcher_model_tests PRIVATE USE_LVGL=1)
+target_link_libraries(launcher_model_tests PRIVATE Catch2::Catch2WithMain ArduinoJson)
+if(NOT MSVC)
+    target_compile_options(launcher_model_tests PRIVATE -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(launcher_model_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
 include(CTest)
 include(Catch)
 catch_discover_tests(hil_text_tests)
@@ -249,3 +284,4 @@ catch_discover_tests(fw_dl_cancel_tests)
 catch_discover_tests(fw_switch_plan_tests)
 catch_discover_tests(wifi_link_tests)
 catch_discover_tests(fw_updater_tests)
+catch_discover_tests(launcher_model_tests)

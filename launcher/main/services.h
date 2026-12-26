@@ -11,7 +11,7 @@ void services_start(uint8_t last);
  *  check at startup may run, when the user has it on. */
 void services_menu_up();
 
-/** A download or the install after it runs: no firmware may be started. */
+/** A download or an install runs: no firmware may be started. */
 bool services_downloading();
 
 /** A firmware is about to be started: a check for updates gets a second to

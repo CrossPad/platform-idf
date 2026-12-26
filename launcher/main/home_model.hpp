@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+/**
+ * @file home_model.hpp
+ * @brief What the home shows and what its rows do, from the slots, the card's
+ *        packages, the catalog and what NVS remembers. No LVGL, no flash, no
+ *        network: main/tests/test_launcher_home.cpp.
+ */
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "crosspad-gui/launcher/LauncherHome.hpp"
+#include "crosspad-gui/launcher/launcher_download.h"
+#include "crosspad/fw/FwPackage.hpp"
+#include "crosspad/fw/FwStore.hpp"
+#include "fw_install_phase.h"
+#include "fw_updater.h"
+
+namespace launcher {
+
+using crosspad_gui::LauncherFw;
+
+constexpr uint8_t kNoSlot = 0xFF;
+/// NVS "launcher": "recent" and "pads", with their NUL.
+constexpr size_t kRecentMax = 3 * crosspad::kFwKitMax;
+constexpr size_t kPadsMax = crosspad_gui::kLauncherFwPads * crosspad::kFwKitMax;
+
+/// A package of the card's library, as the scan said.
+struct CardFw {
+    const char* pkg;
+    const char* kit;           ///< "": cannot be shown, an image from before kits
+    const char* version;
+    const char* displayName;   ///< the manifest's; the kit or the package's name when it has none
+    bool ok;                   ///< complete, and for this board
+};
+
+struct HomeInput {
+    const crosspad::FwSlotInfo* slots = nullptr;   ///< [2]
+    const CardFw* card = nullptr;
+    size_t cardCount = 0;
+    const crosspad::FwStore* store = nullptr;      ///< null: no catalog on the card
+    crosspad::FwKitIsBeta isBeta = nullptr;
+    uint8_t lastSlot = kNoSlot;                    ///< the slot that ran last
+    const char* recent = "";                       ///< "doom full pong", the last one first
+    const char* pads = "";                         ///< padsStore()'s
+};
+
+/// What stands behind a LauncherFw of the same index.
+struct HomeRow {
+    char slot;                                          ///< 'A' / 'B' it starts from, 0: only on the card
+    char owned[crosspad::kFwPkgVersionMax];             ///< the newest version here, one that did not start included
+    char newPkg[crosspad::kFwPackageNameMax];           ///< newVersion's package when it is on the card, else ""
+};
+
+/// One row for each kit, the slots' first. `pad` as stored; the caller gives
+/// the others theirs (launcherAssignPads()). A slot that holds the launcher is
+/// left out, an image without a kit is "slot-a" / "slot-b".
+size_t homeBuild(const HomeInput& in, LauncherFw* fw, HomeRow* rows, size_t cap);
+int homeFind(const LauncherFw* fw, size_t count, const char* kit);
+
+/// Moves @p kit to the front of "doom full pong". False: it is there already.
+bool recentTouch(char* list, size_t cap, const char* kit);
+
+/// Which kit is on which pad, 12 names, '-' for none. A kit that is not here now
+/// keeps its pad in @p stored while no other has it. False: nothing changed.
+bool padsStore(char* stored, size_t cap, const LauncherFw* fw, size_t count);
+/// The firmware goes to the next pad; the one that was there gets its old pad.
+void padNext(LauncherFw* fw, size_t count, size_t index);
+
+/// Where a package of @p kit is installed. Never into @p lastGood, the slot to
+/// fall back to, nor over the only firmware with a home screen (fw_slots.h).
+struct Target {
+    char slot;             ///< 0: nowhere
+    const char* blocker;   ///< then: the kit to be started once first, it is in the other slot; null: no slot can be written
+};
+Target installTarget(const crosspad::FwSlotInfo slots[2], uint8_t lastGood, const char* kit);
+
+/// The catalog's kits that are not here, in the Store's order.
+struct StoreRow { uint8_t kit, version; };
+size_t storeRows(const crosspad::FwStore& store, const LauncherFw* fw, size_t count, crosspad::FwKitIsBeta isBeta,
+                 StoreRow* out, size_t cap);
+
+/// The words under "Updates" of the home.
+crosspad_gui::LauncherUpdates updatesState(fwu_state_t state, bool online, bool everChecked);
+
+/// The updater's job as the download page has it. @p why holds a Failed's words.
+struct Job {
+    fwu_state_t state;
+    uint8_t percent;
+    uint32_t done, total;
+    FwInstallPhase phase;
+    uint8_t installPercent;
+    const char* error;
+    bool toCard;          ///< the job ends with the package on the card
+};
+crosspad_gui::LauncherDownload downloadOf(const Job& job, char* why, size_t whyLen);
+/// The same for an install of a package that is on the card.
+crosspad_gui::LauncherDownload installOf(FwInstallPhase phase, uint8_t percent, const char* error);
+
+/// The updater's error token in words; "" for none and for a download a person stopped.
+void errorWords(const char* token, char* out, size_t n);
+
+/// "just now", "12 min ago" with the minutes known (>= 0), else the day.
+void checkedText(int64_t serverTime, int32_t minutesAgo, char* out, size_t n);
+
+} // namespace launcher

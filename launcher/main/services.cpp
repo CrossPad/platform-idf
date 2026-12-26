@@ -77,6 +77,8 @@ void services_menu_up()
 
 bool services_downloading()
 {
+    const FwInstallPhase phase = fw_install_status().phase;   // one from the card runs without the updater
+    if (phase == FwInstallPhase::Verifying || phase == FwInstallPhase::Writing) return true;
     return fw_updater_busy() && !fw_updater_background_busy() && fw_updater_state() != FWU_CHECKING;
 }
 

@@ -11,7 +11,7 @@ empty otadata starts the launcher, an entry starts its slot. So a firmware in a 
 by erasing otadata, and the launcher starts a slot by writing it.
 
 **Off by default**: `-DCROSSPAD_LAUNCHER_HANDOVER=ON` builds a firmware that hands over. Off, nothing here
-runs. The launcher is `launcher/`, a project of its own; it has no screen yet and is driven from the console.
+runs. The launcher is `launcher/`, a project of its own, with crosspad-gui's launcher pages on the screen.
 
 Code:
 
@@ -74,21 +74,39 @@ It links the components Studio links and none of its own copies: `boot_handover`
 firmware is answered in `launcher/main/hosts.cpp` (`net_host`, `fw_host`), as `main/net_host.cpp` and
 `main/fw_host.cpp` answer it in Studio.
 
-- `launcher_main.cpp`: decide, start, the console. `board.cpp`: STM link, power gate, inputs.
+- `launcher_main.cpp`: decide, start, the console. `board.cpp`: STM link, power gate, console input.
   `services.cpp`: NVS, settings, card, Wi-Fi, updater, in that order, after the decision.
+- `screen.cpp`: display, touch, encoder, pads and their lights, power button, battery. `home.cpp`: the hooks of
+  crosspad-gui's launcher home and its pages; `wifi_ui.cpp`: those of the Wi-Fi page; `prefs.cpp`: `view`,
+  `recent` and `pads` in the NVS namespace `launcher`.
+- What the pages show is worked out without IDF or LVGL, tested in `main/tests/test_launcher_*.cpp`:
+  `home_model.cpp` (rows, pads, the slot to install into, progress), `nets.cpp` (networks, a join that is under
+  way), `encoder_frames.hpp`.
 - Console, a line each: `stay`, `start A|B`, `check`, `catalog`, `install <kit> <version> A|B`, `status`, `off`,
-  `restart`. Any key stops the countdown.
+  `restart`. Any line stops the countdown. A board whose display does not start has the console alone, countdown
+  included, and such a launcher does not install itself.
 - `sdkconfig.defaults` is the only configuration kept; each build directory has its own `sdkconfig`. Board, flash,
   PSRAM, FatFs, NVS and pixel format follow `sdkconfig.v2`.
 - It never installs over `last_good`, the slot a failed update falls back to, and it saves and restores the
   settings of the firmware it leaves and the one it starts, as a switch in Studio does.
+- Threads: the pages and everything in `home.cpp` belong to LVGL's task. What writes otadata or takes long goes to
+  `app_main()` as an `Order`; its answer comes back under `lvgl_port_lock()`. The pads, the button and the battery
+  are jobs of the BSP worker.
+- One row for each kit, and a row starts what it shows, by the countdown too. A version that was rolled back is
+  offered on the options page only. A firmware on the card is installed first, then started.
+- An install goes to a slot that is not `last_good`. A game is refused one that holds the only main firmware
+  (`fw_main_kit.h`): with a game as `last_good`, that firmware has to be started once first. The Store downloads to the card and touches no slot; the Updates page installs.
+- No start while a slot is written or a download runs (`services_downloading()`). A download can be cancelled until
+  its install begins.
+- `status` prints free internal RAM, its lowest and what is left of the LVGL task's stack.
 - `LAUNCHER: boot ...`, `LAUNCHER: starting slot ...` and `LAUNCHER: on trial in slot ...` are printed at any log
   level: crosspad-hil tells the restarts of a launcher from a crash loop by them. Changing them means changing
   `crosspad_hil/knowledge/markers.yaml`.
 
 ## The record
 
-NVS namespace `launcher`, one key per field of `boot_handover::Record`, `handing` written last. `last_good` is the
+NVS namespace `launcher`, one key per field of `boot_handover::Record`, `handing` written last. `view`, `recent` and
+`pads` beside them are the screen's, not the record's. `last_good` is the
 confirmed slot that ran last; a slot that finds `handing` set leaves it alone, because the power went between the
 two otadata erases and the older entry started it. The entry in charge is erased last.
 

@@ -1,6 +1,7 @@
 /* What crosspad-fw, crosspad-net and crosspad-platform-base ask of this
  * firmware (fw_host.h, net_host.h, EspStm32MidiTransport.hpp). */
 #include "EspStm32MidiTransport.hpp"
+#include "crosspad/app/AppVersions.hpp"
 #include "crosspad/status/CrosspadStatus.hpp"
 #include "fw_host.h"
 #include "net_host.h"
@@ -38,6 +39,10 @@ const NetHost net_host = {
 };
 
 namespace crosspad {
+/* No apps in a launcher; crosspad-gui's kit card asks. */
+std::size_t appVersionCount() { return 0; }
+const AppVersion *appVersionGet(std::size_t) { return nullptr; }
+
 IStm32Transport &getStm32Transport()
 {
     struct Uart : IStm32Transport {

@@ -2,13 +2,15 @@ set(_studio "${CMAKE_CURRENT_LIST_DIR}/../../main")
 
 idf_component_register(
     SRCS "launcher_main.cpp" "board.cpp" "services.cpp" "hosts.cpp" "image_desc.c"
-         "${_studio}/lvgl_mem_psram.c" "${_studio}/wrap_stats.c"
+         "screen.cpp" "home.cpp" "home_model.cpp" "nets.cpp" "prefs.cpp" "wifi_ui.cpp"
+         "${_studio}/lvgl_mem_psram.c" "${_studio}/wrap_stats.c" "${_studio}/lv_async_safe.cpp"
     INCLUDE_DIRS "."
-    PRIV_REQUIRES boot_handover power_gate crosspad-core crosspad-fw crosspad-net crosspad-platform-base
+    PRIV_REQUIRES boot_handover power_gate crosspad-core crosspad-fw crosspad-gui crosspad-net crosspad-platform-base
                   crosspad stm32_hal app_update driver esp_app_format esp_event esp_partition esp_timer
-                  lvgl__lvgl nvs_flash)
-# The call counters of its wraps, and no other header of Studio's.
+                  espressif__esp_lvgl_port lvgl__lvgl nvs_flash)
+# The call counters of the wraps and lv_async_safe.h, and no other header of Studio's.
 set_source_files_properties("${_studio}/lvgl_mem_psram.c" "${_studio}/wrap_stats.c"
+    "${_studio}/lv_async_safe.cpp" "screen.cpp" "home.cpp"
     PROPERTIES INCLUDE_DIRECTORIES "${_studio}/include")
 
 # The descriptor is a variable nobody calls into, and LVGL's allocator goes to

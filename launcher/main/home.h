@@ -1,0 +1,39 @@
+#pragma once
+
+#include <stdint.h>
+
+#include "boot_handover/logic.hpp"
+
+/** The home screen: crosspad-gui's launcher pages over the slots, the card,
+ *  the catalog and Wi-Fi. What writes flash or starts a firmware it hands to
+ *  app_main's task as an order. */
+
+struct Order {
+    enum class Kind : uint8_t {
+        Start,      ///< the firmware in `slot`
+        Install,    ///< package `text` into `slot`; home_install_answer()
+        Forget,     ///< the Wi-Fi network `text`
+        Save,       ///< home_save()
+        PowerOff,
+    };
+    Kind kind;
+    char slot;       ///< 'A' / 'B'
+    bool byItself;   ///< Start: the countdown ran out
+    char text[48];
+};
+
+/** Opens it. After screen_start(), on app_main's task. */
+void home_open(const boot_handover::LauncherDecision &d);
+
+/** The next order, waiting at most `waitMs`. */
+bool home_order(Order &out, uint32_t waitMs);
+/** For wifi_ui.cpp too. */
+bool home_post(const Order &o);
+
+/* The answers, from app_main's task. */
+void home_start_failed(const char *why);
+void home_install_answer(bool started, const char *why);
+void home_save();
+
+/** A person typed on the console. */
+void home_touched();

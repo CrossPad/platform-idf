@@ -1,6 +1,7 @@
 // The launcher: gets the board at power-up, looks for updates and starts the
-// firmware that ran last, or the one it is told to. It has no screen yet: the
-// console is where it shows its state and takes orders. Type `help`.
+// firmware that ran last, or the one it is told to. Its screen is home.cpp;
+// the console shows its state and takes orders too (type `help`), and is all
+// there is on a board whose panel does not come up.
 //
 // The "LAUNCHER: ..." lines are printf, whatever the log level is: crosspad-hil
 // tells a launcher's restarts from a crash loop by them.
@@ -9,20 +10,26 @@
 #include <string.h>
 
 #include "esp_app_desc.h"
+#include "esp_heap_caps.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "NvsSettingsStore.hpp"
 #include "board.h"
 #include "boot_handover.h"
+#include "bsp/esp-bsp.h"
 #include "fw_slots.h"
 #include "fw_updater.h"
+#include "home.h"
 #include "power_gate.h"
+#include "screen.h"
 #include "services.h"
 #include "stm32_i2c.h"
 #include "stm32_reg_map.h"
+#include "wifi_creds.h"
 #include "wifi_link.h"
 
 using namespace boot_handover;
@@ -31,11 +38,11 @@ static uint32_t now_ms() { return (uint32_t)(esp_timer_get_time() / 1000); }
 static char slot_letter(uint8_t slot) { return slot < 2 ? (char)('A' + slot) : '-'; }
 
 static const PowerGateHooks kHooks = {
-    .flushSettings = nullptr,
+    .flushSettings = [] { NvsSettingsStore::queueFlushWait("soft-off", 400); },
     .afterMarker = boot_handover_launcher_off,
     .beforeSleep = boot_handover_launcher_off,
-    .padsDark = nullptr,
-    .padsDim = nullptr,
+    .padsDark = screen_pads_dark,
+    .padsDim = screen_pads_dark,
     .holdBegin = nullptr,
     .holdProgress = nullptr,
     .sendPowerOff = board_send_power_off,
@@ -54,10 +61,13 @@ static void boot_line()
 /* The slot whose settings are in NVS: the one that ran last, and that is the
  * failed one while a failure is on record. */
 static uint8_t s_settingsOf = kNoSlot;
-/* Never written to while the other slot will do: what a bad update falls back to. */
+/* Never written to: what a bad update falls back to. */
 static uint8_t s_lastGood = kNoSlot;
+/* The home is on the panel; without it the console is all there is. */
+static bool s_screen;
 
-static void start(uint8_t slot, StartBy by)
+/* Returns only when it did not start: why, null for a charge start. */
+static const char *start(uint8_t slot, StartBy by)
 {
     const char *why = nullptr;
     /* A charge start changes nothing the user has, and has no card to save to. */
@@ -68,21 +78,46 @@ static void start(uint8_t slot, StartBy by)
         else if (services_downloading()) why = "an update is being downloaded or installed";
         if (why) {
             printf("LAUNCHER: slot %c refused: %s\n", slot_letter(slot), why);
-            return;
+            return why;
         }
+        NvsSettingsStore::queueFlushWait("start", 400);   // before the settings are read for the package
         if (by == StartBy::Person) fw_slot_clear_rollback(slot_letter(slot));   // asked for: tried again
         if (!fw_switch_prepare(s_settingsOf < 2 ? slot_letter(s_settingsOf) : 0, slot_letter(slot), &why)) {
             printf("LAUNCHER: slot %c refused: %s\n", slot_letter(slot), why);
-            return;
+            return why;
         }
         services_stop();
     }
     printf("LAUNCHER: starting slot %c (%s)\n", slot_letter(slot), by == StartBy::Countdown ? "countdown" : "asked");
     fflush(stdout);
+    if (s_screen) screen_light(false);
     vTaskDelay(pdMS_TO_TICKS(20));
-    if (boot_handover_start_slot(slot, by)) return;
+    if (boot_handover_start_slot(slot, by)) return nullptr;
     printf("LAUNCHER: slot %c not started\n", slot_letter(slot));
-    if (by != StartBy::Charge) services_menu_up();   // the menu goes on, and with it the update checks
+    if (s_screen) screen_light(true);
+    if (by == StartBy::Charge) return nullptr;
+    services_menu_up();   // the menu goes on, and with it the update checks
+    return "nothing there that can start";
+}
+
+static void obey(const Order &o)
+{
+    const char *why = nullptr;
+    switch (o.kind) {
+        case Order::Kind::Start:
+            home_start_failed(start((uint8_t)(o.slot - 'A'), o.byItself ? StartBy::Countdown : StartBy::Person));
+            break;
+        case Order::Kind::Install: {
+            const bool ok = o.slot != slot_letter(s_lastGood) && fw_install_start(o.text, o.slot, false, &why);
+            printf("LAUNCHER: installing %s into slot %c%s%s\n", o.text, o.slot, ok ? "" : " refused: ",
+                   ok ? "" : why ? why : "it is the one to fall back to");
+            home_install_answer(ok, why);
+            break;
+        }
+        case Order::Kind::Forget: wifi_creds_forget(o.text); break;
+        case Order::Kind::Save: home_save(); break;
+        case Order::Kind::PowerOff: board_send_power_off(); break;
+    }
 }
 
 static void print_status()
@@ -100,8 +135,10 @@ static void print_status()
     printf("LAUNCHER: updates state=%s progress=%u kit=%s running=%s latest=%s err=%s\n",
            fw_updater_state_name(fw_updater_state()), fw_updater_progress(), services_kit(), services_version(),
            latest[0] ? latest : "-", err[0] ? err : "-");
-    printf("LAUNCHER: wifi state=%u internal_free=%lu\n", wifi_link_state(),
-           (unsigned long)esp_get_free_internal_heap_size());
+    printf("LAUNCHER: wifi state=%u internal_free=%lu internal_low=%lu screen_stack_free=%lu\n", wifi_link_state(),
+           (unsigned long)esp_get_free_internal_heap_size(),
+           (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+           s_screen ? (unsigned long)screen_stack_free() : 0ul);
 }
 
 static void print_catalog()
@@ -165,6 +202,21 @@ static void watch_updater()
            counting ? "countdown" : d.outcome == Outcome::DidNotStart ? "did_not_start" : "waiting",
            slot_letter(d.slot), (uint8_t)d.cause < 7 ? kCause[(uint8_t)d.cause] : "?", (unsigned long)now_ms());
 
+    /* The home counts down by itself, and its inputs are LVGL's. */
+    while (s_screen) {
+        if (board_power_off_pending()) {
+            printf("LAUNCHER: switched off\n");
+            power_gate_soft_off();
+        }
+        if (const char *line = board_console_line()) {
+            home_touched();
+            command(line);
+        }
+        watch_updater();
+        Order o;
+        if (home_order(o, 20)) obey(o);
+    }
+
     Inputs in;
     in.read();
     Countdown countdown(now_ms());
@@ -221,13 +273,20 @@ extern "C" void app_main(void)
         start(d.slot, StartBy::Charge);
     }
 
+    bsp_display_reset_early();   // the panel settles while the services start
     services_start(d.slot < 2 ? d.slot : d.rec.lastGood);
+    const bool panel = screen_start();
     if (d.outcome == Outcome::InstallSelf) {
         /* Only now: a launcher that cannot bring up what it needs must not
          * take the place of one that can. */
         printf("LAUNCHER: on trial in slot %c, installing itself\n", slot_letter(self));
-        const Install r = boot_handover_install_self();
-        printf("LAUNCHER: not installed: %d\n", (int)r);
+        if (panel) printf("LAUNCHER: not installed: %d\n", (int)boot_handover_install_self());
+        else printf("LAUNCHER: not installed: no display\n");
+    }
+    if (panel) {
+        home_open(d);
+        screen_light(true);
+        s_screen = true;
     }
     boot_handover_launcher_menu_up();
     services_menu_up();
