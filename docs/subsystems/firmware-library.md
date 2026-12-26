@@ -194,6 +194,14 @@ both registry rows as they are bar a fresh rollback, and
 `fw_switch_prepare(from, to)` does what a switch does except moving the boot
 partition (`boot_handover_start_slot()` does that).
 
+**Settings are saved only for a firmware that has run.** `from` is the slot
+that ran last, and NVS holds its settings. A package installed over it since
+(state still `Installed`: a failed update, then another version in the same
+slot) has nothing of its own in NVS, so `fw_switch_prepare()` saves nothing into
+its package, and starting that same slot counts as a switch: `pending` is set and
+the slot goes on trial. The rule is `fw_switch_plan.h`, pinned by
+`main/tests/test_fw_switch_plan.cpp`.
+
 **Installing never touches the boot slot.** `fw_install_start()` writes a slot
 that is not running, *that slot is running* otherwise, and only writes its
 registry row after `esp_ota_end()`.

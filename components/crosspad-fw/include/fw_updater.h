@@ -19,6 +19,7 @@ typedef enum {
 #define FWU_KIT_LEN     16
 #define FWU_ERROR_LEN   48
 #define FWU_URL_LEN     128
+#define FWU_ERROR_CANCELLED "cancelled"   /* fw_updater_error() after fw_updater_download_cancel() */
 
 typedef struct {
     char kit[FWU_KIT_LEN];
@@ -52,6 +53,8 @@ bool        fw_updater_forget(void);                  /* factory reset: RAM and 
 uint32_t    fw_updater_stack_free(void);              /* the last job's unused stack, bytes */
 uint32_t    fw_updater_inst_stack_free(void);         /* the last install-start task's unused internal stack, bytes; 0 before the first */
 bool        fw_updater_download_start(const char *kit, const char *version, bool install, char slot, char *refusal, size_t n);   /* any catalog version of this revision ("v1.3.0" = "1.3.0"), then the install into `slot` (fw_install_start()) when `install`; on false `refusal` is "bad_args", "blocked", "busy" or "no_mem", for the caller to show -- the state and error stay as they were. The job takes the WiFi lease itself, first for a package this boot's last fetch saw missing from the card, otherwise only to fetch once the card has not verified it; a refused lease is a failed state with err= */
+bool        fw_updater_download_cancel(void);         /* the user stops the download: true when it will end as failed, "cancelled", with no slot written and nothing on the card an install accepts unless all of it had arrived. Only while the state is downloading; false from the step to installing on, which is before the slot is erased. The request in flight ends first: on a dead network that takes its timeouts, 15 s each */
+void        fw_updater_download_bytes(uint32_t *done, uint32_t *total);   /* of the running (or last) download, both of the same one; total 0 until the catalog has said */
 void        fw_updater_target(char *out, size_t n);          /* version the running (or last) download/install is for */
 void        fw_updater_target_kit(char *out, size_t n);      /* kit of the running (or last) download/install */
 void        fw_updater_ready_version(char *out, size_t n);   /* installed in a slot not running this boot, waiting for a restart; "" otherwise */

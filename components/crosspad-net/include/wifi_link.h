@@ -36,6 +36,11 @@ void     wifi_link_connect_now(void);             /* (re)start the connect seque
  * it has an IP; a failed attempt saves nothing. Starts the radio like
  * wifi_link_connect_now(). Any task. */
 void     wifi_link_connect_candidate(const char *ssid, const char *pass);
+/* The user's "Disconnect": the radio stops now, not after the linger, and the
+ * state is Off. Saved networks stay saved, and the next lease connects again.
+ * Leases still held stay held and have no link: release your own first.
+ * With the radio off already at most a Failed turns into Off. Any task. */
+void     wifi_link_disconnect(void);
 void     wifi_link_enable_changed(void);          /* after enableWiFi changed */
 /* The settings factory reset's share of WiFi: every saved network forgotten
  * (NVS and RAM), then wifi_link_enable_changed(), which stops a running radio

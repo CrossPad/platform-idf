@@ -143,6 +143,7 @@ crosspad::FwDlResult from_gc(FwGcResult r) {
 /* The job task's stack is PSRAM: nothing here touches flash. */
 class EspFwDownloadPlatform final : public crosspad::IFwDownloadPlatform {
 public:
+    explicit EspFwDownloadPlatform(const FwDlCancel* cancel = nullptr) : cancel_(cancel) {}
     void* allocBuffers(size_t bytes) override { return heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM); }
     void freeBuffers(void* p) override { heap_caps_free(p); }
     bool verifyManifest(const uint8_t* manifest, size_t manifestLen, const uint8_t* sig, size_t sigLen) override {
@@ -153,14 +154,18 @@ public:
     uint64_t packageBytes(const char* name) override { return fw_library_package_bytes(name); }
     void removePackage(const char* name) override { fw_library_remove(name); }
     crosspad::FwDlResult cleanup(uint64_t incoming, const char* keep, const char* slotA, const char* slotB) override {
+        if (stopped()) return FwDlResult::Network;   // nothing is deleted for a download nobody wants
         return from_gc(fw_gc_run(incoming, keep, slotA, slotB));
     }
     bool isBlocked(const char* kit, const char* version) override { return fw_download_blocked(kit, version); }
     void block(const char* kit, const char* version) override { ::block(kit, version); }
     void yieldIo() override { fw_card_yield(1); }
-    void sleepMs(uint32_t ms) override { vTaskDelay(pdMS_TO_TICKS(ms)); }
+    void sleepMs(uint32_t ms) override {
+        for (uint32_t slept = 0; slept < ms && !stopped(); slept += kSleepSliceMs) vTaskDelay(pdMS_TO_TICKS(kSleepSliceMs));
+    }
     void onEvent(const crosspad::FwDlEvent& e) override {
         using K = crosspad::FwDlEventKind;
+        if (e.kind == K::Resuming && stopped()) return;   // it is not
         switch (e.kind) {
             case K::UnsafeName:
                 ESP_LOGE(TAG, "%s: a catalog name is not safe for a path or URL", e.subject);
@@ -198,15 +203,21 @@ public:
                 break;
         }
     }
+
+private:
+    static constexpr uint32_t kSleepSliceMs = 100;
+    bool stopped() const { return cancel_ && cancel_->asked(); }
+    const FwDlCancel* cancel_;
 };
 
 } // namespace
 
 FwDlResult fw_download_run(const char* baseUrl, const char* kit, const crosspad::FwCatalogVersion& v,
-                           FwDlProgress& progress, const char* slotA, const char* slotB) {
-    EspFwDownloadPlatform platform;
+                           FwDlProgress& progress, const char* slotA, const char* slotB, const FwDlCancel& cancel) {
+    EspFwDownloadPlatform platform(&cancel);
     EspFwFiles files;
-    EspFwHttp http;
+    EspFwHttp board;
+    FwCancelHttp http(board, cancel);
     EspSha256 sha;
     crosspad::FwDownloader dl(platform, files, http, sha, kLayout);
     return dl.run(baseUrl, kit, v, progress, slotA, slotB);

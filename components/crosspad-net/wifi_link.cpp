@@ -92,7 +92,7 @@ static constexpr size_t kSpawnMargin = 8 * 1024;
 
 enum class Msg : uint8_t {
     Acquire, Release, Linger, GotIp, Disconnected, ConnectTimeout, Retry, RssiPoll,
-    ConnectNow, ConnectCandidate, EnableChanged, Scan,
+    ConnectNow, ConnectCandidate, EnableChanged, Scan, Disconnect,
 };
 struct Req { Msg msg; uint8_t arg; void* ptr; };   // GotIp: arg = event epoch, ptr = IPv4 address; Disconnected: arg = reason, ptr = event epoch
 
@@ -849,6 +849,13 @@ static void handle(const Req& r) {
         case Msg::Scan:
             do_scan(r.arg);
             break;
+        case Msg::Disconnect:
+            cancel_linger();
+            radio_stop();
+            s_fail.store((uint8_t)WifiFail::None);
+            set_state(WifiLinkState::Off);
+            retire_if_idle();   // last: it may end this task
+            break;
     }
 }
 
@@ -1106,6 +1113,7 @@ void wifi_link_connect_candidate(const char* ssid, const char* pass) {
     }
 }
 void wifi_link_enable_changed(void) { post(Msg::EnableChanged); }
+void wifi_link_disconnect(void) { post(Msg::Disconnect); }   // no task: the radio is off already
 
 int wifi_link_scan(wifi_ap_t* out, int max) {
     if (!wifi_link_acquire("scan")) return WIFI_LINK_SCAN_REFUSED;

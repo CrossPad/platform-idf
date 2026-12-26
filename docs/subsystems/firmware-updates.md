@@ -299,6 +299,15 @@ already answered `OK`).
   or one with this kit, is replaced without asking) -- download → verify →
   install → *Run the new version now?* (*Run* = `fw_flow_switch_and_restart()`;
   *Later* keeps the *Run the new version* row).
+- **Cancel** (`fw_updater_download_cancel()`): a user's download may be stopped
+  while the state is `downloading`, never from `installing` on -- the slot is
+  erased while the install still verifies. The cancel and the step to installing
+  are one atomic decision (`fw_dl_cancel.h`). The job ends `failed`, error
+  `cancelled`; the `.part` stays and the next download resumes it, `.complete`
+  is missing unless every file had arrived, so no install takes it. To core's
+  downloader a cancel looks like a lost network, never like bad data, which
+  would block the version. No view of Studio offers it yet.
+  `fw_updater_download_bytes()` gives done and total beside the percentage.
 - **Already installed.** fw_slots keeps a RAM copy of the other slot's kit and
   version while it can boot (installed, trial, confirmed);
   `fw_slots_other_holds()`. A check that finds an update the other slot already
@@ -485,7 +494,8 @@ measurements below.
   catalog's own string (`x.y.0`) for the package directory, the install and
   `FW_UPD_STATUS`'s target.
 - **The cancel flag is read between reads**, so a pad press during a TLS
-  handshake takes effect after it.
+  handshake takes effect after it. A user's cancel waits for the same: on a dead
+  network for the request's timeouts, 15 s each.
 - **A press is not held on a trial boot** -- background checks and the
   Updates view's automatic check are. A view opened in the first ~12 s after a
   switch does not check on its own until it is shown again; *Check* checks at

@@ -68,6 +68,9 @@ while WiFi is allowed, so on such a board WiFi stays up and BLE off (see
   After it: `esp_wifi_stop`, `esp_wifi_deinit`, netif destroyed, and the
   control task deletes its queue, its four timers and itself, so its internal
   stack comes back.
+- **`wifi_link_disconnect()`** does the same at once, for a user's
+  *Disconnect*: state `off`, saved networks kept, the next lease connects again.
+  A lease somebody else holds stays held, without a link.
 - **Nothing exists at boot.** `esp_netif_init` (lwIP's `tcpip` task), the
   default event loop (`sys_evt`), our two event handlers and the event group
   are built by the first lease (or `WIFI_SET`) and **stay** until reboot:

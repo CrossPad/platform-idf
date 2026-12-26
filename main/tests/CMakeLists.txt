@@ -16,10 +16,19 @@ FetchContent_Declare(
     GIT_TAG        v3.5.0
 )
 FetchContent_MakeAvailable(Catch2)
+# For crosspad-core's sources and headers that parse JSON.
+FetchContent_Declare(
+    ArduinoJson
+    GIT_REPOSITORY https://github.com/bblanchon/ArduinoJson.git
+    GIT_TAG        v7.3.0
+)
+FetchContent_MakeAvailable(ArduinoJson)
 
 set(MAIN_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set(CORE_DIR ${MAIN_DIR}/../components/crosspad-core)
 set(PLATFORM_DIR ${MAIN_DIR}/../components/crosspad-platform-base)
+set(FW_DIR ${MAIN_DIR}/../components/crosspad-fw)
+set(NET_DIR ${MAIN_DIR}/../components/crosspad-net)
 
 add_executable(hil_text_tests
     test_hil_text.cpp
@@ -148,6 +157,81 @@ if(NOT MSVC)
     target_link_options(boot_handover_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
+# The user's "Cancel" of a firmware download (components/crosspad-fw/include/fw_dl_cancel.h),
+# with crosspad-core's own downloader behind it.
+add_executable(fw_dl_cancel_tests
+    test_fw_dl_cancel.cpp
+    ${CORE_DIR}/src/fw/FwCatalog.cpp
+    ${CORE_DIR}/src/fw/FwDownloader.cpp
+    ${CORE_DIR}/src/fw/FwKit.cpp
+    ${CORE_DIR}/src/fw/FwManifest.cpp
+    ${CORE_DIR}/src/fw/FwPackage.cpp
+    ${CORE_DIR}/src/fw/Semver.cpp
+)
+target_include_directories(fw_dl_cancel_tests PRIVATE ${FW_DIR}/include ${CORE_DIR}/include)
+target_link_libraries(fw_dl_cancel_tests PRIVATE Catch2::Catch2WithMain ArduinoJson)
+if(NOT MSVC)
+    target_compile_options(fw_dl_cancel_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(fw_dl_cancel_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
+# Which settings a slot start saves and takes (components/crosspad-fw/include/fw_switch_plan.h),
+# header-only for exactly this test.
+add_executable(fw_switch_plan_tests test_fw_switch_plan.cpp)
+target_include_directories(fw_switch_plan_tests PRIVATE ${FW_DIR}/include ${CORE_DIR}/include)
+target_link_libraries(fw_switch_plan_tests PRIVATE Catch2::Catch2WithMain)
+if(NOT MSVC)
+    target_compile_options(fw_switch_plan_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(fw_switch_plan_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
+# The WiFi link's control task (components/crosspad-net/wifi_link.cpp) over a fake
+# driver, timers and queue (fakes_net/).
+add_executable(wifi_link_tests
+    test_wifi_link.cpp
+    fakes_net/fake_net.cpp
+    ${NET_DIR}/wifi_link.cpp
+    ${CORE_DIR}/src/net/WifiNetworkList.cpp
+)
+target_include_directories(wifi_link_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/fakes_net
+    ${NET_DIR}/include
+    ${CORE_DIR}/include
+)
+target_link_libraries(wifi_link_tests PRIVATE Catch2::Catch2WithMain ArduinoJson)
+if(NOT MSVC)
+    target_compile_options(wifi_link_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(wifi_link_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
+# The update checks and downloads (components/crosspad-fw/fw_updater.cpp) over fakes
+# at its seams (fakes_fwu/ and the test itself).
+add_executable(fw_updater_tests
+    test_fw_updater.cpp
+    ${FW_DIR}/fw_updater.cpp
+    ${CORE_DIR}/src/event/SubscriptionTable.cpp
+    ${CORE_DIR}/src/event/SyncEventBus.cpp
+    ${CORE_DIR}/src/fw/FwCatalog.cpp
+    ${CORE_DIR}/src/fw/FwDownloader.cpp
+    ${CORE_DIR}/src/fw/FwKit.cpp
+    ${CORE_DIR}/src/fw/FwManifest.cpp
+    ${CORE_DIR}/src/fw/FwPackage.cpp
+    ${CORE_DIR}/src/fw/FwSchedule.cpp
+    ${CORE_DIR}/src/fw/Semver.cpp
+)
+target_include_directories(fw_updater_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/fakes_fwu
+    ${FW_DIR}/include
+    ${NET_DIR}/include
+    ${MAIN_DIR}/../components/bsp/crosspad/include
+    ${CORE_DIR}/include
+)
+target_link_libraries(fw_updater_tests PRIVATE Catch2::Catch2WithMain ArduinoJson)
+if(NOT MSVC)
+    target_compile_options(fw_updater_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(fw_updater_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
 include(CTest)
 include(Catch)
 catch_discover_tests(hil_text_tests)
@@ -161,3 +245,7 @@ catch_discover_tests(nvs_write_queue_tests)
 catch_discover_tests(fw_dl_progress_tests)
 catch_discover_tests(bit_rev_swaps_tests)
 catch_discover_tests(boot_handover_tests)
+catch_discover_tests(fw_dl_cancel_tests)
+catch_discover_tests(fw_switch_plan_tests)
+catch_discover_tests(wifi_link_tests)
+catch_discover_tests(fw_updater_tests)

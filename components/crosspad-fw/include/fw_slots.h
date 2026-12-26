@@ -108,8 +108,10 @@ bool fw_switch_request(char slot, const char** error);
 /** fw_switch_request() for the launcher, whose slot start is
  * boot_handover_start_slot(): the same checks of `to` and, when `from` (the
  * slot whose settings are in NVS, 0 for none) is another slot, `from`'s
- * settings saved to its package and `to`'s taken in at its next boot. The boot
- * partition is not touched. Writes the card and NVS: an internal stack of
+ * settings saved to its package and `to`'s taken in at its next boot. A `from`
+ * written over since it ran has nothing of its own in NVS: nothing is saved
+ * then, and a start of that same slot counts as a switch
+ * (fw_switch_plan.h). The boot partition is not touched. Writes the card and NVS: an internal stack of
  * 8 kB. Right before the start, not earlier: `to` finds the note once. */
 bool fw_switch_prepare(char from, char to, const char** error);
 

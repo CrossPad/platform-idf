@@ -28,6 +28,7 @@
 #include "crosspad/net/WifiTypes.hpp"
 #include "bsp_worker.h"
 #include "fw_catalog.h"
+#include "fw_dl_cancel.h"
 #include "fw_dl_progress.h"
 #include "fw_download.h"
 #include "fw_host.h"
@@ -51,6 +52,7 @@ static constexpr const char* kKeyRbVersion = "rb_version";
 static constexpr const char* kDefaultUrl = "https://crosspad.app";
 static constexpr const char* kLeaseReason = "fw_update";
 static constexpr const char* kRefusalBusy = "busy";
+static constexpr const char* kCancelled = FWU_ERROR_CANCELLED;
 static constexpr char kHttp[] = "http://";
 static constexpr char kHttps[] = "https://";
 static constexpr size_t kEntriesMax = crosspad::kFwCatalogKits * crosspad::kFwCatalogVersions;
@@ -130,6 +132,8 @@ static bool s_bootCheck = true;                        // under s_lock
  * cancelled(), which also tests s_job.background, so a stale set can never
  * abandon a user's job. */
 static std::atomic<bool> s_cancel{false};
+/* A user's download, by the user: open while it may be stopped. */
+static FwDlCancel s_userCancel;
 static std::atomic<bool> s_jobBackground{false};
 static std::atomic<int64_t> s_lastAttemptUs{-1};       // this boot's last check, esp_timer time
 static std::atomic<bool> s_lastAttemptFailed{false};
@@ -181,6 +185,9 @@ static void set_state(fwu_state_t s) {
 
 /* The background job is asked to stop (a pad press, an app opening). */
 static bool cancelled() { return s_job.background && s_cancel.load(); }
+
+/* The job is to end here: a background one abandoned, or a download its user cancelled. */
+static bool stopped() { return cancelled() || s_userCancel.asked(); }
 
 /* What the card fill stops at: an abandoned background check or a job a forget() outdated. */
 static bool abandoned() { return cancelled() || stale(); }
@@ -333,12 +340,12 @@ static crosspad::FwCatalog* alloc_catalog() {
 static bool fetch_catalog(crosspad::FwCatalog& cat, int64_t* fetchedAt) {
     char url[FWU_URL_LEN];
     fw_updater_get_url(url, sizeof url);
-    const FwCatalogFetch r = fw_catalog_fetch(url, cat, fetchedAt, cancelled);
+    const FwCatalogFetch r = fw_catalog_fetch(url, cat, fetchedAt, stopped);
     if (r != FwCatalogFetch::Ok) {
         if (r != FwCatalogFetch::Cancelled) set_error("catalog", fw_catalog_fetch_name(r));
         return false;
     }
-    if (cancelled()) return false;
+    if (stopped()) return false;
     publish_entries(cat);
     return true;
 }
@@ -414,7 +421,7 @@ static bool take_lease() {
  * ends here as no_mem too. */
 static bool wait_link() {
     for (uint32_t waited = 0; waited < kWifiUpTimeoutMs; waited += kWifiUpSliceMs) {
-        if (cancelled()) return false;
+        if (stopped()) return false;
         if (wifi_link_wait_up(kWifiUpSliceMs)) return true;
         if (wifi_link_state() == static_cast<uint8_t>(crosspad::WifiLinkState::Failed)) break;
     }
@@ -443,8 +450,8 @@ static FwDlResult download_version(const Job& job, const crosspad::FwCatalogVers
     set_state(FWU_DOWNLOADING);
     char url[FWU_URL_LEN];
     fw_updater_get_url(url, sizeof url);
-    const FwDlResult r = fw_download_run(url, job.kit, v, s_dl, job.slotPkg[0], job.slotPkg[1]);
-    if (r == FwDlResult::Ok) return r;
+    const FwDlResult r = fw_download_run(url, job.kit, v, s_dl, job.slotPkg[0], job.slotPkg[1], s_userCancel);
+    if (r == FwDlResult::Ok || s_userCancel.asked()) return r;
     set_error(fw_dl_result_name(r));
     set_state(FWU_FAILED);
     return r;
@@ -529,6 +536,13 @@ static bool install_package(const char* kit, const char* version, char slot) {
     return true;
 }
 
+/* The user cancelled: whole files and a .part may be on the card, .complete is not
+ * unless everything had arrived, and no slot was touched. */
+static void end_cancelled() {
+    set_error(kCancelled);
+    set_state(FWU_FAILED);
+}
+
 static void run_download(const Job& job) {
     /* The version the caller typed may be a spelling of the catalog's (`1.1` for
      * `1.1.0`): once the catalog has answered, `version` is the catalog's own
@@ -544,6 +558,7 @@ static void run_download(const Job& job) {
     if (job.leaseFirst && !take_lease()) return;
     // Already whole and still verifying: no network needed to install it.
     if (!fw_download_verify_on_card(job.kit, version)) {
+        if (s_userCancel.asked()) return end_cancelled();
         // Seen whole or not known when the job started, and not whole now: fetch it.
         if (!take_lease()) return;
         crosspad::FwCatalog* cat = alloc_catalog();
@@ -566,6 +581,7 @@ static void run_download(const Job& job) {
             }
         }
         heap_caps_free(cat);
+        if (s_userCancel.asked()) return end_cancelled();
         if (!found) {
             set_state(FWU_FAILED);
             return;
@@ -576,8 +592,10 @@ static void run_download(const Job& job) {
         }
         const FwDlResult r = download_version(job, v);
         refresh_on_card();
+        if (s_userCancel.asked()) return end_cancelled();
         if (r != FwDlResult::Ok) return;
     }
+    if (!s_userCancel.close()) return end_cancelled();   // from here on it runs to its end
     // The download is whole and verified: the install and the wait for a restart
     // need no network, so the radio goes back to its linger now. job_task() releases
     // only a lease still held, which makes this the one release on every path.
@@ -652,6 +670,7 @@ static void job_task(void*) {
     s_stackFree.store(uxTaskGetStackHighWaterMark(nullptr));
     ESP_LOGI(TAG, "job done, %u B of stack never used", static_cast<unsigned>(s_stackFree.load()));
     s_cancel.store(false);
+    s_userCancel.end();
     s_jobBackground.store(false);   // before s_busy: a user refusal right after must not be silenced
     s_busy.store(false);
     vTaskDeleteWithCaps(nullptr);
@@ -696,6 +715,7 @@ static bool start_job(const Job& job, fwu_state_t first, char* refusal = nullptr
         fw_dl_progress_begin(s_dl);   // before the state below: the last download's count is not this one's
     }
     s_cancel.store(false);
+    if (job.kind == JobKind::Download) s_userCancel.open();
     s_jobBackground.store(job.background);
     /* What a refused start puts back. Static: only the holder of s_busy gets
      * here, and FW_CHECK calls this on the 5 kB main task. */
@@ -721,6 +741,7 @@ static bool start_job(const Job& job, fwu_state_t first, char* refusal = nullptr
             set_error("no_mem", "job_task");
             set_state(FWU_FAILED);
         }
+        s_userCancel.end();
         s_jobBackground.store(false);
         s_busy.store(false);
         return false;
@@ -888,6 +909,14 @@ uint8_t fw_updater_progress(void) {
         case FWU_READY_TO_RESTART: return kPercent;
         default:                   return 0;
     }
+}
+
+bool fw_updater_download_cancel(void) { return s_userCancel.ask(); }
+
+void fw_updater_download_bytes(uint32_t* done, uint32_t* total) {
+    const FwDlBytes b = fw_dl_progress_bytes(s_dl);
+    *done = b.done;
+    *total = b.total;
 }
 
 void fw_updater_catalog_each(bool (*fn)(const FwCatalogEntry* entry, void* ctx), void* ctx) {

@@ -25,6 +25,7 @@
 #include "soc/rtc.h"
 
 #include "fw_host.h"
+#include "fw_switch_plan.h"
 #include "stm32_hal_init.h"
 #include "NvsSettingsStore.hpp"
 #include "crosspad/settings/SettingsIo.hpp"
@@ -805,10 +806,12 @@ bool fw_switch_prepare(char from, char to, const char **error)
      * runs all the same, and nothing of it is running here to say so. */
     const bool empty = target.state == FwSlotState::Empty && !target.version[0];
     if (const char *why = start_refusal(target, empty, false)) return refuse(why);
-    if (from == to) return true;   // its settings are the ones in NVS already
 
-    if (from == 'A' || from == 'B') export_settings(slots[from == 'A' ? 0 : 1]);
-    note_switch(target);
+    const bool none = from != 'A' && from != 'B';
+    const FwSlotInfo &leaving = slots[from == 'B' ? 1 : 0];
+    const FwSwitchPlan plan = fw_switch_plan(none, from == to, leaving.state);
+    if (plan.save) export_settings(leaving);
+    if (plan.take) note_switch(target);
     return true;
 }
 
