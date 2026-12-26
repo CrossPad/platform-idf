@@ -81,6 +81,8 @@ static const char *start(uint8_t slot, StartBy by)
             printf("LAUNCHER: slot %c refused: %s\n", slot_letter(slot), why);
             return why;
         }
+        if (!fw_slot_hands_over(slot_letter(slot)))
+            printf("LAUNCHER: slot %c does not hand over: it starts at every power-up from now on\n", slot_letter(slot));
         NvsSettingsStore::queueFlushWait("start", 400);   // before the settings are read for the package
         if (!fw_switch_prepare(s_settingsOf < 2 ? slot_letter(s_settingsOf) : 0, slot_letter(slot),
                                by == StartBy::Person, &why)) {
@@ -124,6 +126,8 @@ static void obey(const Order &o)
 static void print_status()
 {
     static const char *const kState[] = {"empty", "installed", "trial", "confirmed", "rolledback"};
+    /* What esp_get_free_internal_heap_size() counts: without the RTC RAM, which no buffer of a driver can be in. */
+    static constexpr uint32_t kRam = MALLOC_CAP_8BIT | MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL;
     FwSlotInfo slots[2];
     fw_slots_get(slots);
     for (const FwSlotInfo &s : slots)
@@ -138,8 +142,7 @@ static void print_status()
            latest[0] ? latest : "-", err[0] ? err : "-");
     printf("LAUNCHER: wifi state=%u internal_free=%lu internal_low=%lu screen_stack_free=%lu main_stack_free=%lu\n",
            wifi_link_state(),
-           (unsigned long)esp_get_free_internal_heap_size(),
-           (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+           (unsigned long)heap_caps_get_free_size(kRam), (unsigned long)heap_caps_get_minimum_free_size(kRam),
            s_screen ? (unsigned long)screen_stack_free() : 0ul, (unsigned long)uxTaskGetStackHighWaterMark(nullptr));
 }
 
@@ -185,6 +188,7 @@ static void command(const char *line)
     } else if (!strcmp(line, "off")) {
         printf("LAUNCHER: power off: %s\n", board_send_power_off() ? "asked" : "the STM does not answer");
     } else if (!strcmp(line, "restart")) {
+        services_stop();
         esp_restart();
     } else {
         printf("LAUNCHER: stay | start A|B | check | catalog | install <kit> <version> A|B | status | off | restart\n");
@@ -283,7 +287,7 @@ extern "C" void app_main(void)
 
     uint8_t wd[2];
     const bool wdKnown = stm32_i2c_read(REG_ESP_RST_WD_TOTAL_HI, wd, sizeof(wd)) == ESP_OK;
-    const LauncherDecision d =
+    LauncherDecision d =
         boot_handover_launcher_decide(charge, wdKnown, wdKnown ? (uint16_t)(wd[0] << 8 | wd[1]) : 0);
     s_lastGood = d.rec.lastGood;
     s_settingsOf = d.rec.failed != kNoSlot ? d.rec.failed : d.rec.lastGood;
@@ -295,6 +299,8 @@ extern "C" void app_main(void)
 
     bsp_display_reset_early();   // the panel settles while the services start
     services_start(d.slot < 2 ? d.slot : d.rec.lastGood);
+    /* It would have the board for good from then on: a person's decision. */
+    if (d.outcome == Outcome::MenuCountdown && !fw_slot_hands_over(slot_letter(d.slot))) d.outcome = Outcome::MenuWaiting;
     if (screen_start()) {
         home_open(d);
         screen_light(true);

@@ -52,6 +52,7 @@ struct Job {
     char pkg[FW_PKG_NAME_LEN] = {};   ///< Install: from the card
     char slot = 0;              ///< 0: a download to the card only
     bool thenStart = false;
+    bool wayAsked = false;      ///< thenStart: the person knows how to come back here
 };
 
 /* A row of an options page. The page's rows live as long as the page is on top. */
@@ -100,6 +101,7 @@ struct Ui {
     char jobWhy[FW_INSTALL_ERROR_LEN] = "";
     bool cancelLate = false;     ///< Download: asked to stop when it no longer could
     Job consent;                 ///< waits for a yes
+    Job wayBack;                 ///< the same; a start of `slot` when it is no install
     bool startAsked = false;
 
     Option options[kOptionsMax];
@@ -251,6 +253,65 @@ bool start_slot(char slot, bool byItself)
     return s->startAsked;
 }
 
+/* ---- a firmware that keeps the board ---- */
+
+launcher::WayBack way_back(bool handsOver, const char *kit, char slot)
+{
+    fw_slots_get(s->slots);
+    return launcher::wayBack(handsOver, kit, s->slots[slot == 'A' ? 1 : 0]);
+}
+
+launcher::WayBack way_back(char slot)
+{
+    fw_slots_get(s->slots);
+    return way_back(fw_slot_hands_over(slot), s->slots[slot - 'A'].kit, slot);
+}
+
+void job_begin(const Job &job);
+
+void way_yes(void *)
+{
+    Job job = s->wayBack;
+    job.wayAsked = true;
+    launcher_pages_close();
+    if (job.kind == Job::Kind::None) {
+        if (busy()) tell(job.fw, "Not now", "another firmware is being installed");
+        else start_slot(job.slot, false);
+        return;
+    }
+    job_begin(job);
+}
+
+/* Instead of a start that takes the board for good: how to come back, or that there is no way. */
+void ask_way(const Job &job, launcher::WayBack way)
+{
+    if (way == launcher::WayBack::None)
+        return tell(job.fw, "Not started", "No way back from it without CrossPad Studio");
+    s->wayBack = job;
+    LauncherRow rows[2];
+    rows[0].text = "Back";
+    rows[0].sub = "It will start at every power-up from now on";
+    rows[0].pressed = close_page;
+    rows[1].text = "Start it";
+    rows[1].sub = way == launcher::WayBack::Pad16 ? "To return: hold pad 16 while turning on"
+                                                  : "To return: update it in its Firmware app";
+    rows[1].pressed = way_yes;
+    launcher_options_open(job.fw, rows, 2);
+}
+
+/* False: not started, or not yet. */
+bool start_asking(const LauncherFw &fw, char slot, bool byItself)
+{
+    const launcher::WayBack way = way_back(slot);
+    if (way == launcher::WayBack::PowerUp) return start_slot(slot, byItself);
+    if (byItself) return false;
+    Job job;
+    job.fw = fw;
+    job.slot = slot;
+    ask_way(job, way);
+    return false;
+}
+
 void job_tick()
 {
     if (!s->jobRuns) return;
@@ -261,13 +322,22 @@ void job_tick()
     LauncherDownload d = job_now(why, sizeof(why));
     const bool done = d.stage == LauncherDownloadStage::Done, failed = d.stage == LauncherDownloadStage::Failed;
     if (done && s->job.thenStart && services_downloading()) return;   // the job's task is about to end
-    if (done && s->job.thenStart) d.why = "Starting...";
+    const bool starts = done && s->job.thenStart;
+    const launcher::WayBack way = starts && !s->job.wayAsked ? way_back(s->job.slot) : launcher::WayBack::PowerUp;
+    if (starts && way == launcher::WayBack::PowerUp) d.why = "Starting...";
     launcher_download_update(d);
     if (!done && !failed) return;
     s->jobRuns = false;
     fw_view_data_scan_library();
     rebuild();
-    if (done && s->job.thenStart) start_slot(s->job.slot, false);
+    if (!starts) return;
+    if (way == launcher::WayBack::PowerUp) {
+        start_slot(s->job.slot, false);
+        return;
+    }
+    Job job = s->job;
+    job.kind = Job::Kind::None;
+    ask_way(job, way);
 }
 
 void job_cancel(void *)
@@ -358,7 +428,12 @@ void install_package(const LauncherFw &fw, const char *version, const char *pkg,
     copy(j.fw.newVersion, version);
     copy(j.pkg, pkg);
     j.thenStart = thenStart;
-    if ((j.slot = target_slot(fw))) job_begin(j);
+    if (!(j.slot = target_slot(fw))) return;
+    if (thenStart) {
+        const launcher::WayBack way = way_back(fw_library_hands_over(pkg), fw.id, j.slot);
+        if (way != launcher::WayBack::PowerUp) return ask_way(j, way);
+    }
+    job_begin(j);
 }
 
 /* `intoSlot`: download and install; else it only comes to the card. */
@@ -384,7 +459,7 @@ bool on_start(const LauncherFw &shown, bool byItself, void *)
         if (!byItself) tell(fw, "Not now", "another firmware is being installed");
         return false;
     }
-    if (s->rows[i].slot) return start_slot(s->rows[i].slot, byItself);
+    if (s->rows[i].slot) return start_asking(fw, s->rows[i].slot, byItself);
     if (!byItself) install_package(fw, fw.version, fw.pkg, true);
     return false;
 }
@@ -422,7 +497,7 @@ void opt_start(const Option &o)
     launcher_pages_close();
     if (i < 0) return;
     if (busy()) return tell(s->fw[i], "Not now", "another firmware is being installed");
-    if (o.slot) start_slot(o.slot, false);
+    if (o.slot) start_asking(LauncherFw(s->fw[i]), o.slot, false);
     else install_package(LauncherFw(s->fw[i]), o.version, o.pkg, true);
 }
 

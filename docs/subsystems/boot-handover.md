@@ -37,6 +37,10 @@ Code:
 - Power-off erases otadata already, which saves the second boot, but only if the launcher itself started this
   slot (`seen`) and otadata names no other one: an update that waits for its first start keeps its entry.
 
+**The mark.** An image built with the switch says so: `CPFX` and a flag right behind its descriptor
+(`fw_image_mark_t`, [firmware-library.md](firmware-library.md#what-an-image-says-about-itself)). An image without
+it keeps the board: it starts at every power-up and the launcher is not seen again.
+
 ## In the launcher
 
 `boot_handover_launcher_begin()` is the first statement of `app_main()`: count, 30 s RTC watchdog, register the
@@ -97,12 +101,32 @@ firmware is answered in `launcher/main/hosts.cpp` (`net_host`, `fw_host`), as `m
 - An install goes to a slot that is not `last_good`. A game is refused one that holds the only main firmware
   (`fw_main_kit.h`): with a game as `last_good`, that firmware has to be started once first. The Store downloads to the card and touches no slot; the Updates page installs.
 - A firmware that came over USB has no state in the registry; `holdsImage()` goes by what is in the slot.
+- **A firmware without the mark takes the board for good, so a person decides** (`wayBack()` in `home_model.cpp`).
+  The question comes before an install from the card, or after it when the image had to be downloaded:
+
+  | It is | The other slot holds | The launcher |
+  |---|---|---|
+  | marked | anything | starts it |
+  | a main firmware (`fw_main_kit.h`) | anything | asks: its own Firmware app installs a newer one |
+  | another kit | a main firmware that was not rolled back | asks: pad 16 held at power-up goes back to that one (`fw_recovery_switch()`) |
+  | another kit, or an image without a kit | anything else | refuses |
+
+  The countdown never starts one: the menu waits. The console's `start` does as it is told and prints a warning:
+  who has a console has USB. A charge wake is passed on without a look at the mark.
+- **Updates are looked for** of the firmware that ran last, else of what is in the slots (`updatesSlot()`): a main
+  firmware before a game, the newer of two. Empty slots count as Studio 0.0.0.
+- A check's catalog request that gets no answer is made twice more, 3 s apart (`FwHost::catalogRetries`), and the
+  page says "checking" until the last has failed: the first requests after the radio has started stall now and then,
+  here as in Studio, for a reason that is not known. Studio does not ask again.
+- A start ends a running check first (`services_stop()`, `fw_updater_hold_checks()`): the restart switches Wi-Fi off,
+  and a request still open then logs errors. It takes 0.1 s, up to 2 s while a connection does not come up. A name
+  lookup cannot be ended: after 4 s the start goes on, and the errors are logged.
 - No start while a slot is written or a download runs (`services_downloading()`), and the STM is told every 30 s
   that somebody is there, or its idle timer would switch the board off. A download can be cancelled until its
   install begins.
 - A person who starts a firmware that did not start tries it with the settings it left in NVS, not with its
   package's older ones (`fw_switch_prepare()`, `again`).
-- `status` prints free internal RAM, its lowest and what is left of the stacks of LVGL's task and `app_main()`.
+- `status` prints free internal RAM and its lowest, both without the RTC RAM, and what is left of the stacks of LVGL's task and `app_main()`.
 - `LAUNCHER: boot ...`, `LAUNCHER: starting slot ...` and `LAUNCHER: on trial in slot ...` are printed at any log
   level: crosspad-hil tells the restarts of a launcher from a crash loop by them. Changing them means changing
   `crosspad_hil/knowledge/markers.yaml`.
@@ -121,4 +145,5 @@ two otadata erases and the older entry started it. The entry in charge is erased
 - `idf.py flash` and `bench.py recover` with a kit's files take the launcher out of the table. The firmware then
   starts as if there were none; its image at `0xC60000` does no harm.
 - A PC that opens the console with DTR/RTS resets the ESP: to the board that is a power-up.
-- A firmware built without the switch starts directly at every power-up. Its own Firmware app is the way back.
+- A firmware built without the switch starts directly at every power-up. The way back is its own Firmware app, or
+  pad 16 when it is a game with a main firmware in the other slot.

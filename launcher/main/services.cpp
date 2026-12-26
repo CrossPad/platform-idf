@@ -17,11 +17,15 @@
 #include "crosspad/status/CrosspadStatus.hpp"
 #include "fw_slots.h"
 #include "fw_updater.h"
+#include "home_model.hpp"
 #include "wifi_creds.h"
 
 extern crosspad::CrosspadStatus status;
 
 static const char *TAG = "launcher";
+
+/* Longer than a connection that does not come up is waited for (fw_http.h). */
+static constexpr int kStopWaitMs = 4000;
 
 /* A board with no firmware in its slots gets the one it is sold with. */
 static char s_kit[sizeof(FwSlotInfo::kit)] = "full";
@@ -56,13 +60,12 @@ void services_start(uint8_t last)
     if (!status.sdCardDetected) ESP_LOGW(TAG, "no card: no library, nothing to download to");
 
     fw_slots_init();
-    if (last < 2) {
-        FwSlotInfo slots[2];
-        fw_slots_get(slots);
-        if (slots[last].hasDesc && slots[last].version[0]) {
-            strlcpy(s_kit, slots[last].kit, sizeof(s_kit));
-            strlcpy(s_version, slots[last].version, sizeof(s_version));
-        }
+    FwSlotInfo slots[2];
+    fw_slots_get(slots);
+    const uint8_t of = launcher::updatesSlot(slots, last);
+    if (of < 2) {
+        strlcpy(s_kit, slots[of].kit, sizeof(s_kit));
+        strlcpy(s_version, slots[of].version, sizeof(s_version));
     }
     wifi_creds_init();
     fw_updater_init();
@@ -72,6 +75,7 @@ void services_start(uint8_t last)
 void services_menu_up()
 {
     status.isGuiInitialised = true;
+    fw_updater_hold_checks(false);
     fw_updater_launcher_ready();
 }
 
@@ -85,6 +89,9 @@ bool services_downloading()
 void services_stop()
 {
     status.isGuiInitialised = false;
-    crosspad::getEventBus().postAppChanged("", crosspad::EventSource::System);   // the updater looks at once
-    for (int waited = 0; waited < 1000 && fw_updater_busy(); waited += 20) vTaskDelay(pdMS_TO_TICKS(20));
+    fw_updater_hold_checks(true);
+    /* The restart switches Wi-Fi off under a request that is still open. */
+    int waited = 0;
+    for (; waited < kStopWaitMs && fw_updater_busy(); waited += 20) vTaskDelay(pdMS_TO_TICKS(20));
+    if (waited) ESP_LOGI(TAG, "the check %s after %d ms", fw_updater_busy() ? "still runs" : "ended", waited);
 }

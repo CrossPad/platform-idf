@@ -228,6 +228,23 @@ void padNext(LauncherFw* fw, size_t count, size_t index) {
     fw[index].pad = next;
 }
 
+uint8_t updatesSlot(const FwSlotInfo slots[2], uint8_t last) {
+    auto may = [&](uint8_t s) { return shown(slots[s]) && slots[s].kit[0] && slots[s].version[0]; };
+    if (last < 2 && may(last)) return last;
+    if (!may(0) || !may(1)) return may(0) ? 0 : may(1) ? 1 : kNoSlot;
+    const bool mainA = fw_kit_is_main(slots[0].kit), mainB = fw_kit_is_main(slots[1].kit);
+    if (mainA != mainB) return mainA ? 0 : 1;
+    return compareVersionText(slots[0].version, slots[1].version) < 0 ? 1 : 0;
+}
+
+WayBack wayBack(bool handsOver, const char* kit, const FwSlotInfo& other) {
+    if (handsOver) return WayBack::PowerUp;
+    if (fw_kit_is_main(kit)) return WayBack::OwnApp;
+    // An image without a kit is older than pad 16's recovery.
+    const bool home = kit[0] && shown(other) && fw_kit_is_main(other.kit) && other.state != FwSlotState::RolledBack;
+    return home ? WayBack::Pad16 : WayBack::None;
+}
+
 /* Writing slot `s` with `kit` would leave no firmware with a home screen. */
 static bool lastMain(const FwSlotInfo slots[2], uint8_t s, const char* kit) {
     return shown(slots[s]) && fw_kit_is_main(slots[s].kit) && !fw_kit_is_main(slots[1 - s].kit) && !fw_kit_is_main(kit);

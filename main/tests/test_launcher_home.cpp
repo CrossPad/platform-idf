@@ -366,6 +366,38 @@ TEST_CASE("a slot named by a person follows the same rules") {
     CHECK_FALSE(mayInstall(s, 0, "pong", 'C'));
 }
 
+TEST_CASE("updates are looked for of what is in the slots, also before any has run") {
+    const FwSlotInfo older = slot('A', FwSlotState::Confirmed, "full", "v1.2.2-27-gbb7e8eff");
+    const FwSlotInfo newer = slot('B', FwSlotState::Empty, "full", "v1.2.2-39-g2c050a51");
+    const FwSlotInfo doom = slot('B', FwSlotState::Confirmed, "doom", "9.0.0");
+    const FwSlotInfo none[2] = {empty('A'), empty('B')};
+    const FwSlotInfo both[2] = {older, newer}, game[2] = {older, doom}, one[2] = {empty('A'), doom};
+    const FwSlotInfo self[2] = {slot('A', FwSlotState::Confirmed, "launcher", "9.0.0"), doom};
+    const FwSlotInfo old[2] = {slot('A', FwSlotState::Empty, "", "v1.0.0"), empty('B')};
+    CHECK(updatesSlot(both, kNoSlot) == 1);
+    CHECK(updatesSlot(both, 0) == 0);          // the one that ran last
+    CHECK(updatesSlot(game, kNoSlot) == 0);    // the main firmware before a game
+    CHECK(updatesSlot(game, 1) == 1);
+    CHECK(updatesSlot(one, kNoSlot) == 1);
+    CHECK(updatesSlot(one, 0) == 1);           // nothing left where the last one was
+    CHECK(updatesSlot(self, kNoSlot) == 1);
+    CHECK(updatesSlot(none, kNoSlot) == kNoSlot);
+    CHECK(updatesSlot(old, kNoSlot) == kNoSlot);   // an image without a kit has no updates
+}
+
+TEST_CASE("a firmware that keeps the board is started only with a way back") {
+    const FwSlotInfo studio = slot('A', FwSlotState::Confirmed, "full", "1.2.2");
+    CHECK(wayBack(true, "doom", studio) == WayBack::PowerUp);
+    CHECK(wayBack(true, "doom", empty('A')) == WayBack::PowerUp);
+    CHECK(wayBack(false, "doom", studio) == WayBack::Pad16);
+    CHECK(wayBack(false, "doom", slot('A', FwSlotState::Empty, "full", "v1.2.3")) == WayBack::Pad16);   // came over USB
+    CHECK(wayBack(false, "doom", slot('A', FwSlotState::RolledBack, "full", "1.2.2")) == WayBack::None);
+    CHECK(wayBack(false, "doom", slot('A', FwSlotState::Confirmed, "pong", "1.0.0")) == WayBack::None);
+    CHECK(wayBack(false, "doom", empty('A')) == WayBack::None);
+    CHECK(wayBack(false, "full", empty('B')) == WayBack::OwnApp);
+    CHECK(wayBack(false, "", studio) == WayBack::None);   // from before kits: pad 16 may not be known to it
+}
+
 TEST_CASE("the Store lists what is not here") {
     crosspad::FwStore store{};
     storeKit(store, "zed", "Zed", {{"1.0.0", kStable}}, crosspad::FwTier::Community);

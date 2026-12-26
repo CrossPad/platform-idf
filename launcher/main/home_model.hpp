@@ -84,6 +84,20 @@ inline bool holdsImage(const crosspad::FwSlotInfo& s) {
     return s.state != crosspad::FwSlotState::Empty || s.version[0] != '\0';
 }
 
+/// The slot whose firmware updates are looked for: the one that ran last, else
+/// a main firmware, else a game, the newer of two. kNoSlot: both are empty.
+uint8_t updatesSlot(const crosspad::FwSlotInfo slots[2], uint8_t last);
+
+/// How the launcher comes back after this firmware has been started.
+enum class WayBack : uint8_t {
+    PowerUp,    ///< by itself, the firmware hands over
+    Pad16,      ///< pad 16 held at power-up starts the main firmware in the other slot
+    OwnApp,     ///< a main firmware from before the launcher: its Firmware app installs a newer one
+    None,       ///< a game that keeps the board, and nothing to go back to: not started
+};
+/// @p other: what is in the other slot while it runs.
+WayBack wayBack(bool handsOver, const char* kit, const crosspad::FwSlotInfo& other);
+
 /// The catalog's kits that are not here, in the Store's order.
 struct StoreRow { uint8_t kit, version; };
 size_t storeRows(const crosspad::FwStore& store, const LauncherFw* fw, size_t count, crosspad::FwKitIsBeta isBeta,

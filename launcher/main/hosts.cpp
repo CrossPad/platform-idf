@@ -27,6 +27,7 @@ const FwHost fw_host = {
     .settling = nullptr,
     .noBackgroundChecks = nullptr,
     .latestChanged = nullptr,
+    .catalogRetries = 2,   // a check here is often the first request since power-up
 };
 
 const NetHost net_host = {
