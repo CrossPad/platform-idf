@@ -481,8 +481,8 @@ A pad of a kit can be an effect on everything the kit plays instead of a sound
 
 | type | default mode | what the numbers are |
 |---|---|---|
-| `lowpass` | toggle | `hz` where it closes to (500), `ms` the glide (400) |
-| `highpass` | toggle | `hz` where it opens to (400), `ms` the glide (250) |
+| `lowpass` | toggle | `hz` where it closes to (500), `ms` the glide (400, at most 5000), even in octaves |
+| `highpass` | toggle | `hz` where it opens to (400), `ms` the glide (250, at most 5000) |
 | `delay` | hold | `ms` the echo (375, at most 600), `feedback`, `wet` in % while held; after the release nothing new goes in and the echoes die away |
 | `tapestop` | hold | `ms` until the tape stands (900, at most 1200) |
 
