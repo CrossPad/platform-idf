@@ -112,7 +112,8 @@ firmware is answered in `launcher/main/hosts.cpp` (`net_host`, `fw_host`), as `m
   | another kit | a main firmware that came over USB and has not run since | refuses until that one was started once: the recovery finds "other slot is empty" |
   | another kit, or an image without a kit | anything else | refuses |
 
-  The countdown never starts one: the menu waits, also when the newer version in the other slot is the one. The console's `start` does as it is told and prints a warning:
+  The countdown never starts one: the menu waits, also when the newer version in the other slot is the one
+  (without a display: the last good one starts). The console's `start` does as it is told and prints a warning:
   who has a console has USB. A charge wake is passed on without a look at the mark.
 - **Updates are looked for** of the firmware that ran last, else of what is in the slots (`updatesSlot()`): a main
   firmware before a game, the newer of two. Empty slots count as Studio 0.0.0.

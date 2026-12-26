@@ -1,9 +1,11 @@
 // Whether an image hands the board to the launcher at power-up
 // (components/crosspad-fw/fw_image_mark.c), read from its file.
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
+#include <unistd.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -12,8 +14,10 @@
 namespace {
 
 bool handsOver(const std::vector<unsigned char>& image) {
-    const char* path = "fw_image_mark_test.bin";
-    FILE* f = std::fopen(path, "wb");
+    char path[] = "/tmp/fw_image_mark_XXXXXX";   // ctest runs the cases side by side
+    const int fd = mkstemp(path);
+    REQUIRE(fd >= 0);
+    FILE* f = fdopen(fd, "wb");
     REQUIRE(f);
     std::fwrite(image.data(), 1, image.size(), f);
     std::fclose(f);

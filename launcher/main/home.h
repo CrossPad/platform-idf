@@ -22,8 +22,9 @@ struct Order {
     char text[48];
 };
 
-/** Opens it. After screen_start(), on app_main's task. */
-void home_open(const boot_handover::LauncherDecision &d);
+/** Opens it. After screen_start(), on app_main's task. A countdown to a firmware that
+ *  keeps the board becomes a menu that waits, in @p d too. */
+void home_open(boot_handover::LauncherDecision &d);
 
 /** The next order, waiting at most `waitMs`. */
 bool home_order(Order &out, uint32_t waitMs);

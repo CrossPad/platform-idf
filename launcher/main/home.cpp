@@ -291,7 +291,7 @@ void ask_way(const Job &job, launcher::WayBack way)
         const char *main = s->slots[job.slot == 'A' ? 1 : 0].kit;
         const int m = find(main);
         char why[64];
-        snprintf(why, sizeof(why), "Start %s once, then try again", launcherShortName(m >= 0 ? s->fw[m].name : main));
+        snprintf(why, sizeof(why), "The way back needs %s started once", launcherShortName(m >= 0 ? s->fw[m].name : main));
         return tell(job.fw, "Not started", why);
     }
     s->wayBack = job;
@@ -827,7 +827,7 @@ static const FwViewHost kViewHost = {
 static void open_on_lvgl(void *arg)
 {
     using boot_handover::Outcome;
-    const boot_handover::LauncherDecision &d = *static_cast<const boot_handover::LauncherDecision *>(arg);
+    boot_handover::LauncherDecision &d = *static_cast<boot_handover::LauncherDecision *>(arg);
     fw_view_service_install(kViewHost);
     rebuild();
 
@@ -845,11 +845,10 @@ static void open_on_lvgl(void *arg)
         home_post({Order::Kind::Save, 0, false, {}});
     };
     /* The countdown's is the row's slot, which holds a newer version sometimes. */
-    bool counts = d.outcome == Outcome::MenuCountdown;
-    for (size_t i = 0; i < s->count; ++i)
-        if (s->fw[i].lastUsed && s->rows[i].slot) counts &= fw_slot_hands_over(s->rows[i].slot);
+    for (size_t i = 0; d.outcome == Outcome::MenuCountdown && i < s->count; ++i)
+        if (s->fw[i].lastUsed && s->rows[i].slot && !fw_slot_hands_over(s->rows[i].slot)) d.outcome = Outcome::MenuWaiting;
     LauncherBegin begin;
-    begin.how = counts                              ? LauncherOpened::PowerUp
+    begin.how = d.outcome == Outcome::MenuCountdown ? LauncherOpened::PowerUp
               : d.outcome == Outcome::DidNotStart   ? LauncherOpened::DidNotStart
                                                     : LauncherOpened::FromFirmware;
     LauncherModel m;
@@ -869,7 +868,7 @@ static void open_on_lvgl(void *arg)
     xTaskNotifyGive(s_opener);
 }
 
-void home_open(const boot_handover::LauncherDecision &d)
+void home_open(boot_handover::LauncherDecision &d)
 {
     using boot_handover::Outcome;
     s_orders = xQueueCreate(8, sizeof(Order));
@@ -882,7 +881,7 @@ void home_open(const boot_handover::LauncherDecision &d)
         launcher::recentTouch(s->prefs.recent, sizeof(s->prefs.recent), s->slots[d.rec.lastGood].kit))
         prefs_save(s->prefs);
     s_opener = xTaskGetCurrentTaskHandle();
-    lv_async_call_locked(open_on_lvgl, const_cast<boot_handover::LauncherDecision *>(&d));
+    lv_async_call_locked(open_on_lvgl, &d);
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 }
 
