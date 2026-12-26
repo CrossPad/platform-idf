@@ -469,3 +469,33 @@ every voice that waits for one (`SamplerEngine::ringsWaiting()`, core 2.2.0:
 a voice keeps asking while its head plays) and trims back after 4 s with
 nothing streaming (`pool_follow_voices()`). POP_ICONIC: 1268 → 914 kB held;
 160 hits at 16/s, 7 voices: pool 192 → 576 → 192 kB, norings 0, underrun 0.
+
+## Effect pads
+
+A pad of a kit can be an effect on everything the kit plays instead of a sound
+(core 2.66, `crosspad/sampler/PadFx.hpp`):
+
+```json
+{"source": "fx", "fx": {"type": "delay", "mode": "hold", "ms": 375, "feedback": 85, "wet": 70}}
+```
+
+| type | default mode | what the numbers are |
+|---|---|---|
+| `lowpass` | toggle | `hz` where it closes to (500), `ms` the glide (400) |
+| `highpass` | toggle | `hz` where it opens to (400), `ms` the glide (250) |
+| `delay` | hold | `ms` the echo (375, at most 600), `feedback`, `wet` in % while held; after the release nothing new goes in and the echoes die away |
+| `tapestop` | hold | `ms` until the tape stands (900, at most 1200) |
+
+`mode` is `toggle` or `hold` for any of them. `PadFxChain` runs in
+`NativeSamplerNode::mix()` after the engine, in the order low pass, high pass,
+delay, tape stop, so it is heard on the kit and on a song's track that plays the
+kit through the same engine, and on nothing else. With nothing on it is not
+entered: the sound is the engine's, bit for bit. A take plays no effect pad.
+
+Its memory (635 kB of PSRAM at 44.1 kHz) is taken when a kit with an effect pad
+is loaded and given back with the next kit without one. Changing the kit or
+leaving the app ends every effect with a 5 ms fade.
+
+Measured on the board (block of 64 frames, 1451 us; 12 pads at 25 hits/s, the
+node's mean / worst block): no effect 273 / 571 us, low pass 365 / 660, high pass
+350 / 657, delay 365 / 718, all four 414 / 787.
