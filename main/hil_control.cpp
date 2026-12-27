@@ -2547,11 +2547,12 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
     if (strcmp(cmd, "WRAP_STATS") == 0) {
         /* Calls since boot of every linker wrap (wrap_stats.h): a zero after
          * a normal boot is a wrap an IDF, TinyUSB or LVGL update took out of
-         * the path. A snapshot first: the counts move while the line is built. */
-        /* A boot that renames and deletes nothing says nothing about these
-         * two: asked for a file that is not there, they write nothing. */
-        if (!g_wrap_calls[WRAP_f_rename]) rename("/sdcard/.none", "/sdcard/.none2");
-        if (!g_wrap_calls[WRAP_f_unlink]) unlink("/sdcard/.none");
+         * the path. A snapshot first: the counts move while the line is built.
+         * Counters only, never the card: this is the loop that answers every
+         * verb, and a card busy right after the boot held it for 7 s. A boot
+         * that renames or deletes nothing reads 0 there; crosspad-hil's smoke
+         * makes and removes a file of its own (FS_PUT, FS_DELETE) before it
+         * judges them. */
         uint32_t calls[WRAP_STATS_COUNT];
         memcpy(calls, g_wrap_calls, sizeof(calls));
         char out[kHilWrapLineChars];
