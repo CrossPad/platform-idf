@@ -8,7 +8,7 @@
   "features": {},
   "apps": {
     "instructions": { "track": "pinned", "commit": "f8dce472178b564d814955ab68ad5a7e976b7229" },
-    "sampler": { "track": "pinned", "commit": "914ca25ed31d1bfc802e1c419af7e3bf55347d4d" },
+    "sampler": { "track": "pinned", "commit": "835ed6574493fc7b7e27e10ad067f4e1fc54647f" },
     "mixer": { "track": "pinned", "commit": "873776e00c43c3317951330db55cae254b5521f7" },
     "dawcontrol": { "track": "pinned", "commit": "0ca81394812e800f16df3ac7db6373f3aee2ca75" },
     "arrange": { "track": "pinned", "commit": "4015e907747f6f27bc4626c994f9d617e84bedf2" },
