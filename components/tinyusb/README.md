@@ -56,6 +56,24 @@ Master's driver was rewritten, holds both directions, and ships `audio_host`
   (`main/card_feed.cpp`) fills it with ready USB packets: 418 kB/s, 49 with 64
   bytes. 4096 was no faster and delayed the notes behind it.
 
+- **The progress of a READ10/WRITE10** (`src/class/msc/msc_device.c`,
+  `tud_msc_rdwr10_progress()`): the callbacks get one piece at a time and not
+  the length of the command it belongs to. `main/msc_card_io.cpp` needs it to
+  answer the host only once the card has taken the last piece.
+
+- **The buffer of a READ10/WRITE10** (same file, `tud_msc_set_rdwr10_buffer()`):
+  `CFG_TUD_MSC_EP_BUFSIZE` is static and costs its size in every profile, and
+  the next piece could not be received while the card wrote this one out of it.
+  Transfer mode gives the data stage a buffer of its own for every piece.
+  Commands, replies and status stay in the driver's buffer.
+
+- **DMA transfers longer than the packet counter**
+  (`src/portable/synopsys/dwc2/dcd_dwc2.c`, `dma_next_chunk()`): the S3's core
+  counts a transfer's packets in 7 bits (GHWCFG3), 127 packets or 8128 bytes at
+  full speed. Upstream arms a longer transfer whole: it ends early on the wire,
+  is reported complete, and the host waits for the rest. The patch splits it and
+  arms the next chunk from the interrupt that ends the one before.
+
 ## Moving the pin
 
 1. Copy upstream `src/` over `src/`, prune it as above, re-apply the patches.

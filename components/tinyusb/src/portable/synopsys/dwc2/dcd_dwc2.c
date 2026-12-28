@@ -37,6 +37,10 @@ typedef struct {
   uint16_t total_len;
   uint16_t max_size;
   uint16_t rx_remaining; // slave OUT: bytes the transfer has left, a longer packet is cut to it
+  // CrossPad patch: a DMA transfer longer than the core's packet counter goes in chunks, each armed by the interrupt
+  // that ends the one before
+  uint16_t dma_len;     // bytes of the chunk armed now
+  uint16_t dma_pending; // bytes after it
   uint8_t interval;
   uint8_t iso_retry; // ISO retry counter
 } xfer_ctl_t;
@@ -521,6 +525,19 @@ static void edpt_disable(uint8_t rhport, uint8_t ep_addr, bool stall, bool is_is
   }
 }
 
+// CrossPad patch: moves a DMA transfer on to its next chunk. DEPTSIZ.PktCnt is 4 + GHWCFG3.PktSizeWidth bits wide, 7 on
+// the ESP32-S2/S3: 127 packets, 8128 bytes at full speed. A longer transfer armed whole ends early on the wire while
+// the stack reports all of it, and the host waits for the rest.
+static void dma_next_chunk(const dwc2_regs_t* dwc2, xfer_ctl_t* xfer) {
+  const dwc2_ghwcfg3_t ghwcfg3 = {.value = dwc2->ghwcfg3};
+  const uint32_t max_packets = (1u << (4 + ghwcfg3.packet_size_width)) - 1u;
+  if (xfer->buffer != NULL) {
+    xfer->buffer += xfer->dma_len;
+  }
+  xfer->dma_len = (uint16_t) tu_min32(xfer->dma_pending, max_packets * xfer->max_size);
+  xfer->dma_pending = (uint16_t) (xfer->dma_pending - xfer->dma_len);
+}
+
 // Since this function returns void, it is not possible to return a boolean success message
 // We must make sure that this function is not called when the EP is disabled
 // Must be called from critical section
@@ -538,7 +555,7 @@ static void edpt_schedule_packets(uint8_t rhport, const uint8_t epnum, const uin
     _dcd_data.ep0_pending[dir] -= total_bytes;
     num_packets = 1;
   } else {
-    total_bytes = xfer->total_len;
+    total_bytes = dma_device_enabled(dwc2) ? xfer->dma_len : xfer->total_len;
     num_packets = (uint16_t)tu_div_ceil(total_bytes, xfer->max_size);
     if (num_packets == 0) {
       num_packets = 1; // zero length packet still count as 1
@@ -908,6 +925,9 @@ bool dcd_edpt_xfer(uint8_t rhport, uint8_t ep_addr, uint8_t* buffer, uint16_t to
     if (epnum == 0) {
       _dcd_data.ep0_pending[dir] = total_bytes;
     }
+    xfer->dma_len = 0;
+    xfer->dma_pending = total_bytes;
+    dma_next_chunk(DWC2_REG(rhport), xfer);
 
     // Schedule packets to be sent within interrupt
     edpt_schedule_packets(rhport, epnum, dir);
@@ -1361,13 +1381,23 @@ static void handle_epout_dma(uint8_t rhport, uint8_t epnum, dwc2_doepint_t doepi
         // determine actual received bytes
         const dwc2_ep_tsize_t tsiz = {.value = epout->tsiz};
         const uint16_t remain = tsiz.xfer_size;
+        if (epnum != 0 && xfer->dma_pending != 0) {
+          if (remain == 0) {
+            dcd_dcache_invalidate(xfer->buffer, xfer->dma_len);
+            dma_next_chunk(dwc2, xfer);
+            edpt_schedule_packets(rhport, epnum, TUSB_DIR_OUT);
+            return;
+          }
+          xfer->total_len -= xfer->dma_pending; // a short packet ends the transfer early
+          xfer->dma_pending = 0;
+        }
         xfer->total_len -= remain;
 
         // EP0 invalidates only this (final) chunk's DMA-written bytes: DOEPDMA "is incremented on
         // every AHB transaction" (databook 7.1.83), i.e. it points past the last word written.
         // Read it before dma_setup_prepare() re-targets it at the setup buffer. A zero-length xfer was armed
         // at the setup buffer instead (edpt_schedule_packets), nothing to invalidate
-        uint16_t inval_len = xfer->total_len;
+        uint16_t inval_len = (epnum == 0) ? xfer->total_len : (uint16_t) (xfer->dma_len - remain);
         if (epnum == 0 && xfer->total_len != 0) {
           inval_len = (uint16_t)(epout->doepdma - (uintptr_t)xfer->buffer);
         }
@@ -1393,6 +1423,9 @@ static void handle_epin_dma(uint8_t rhport, uint8_t epnum, dwc2_diepint_t diepin
       if (xfer->buffer != NULL) {
         xfer->buffer += CFG_TUD_ENDPOINT0_SIZE;
       }
+      edpt_schedule_packets(rhport, epnum, TUSB_DIR_IN);
+    } else if (epnum != 0 && xfer->dma_pending != 0) {
+      dma_next_chunk(DWC2_REG(rhport), xfer);
       edpt_schedule_packets(rhport, epnum, TUSB_DIR_IN);
     } else {
       dcd_event_xfer_complete(rhport, epnum | TUSB_DIR_IN_MASK, xfer->total_len, XFER_RESULT_SUCCESS, true);

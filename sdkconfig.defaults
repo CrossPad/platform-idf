@@ -60,8 +60,8 @@ CONFIG_UART_ISR_IN_IRAM=y
 # TinyUSB Configuration
 # MSC is the USB transfer profile (docs/subsystems/usb-transfer-mode.md). The
 # buffer is CFG_TUD_MSC_EP_BUFSIZE, a static allocation inside the class driver
-# that costs its size in internal RAM in every profile — four sectors is more
-# than a full-speed bulk link can keep busy.
+# that costs its size in internal RAM in every profile, so it stays small:
+# transfer mode moves the card's data through a larger one from the heap.
 CONFIG_TINYUSB_MSC_ENABLED=y
 CONFIG_TINYUSB_MSC_BUFSIZE=2048
 CONFIG_TINYUSB_MIDI_COUNT=1
