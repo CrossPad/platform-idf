@@ -11,7 +11,8 @@ machine already, so signing needs no Python package.
   fw_sign.py image-class main/fw_sign_pubkey.h CrossPad.bin         (official or own)
 
 sign_image() appends the signature the bootloader's seal gate looks for
-(docs/subsystems/secret-storage.md); CI does it for official kits.
+(docs/subsystems/secret-storage.md) to any ESP application image; CI does it for
+official kits.
 
 The private key lives only in the Actions secret FW_SIGNING_KEY.
 docs/subsystems/firmware-updates.md

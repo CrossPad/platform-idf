@@ -46,15 +46,16 @@ def build(work: Path) -> Path:
     shutil.rmtree(tree, ignore_errors=True)
     for part in ("bootloader_components/seal_gate", "components/crosspad-seal"):
         shutil.copytree(REPO / part, tree / part)
-    (tree / "main").mkdir()
-    key, pub = keypair(work, "release")
-    (tree / "main" / "fw_sign_pubkey.h").write_text(fw_sign.header_text([fw_sign.public_der(pub)]))
     app = tree / "app"
     shutil.copytree(HERE, app, ignore=shutil.ignore_patterns("build", "sdkconfig"))
     shutil.copytree(tree / "bootloader_components", app / "bootloader_components")
     # The gate reaches its headers relative to the repository root.
     shutil.copytree(tree / "components", app / "components")
-    shutil.copy(tree / "main" / "fw_sign_pubkey.h", app / "main")
+    gate = app / "bootloader_components" / "seal_gate"
+    key_dir = gate / re.search(r'^set\(release_key_dir "(.+)"\)', (gate / "CMakeLists.txt").read_text(), re.M)[1]
+    key_dir.mkdir(parents=True, exist_ok=True)
+    _, pub = keypair(work, "release")
+    (key_dir / "fw_sign_pubkey.h").write_text(fw_sign.header_text([fw_sign.public_der(pub)]))
     r = subprocess.run(["idf.py", "build"], cwd=app, capture_output=True, text=True)
     if r.returncode:
         lines = (r.stdout + r.stderr).splitlines()
