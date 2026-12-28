@@ -263,10 +263,8 @@ bool wifi_verbs_handle(const char* cmd, void (*reply)(const char*)) {
     }
 
     if ((a = args_of(cmd, "WIFI_FORGET_ALL"))) {
-        /* The settings factory reset's WiFi step (wifi_factory_reset()), so a
-         * bench can check it without resetting everything else. Run here, not
-         * on that step's task, so the reply is the erase's own result and a
-         * WIFI_LIST after it sees the empty list: one namespace erase is short
+        /* Run here, so the reply is the erase's own result and a WIFI_LIST
+         * after it sees the empty list: one namespace erase is short
          * for the drain loop, and this task has the internal stack an NVS
          * write needs (wifi_creds.h). */
         const bool ok = wifi_creds_clear();
