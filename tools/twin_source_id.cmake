@@ -27,7 +27,7 @@ endif()
 
 set(_roots "")
 file(GLOB _dirs LIST_DIRECTORIES true "${FW}/components/crosspad-*")
-list(FILTER _dirs EXCLUDE REGEX "/crosspad-(platform-idf|platform-base|net|fw)$")
+list(FILTER _dirs EXCLUDE REGEX "/crosspad-(platform-idf|platform-base|net|fw|seal)$")
 foreach(_d ${_dirs})
   if(EXISTS "${_d}/CMakeLists.txt")                   # an uninitialized submodule is not built
     file(RELATIVE_PATH _r "${FW}" "${_d}")

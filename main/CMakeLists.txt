@@ -1,6 +1,6 @@
 # The crosspad-* components that are not apps. A new one goes here and into
 # tools/twin_source_id.cmake (crosspad-pc's CMakeLists.txt keeps its own list).
-set(CROSSPAD_INFRA_COMPONENTS "^crosspad-(core|gui|platform-idf|platform-base|net|fw)$")
+set(CROSSPAD_INFRA_COMPONENTS "^crosspad-(core|gui|platform-idf|platform-base|net|fw|seal)$")
 
 # Include app-specific CMakeLists.txt
 include(${CMAKE_CURRENT_LIST_DIR}/app/CMakeLists.txt)
