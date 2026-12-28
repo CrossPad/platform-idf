@@ -5,6 +5,23 @@
 Each bullet is a decision with the measurement that forced it. The rule that follows from it is in `CLAUDE.md`, Build Gotchas.
 
 - **A checked-in `sdkconfig.v*` wins over `sdkconfig.defaults`, and LVGL's allocator does not depend on either.** Kconfig loads `sdkconfig.defaults` (then `sdkconfig.defaults.esp32s3`) first and the revision's `sdkconfig.v*` on top, so for every key the revision file holds, a `choice` included, the revision file decides; a `sdkconfig.defaults` line only takes effect for a key that file lacks (a new option, a sdkconfig generated from scratch). Measured 2026-12-10 (ESP-IDF 5.5.4, esp-idf-kconfig 2.5.3): `sdkconfig.defaults` said `CONFIG_LV_USE_CLIB_MALLOC=y` and `build_v2/config/sdkconfig.json` had `LV_USE_CUSTOM_MALLOC`; `LV_ATTRIBUTE_FAST_MEM_USE_IRAM=y` and another `DSP_MAX_FFT_SIZE_*` member appended to `sdkconfig.defaults` left it byte-identical. Earlier text here said the opposite; what it had measured was a build whose sdkconfig landed on `CLIB`, where `main/lvgl_mem_psram.c`'s `LV_STDLIB_CUSTOM` hooks compile to nothing and every LVGL widget costs ~48 B of internal RAM (internal RAM free: launcher 28 kB without the PSRAM allocator, 63 kB with it; Sampler+kit 4.7 kB against 63 kB). That can still happen: `sdkconfig.v1` builds `CLIB` today, `sdkconfig.v2` `CUSTOM`. So `lv_malloc_core`/`lv_realloc_core`/`lv_free_core` are routed through `-Wl,--wrap` in `main/CMakeLists.txt`, outside the Kconfig guard — that holds however a sdkconfig lands the choice, and the wrap must stay. Verify with `crosspad-hil` `mem --blocks`: the `<=64`/`<=128` used-block counts should match the launcher baseline, and the internal-RAM win should show up as `psram_blocks` growing instead. Two files saying different things about one key is how this went unnoticed: `python3 tools/sdkconfig_drift.py` (CI, `matrix` job; test `tools/tests/test_sdkconfig_drift.py`) lists every key set in `sdkconfig.defaults` whose value differs in a `sdkconfig.v*`, and the deliberate differences are in `config/sdkconfig_drift_allow.json`, each with its reason.
+- **exFAT works on the hardware, but we do not recommend turning it on. It is
+  opt-in: `-DCROSSPAD_SD_EXFAT=ON`.** The reason is patents, not a fault:
+  Microsoft calls exFAT a Microsoft-patented file system and licenses it on
+  request, and FatFs' author says a commercial product may need that licence
+  depending on where it is sold. **Format the card as FAT32 instead**; a 64 GB
+  card works that way in the default build. No release has the option on, and
+  turning it on in one is a decision to take first.
+  Cards over 32 GB are sold as exFAT. ESP-IDF has `#define FF_FS_EXFAT 0` in
+  FatFs' `ffconf.h` and no Kconfig for it, so with the option the top-level
+  `CMakeLists.txt` copies the IDF's `fatfs` component to
+  `build_<rev>/idf_patched/` with two lines changed, and stops the build if a
+  new IDF no longer has them. Measured on a v2 board, full kit (2026-12-28):
+  image +7 kB, the same 54 PSRAM pages, internal RAM after boot unchanged; a
+  64 GB card with 107 kits mounts 4-bit at 40 MHz, kits load and play, file
+  transfer and [USB transfer mode](usb-transfer-mode.md) work, FAT32 cards as
+  before. The build prints a warning while the option is on, and the build
+  directory remembers it until it is given again as `OFF`.
 - **A `-Wl,--wrap` that is no longer called fails nothing by itself.** Seven
   functions of IDF, TinyUSB and LVGL are replaced at link time
   (`main/CMakeLists.txt`: `dcd_event_handler`, `lv_malloc_core`,

@@ -146,7 +146,7 @@ waiting. A stream that stalls for 15 s is abandoned with `FS_ERR timeout`
 (`fx_abort_timeout()`; OTA: 10 s, `OTA_ERROR timeout`, `ota_poll_timeout()`).
 The drain loop runs both checks on their own timestamps on every pass with
 `app_queue` empty, not only when its receive times out: companion wakes
-(the crosspad-hil MIDI hub's HOST_INFO SysEx every 2 s, BLE, remote) post
+(the crosspad-hil MIDI hub's HOST_INFO SysEx every 2 s, remote) post
 empty messages, and before this a broken-off stream with a host attached
 never timed out.
 

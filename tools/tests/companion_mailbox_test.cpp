@@ -1,8 +1,8 @@
-#include "BleControlMailbox.hpp"
+#include "CompanionMailbox.hpp"
 #include <cassert>
 #include <string>
 int main() {
-    crosspad::BleControlMailbox box;
+    crosspad::CompanionMailbox box;
     char command[192]; uint32_t generation;
     uint8_t response[481];
     const auto write = [&](const char *text) { return box.write(reinterpret_cast<const uint8_t *>(text), strlen(text)); };
