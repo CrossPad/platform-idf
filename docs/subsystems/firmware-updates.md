@@ -428,11 +428,10 @@ emptied.
 | `FW_UPD_URL <url>\|DEFAULT` | `OK` (persisted, `http(s)://` with a host) / `ERR bad_url` |
 
 All work in a normal boot and in network mode. `FW_UPD_STATUS`, `FW_CATALOG`
-and `FW_CHECK` are companion-allowed (BLE / SysEx `0x1F` / WiFi remote;
+and `FW_CHECK` are companion-allowed (SysEx `0x1F` / WiFi remote;
 `FW_CHECK` answers at once and leases WiFi on the job task, `FW_DOWNLOAD`
-stays CDC-only). **Over BLE, `FW_CHECK`'s WiFi lease stops BLE while the check
-runs:** the link may drop (see [ble-midi.md](ble-midi.md)); over SysEx on USB
-nothing does. The companion mailbox is 481 B,
+stays CDC-only). `FW_CHECK`'s WiFi lease stops BLE MIDI while the check
+runs. The companion mailbox is 481 B,
 hence `FW_CATALOG`'s 448 B cap and its kit filter. `stack_free=` is the last
 job's unused stack, `inst_stack_free=` the last install-start task's -- the
 measurements below.

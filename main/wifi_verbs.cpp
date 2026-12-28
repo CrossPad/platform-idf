@@ -222,7 +222,7 @@ bool wifi_verbs_handle(const char* cmd, void (*reply)(const char*)) {
     }
 
     if ((a = args_of(cmd, "WIFI_SET"))) {
-        // Static: the main task has 5 kB of stack (see bleCompanionPoll), and
+        // Static: the main task has 5 kB of stack (see companion_sysex_poll), and
         // wifi_creds_put() puts an NVS write on top. Only the main loop runs verbs.
         EXT_RAM_BSS_ATTR static char ssid[crosspad::WifiNetworkList::kMaxSsid + 1];
         EXT_RAM_BSS_ATTR static char pass[crosspad::WifiNetworkList::kMaxPass + 1];
