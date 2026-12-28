@@ -136,6 +136,7 @@ lv_indev_t *indev_touchpad = nullptr;
 #include "processMIDI.hpp"
 #include "ota_cdc.h"
 #include "cdc_line.h"
+#include "crosspad_seal.h"
 #include "charge_overlay.h"   // charge-while-off pad gauge + "Charging" screen
 #include "app/settings/settings_app.h"
 #ifdef BSP_BOARD_CROSSPAD_S3
@@ -1017,6 +1018,7 @@ extern "C" void app_main(void)
     // the bootloader rolling back to the previous slot. No NVS, no heap, no
     // scheduler dependency: see fw_slots.h.
     fw_trial_watchdog_arm();
+    seal_init();
 
     /* One-shot, and cleared by the read: the rest of the boot is shaped by
      * this answer, and the next boot is normal whatever happens here. */

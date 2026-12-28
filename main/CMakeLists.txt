@@ -209,6 +209,7 @@ idf_component_register(
         crosspad-gui
         crosspad-platform-idf
         crosspad-sampler
+        crosspad-seal
         efuse
         esp_delta_ota
         esp_event

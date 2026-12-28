@@ -1,11 +1,10 @@
-import struct, sys
+import hashlib, struct, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import fw_image_desc
 
 
 def image(with_desc=True, board_rev=2, kit=b"sampler", proto=0x000F, version=b"1.2.3"):
-    header = bytes(0x20)                                   # image + segment header
     app = bytearray(0x100)
     struct.pack_into("<I", app, 0, 0xABCD5432)             # esp_app_desc magic
     app[0x10:0x10 + len(version) + 1] = version + b"\0"    # version[32]
@@ -14,7 +13,13 @@ def image(with_desc=True, board_rev=2, kit=b"sampler", proto=0x000F, version=b"1
     if with_desc:
         desc = struct.pack("<IBBH16s32s", 0x49465043, 1, board_rev, proto,
                            kit.ljust(16, b"\0"), bytes(range(32)))
-    return header + bytes(app) + desc + bytes(64)
+    data = bytes(app) + desc + bytes(64)
+    header = bytearray(0x20)                               # image + segment header
+    header[0], header[1], header[23] = 0xE9, 1, 1          # magic, one segment, SHA-256 appended
+    struct.pack_into("<I", header, 0x1C, len(data))
+    body = bytes(header) + data
+    body += bytes(15 - len(body) % 16) + b"\0"             # the checksum ends a 16-byte block
+    return body + hashlib.sha256(body).digest()
 
 
 def test_reads_desc(tmp_path):

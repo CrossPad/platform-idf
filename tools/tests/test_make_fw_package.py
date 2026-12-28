@@ -220,3 +220,15 @@ def test_cli_profile_icon_path_is_validated(tmp_path):
     prof = profile(tmp_path / "profiles" / "full.json", icon="../elsewhere.png")
     with pytest.raises(SystemExit, match="icon"):
         make_fw_package.build(_build_dir(tmp_path), tmp_path / "o", "full-1.3.0", tag="v1.3.0", profile=prof)
+
+
+@pytest.mark.parametrize("tier, official", [("official", True), ("community", False)])
+def test_only_an_official_kit_gets_the_image_signature(tmp_path, tier, official):
+    key, pub = keypair(tmp_path)
+    header = tmp_path / "fw_sign_pubkey.h"
+    header.write_text(fw_sign.header_text([fw_sign.public_der(pub)]))
+    out = make_fw_package.build(_build_dir(tmp_path), tmp_path / "o", "full-1.3.0", tag="v1.3.0", tier=tier, sign=key)
+    data = (out / "CrossPad.bin").read_bytes()
+    entry = json.loads((out / "manifest.json").read_text())["files"]["CrossPad.bin"]
+    assert fw_sign.image_is_official(header, data) is official
+    assert entry["sha256"] == hashlib.sha256(data).hexdigest() and entry["size"] == len(data)

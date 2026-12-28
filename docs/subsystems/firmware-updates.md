@@ -97,6 +97,9 @@ into the slot not running and asks *Run the new version now?*.
   was made from any other key; the release job fails if no key in the header
   verifies the release's own signatures (`fw_sign.py verify-header`).
 - A header with no key (`FW_SIGN_KEY_COUNT 0`) refuses every package.
+- `CrossPad.bin` of a signed `official` kit carries a signature of its own, made
+  before the manifest: the bootloader reads it to tell which saved secrets the
+  image gets, and never refuses an image ([secret-storage.md](secret-storage.md)).
 
 ## Keys and rotation
 
@@ -114,7 +117,8 @@ into the slot not running and asks *Run the new version now?*.
 - Rotate: commit the new public PEM, regenerate the header (two keys), release
   once still signing with the old key; then set the secret to the new key, drop
   the old PEM, regenerate, release. A board that skipped the bridge release
-  needs a package from the card or CP Tools.
+  needs a package from the card or CP Tools. A board with a seal key also needs
+  a bootloader that knows the new key ([secret-storage.md](secret-storage.md)).
 - The release step writes the secret to `$RUNNER_TEMP`, uses it and removes it
   in one shell step with a `trap … EXIT`, so a self-hosted runner whose job dies
   there keeps no key on disk.

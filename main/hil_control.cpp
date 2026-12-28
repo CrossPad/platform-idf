@@ -60,6 +60,7 @@
 #include "lvgl.h"
 #include "src/core/lv_refr_private.h"      /* SCREENSHOT strips: lv_snapshot's own layer redraw */
 #include "src/display/lv_display_private.h"
+#include "crosspad_seal.h"
 #include "crosspad_s3.h"   /* bsp_display_get_input_dev() for UI_STATE touch= */
 #include "include/lv_async_safe.h"
 #include "crosspad-gui/components/settings_ui.h"
@@ -456,6 +457,14 @@ static void handle_app_sha(void)
     }
     char reply[96];
     snprintf(reply, sizeof(reply), "APPSHA: %s\r\n", hex);
+    cdc_reply(reply);
+}
+
+/* Which records this image reads secrets from, crosspad_seal.h. */
+static void handle_seal(void)
+{
+    char reply[32];
+    snprintf(reply, sizeof(reply), "SEAL: %s\r\n", seal_class_name());
     cdc_reply(reply);
 }
 
@@ -2907,6 +2916,10 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
     }
     if (strncmp(cmd, "APP_SHA", 7) == 0) {
         handle_app_sha();
+        return true;
+    }
+    if (strcmp(cmd, "SEAL") == 0) {
+        handle_seal();
         return true;
     }
     if (strncmp(cmd, "APP_START ", 10) == 0) {

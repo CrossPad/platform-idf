@@ -23,7 +23,7 @@ measured; v1 builds.
 
 Nothing turns WiFi on: a caller holds a lease (`wifi_link_acquire/release`,
 `main/wifi_link.cpp`). **A board paired to a crosspad.app account with Remote
-management on (the default) holds one all the time** (`"remote"`,
+management on (off by default) holds one all the time** (`"remote"`,
 `main/cp_remote.cpp`, while WiFi is allowed), so its WiFi stays up and BLE off;
 turning BLE on in Settings turns Remote management off. The first lease starts the radio and joins the saved
 networks in order; the last one arms a 30 s linger, then the radio stops and
@@ -39,7 +39,8 @@ earlier fixed engine arena, not re-measured with the dynamic one): the user-faci
 BLE and its own screen; background callers and verbs answer `ERR no_mem`.
 Verbs: `WIFI_STATUS|ENABLE|SET|LIST|FORGET|UP|DOWN|SCAN|PING`, `NET_MODE
 1|0` (CDC-only); `WIFI_SET` saves first and answers `ERR short_pass` under 8
-characters. Saved networks live in NVS `wifi/nets`, shared by both slots.
+characters. Saved networks live in NVS `wifi/nets`, shared by both slots
+([secret-storage.md](secret-storage.md)).
 Testing: `WIFI_ENABLE 1` first; the test network comes from `CROSSPAD_WIFI_SSID`
 / `CROSSPAD_WIFI_PASS` in the environment (keep credentials out of every repo),
 then `python3 tools/bench.py test wifi`. The TLS client costs a 64 kB PSRAM page: check `ext_ram.dummy`
@@ -409,7 +410,8 @@ start an access point can stall it for up to 12.5 s with the CPU idle
 `main/wifi_creds.cpp`: NVS namespace `wifi`, key `nets`, one blob, up to 5
 networks (SSID ≤ 32 B, password ≤ 64 B), the last one that connected first.
 
-- Outside `CrosspadSettings`, so **shared by both firmware slots**; the A/B
+- Outside `CrosspadSettings`, so **shared by both firmware slots** (on a board
+  with a seal key: by slots of the same class); the A/B
   switch's settings import never touches it.
 - **Erased by a factory reset**: Settings → System → factory reset calls
   `IGuiPlatform::onFactoryReset()` (gui), which on this board is
@@ -424,8 +426,9 @@ networks (SSID ≤ 32 B, password ≤ 64 B), the last one that connected first.
   the verbs' buffers sit in PSRAM (`EXT_RAM_BSS_ATTR`); the blobs, `WIFI_SET`'s
   password and `WIFI_LIST`'s snapshot are zeroed after use, the sequence's
   copy at every radio stop.
-- **Stored in clear**: `CONFIG_NVS_ENCRYPTION` is off, as on most ESP32
-  products.
+- **In flash**: encrypted on a board with a seal key, one list for official
+  firmware and one for any other; in clear on a board without one
+  ([secret-storage.md](secret-storage.md)).
 - A test network comes from the environment (`CROSSPAD_WIFI_SSID`,
   `CROSSPAD_WIFI_PASS`), never from a repo.
 

@@ -6,7 +6,8 @@
 /* Saved WiFi networks: NVS namespace "wifi", key "nets", one blob in
  * crosspad::WifiNetworkList's format. Outside CrosspadSettings on purpose — the
  * per-firmware settings import of an A/B switch never touches it, so both slots
- * share the list. put/promote/forget/clear write NVS, so call them only from a task
+ * share the list; on a board with a seal key official firmware shares one and
+ * everything else another (crosspad_seal.h). put/promote/forget/clear write NVS, so call them only from a task
  * with an INTERNAL stack (the WiFi control task, the CDC drain loop, the
  * companion main task) — never from the LVGL thread or a task whose stack lives
  * in PSRAM, where a flash write is not allowed. wifi_creds_snapshot() is safe
@@ -19,7 +20,8 @@ void wifi_creds_snapshot(crosspad::WifiNetworkList& out);
 bool wifi_creds_put(const char* ssid, const char* pass);
 bool wifi_creds_promote(const char* ssid);
 bool wifi_creds_forget(const char* ssid);
-/* Every saved network gone, from NVS and from RAM (zeroed). Writes NVS, as above. */
+/* Every saved network gone, those of the other kind of firmware too, from NVS
+ * and from RAM (zeroed). Writes NVS, as above. */
 bool wifi_creds_clear(void);
 
 /* A WPA/WPA2/WPA3 passphrase is 8..63 characters, or exactly 64 hex digits (a
