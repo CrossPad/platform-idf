@@ -1,5 +1,5 @@
 dependencies:
-  idf: "==5.5.4"
+  idf: ">=5.5.4,<6.0"
   lvgl/lvgl: "==9.3.0"
   espressif/esp_lvgl_port: "==2.9.3"
   espressif/esp_lcd_ili9341: "==2.1.0"
