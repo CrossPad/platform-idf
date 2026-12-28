@@ -16,7 +16,6 @@
 #include "hil_control.h"
 #include "power_button.h"
 #include "usb_config_manager.h"
-#include "ble_control_prompt.h"
 #include "usb_serial_prompt.h"
 
 void live_feed_start(void)
@@ -52,7 +51,7 @@ void live_feed_start(void)
     crosspad_gui::state_feed::start(source);
 
     crosspad_gui::remote_input::Source hands;
-    hands.onDeviceOnly = [] { return usb_serial_prompt_active() || ble_control_prompt_active(); };
+    hands.onDeviceOnly = usb_serial_prompt_active;
     // Both mirror what they do themselves, as from the bench.
     hands.pad = [](crosspad::control::PadInput kind, uint8_t pad, uint8_t value) { hil_pad_inject(kind, pad, value); };
     hands.power = power_button_inject;

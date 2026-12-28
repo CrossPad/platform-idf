@@ -424,9 +424,6 @@ int gapEvent(struct ble_gap_event *event, void *arg)
 
     case BLE_GAP_EVENT_CONNECT:
         if (event->connect.status == 0) {
-            // Here as well as at the disconnect: a stopped or reset stack may
-            // never report that one, and each connection needs its own number.
-            controlMailbox.reset();
             g.connected.store(true);
             g.connHandle.store(event->connect.conn_handle);
             g.runningStatus = 0;
@@ -1000,23 +997,17 @@ void EspBleMidi::sendRealTime(uint8_t status, int64_t atUs)
 
 void bleCompanionSetWake(void (*wake)()) { controlWake = wake; }
 
-void bleCompanionWake() { if (controlWake) controlWake(); }
-
-uint32_t bleCompanionConnection() { return controlMailbox.generation(); }
-
-void bleCompanionPoll(BleCompanionHandler handler) {
+void bleCompanionPoll(void (*handler)(const char *, char *, size_t)) {
     // Static, not on the caller's stack: the main task has 4 kB, and these
     // 673 bytes on top of a HIL handler's own frame (STM_FW_INFO reads a
     // file) overflowed it. Only the main loop calls this.
     static char command[192];
     EXT_RAM_BSS_ATTR static char reply[481];
-    static uint32_t generation;
-    static bool held = false;  // the handler put this command off
-    if (held && controlMailbox.generation() != generation) held = false;  // its peer has gone
-    if (!held && !controlMailbox.take(command, generation)) return;
+    uint32_t generation;
+    if (!controlMailbox.take(command, generation)) return;
     reply[0] = 0;
-    held = !handler(command, generation, reply, sizeof(reply));
-    if (!held) controlMailbox.finish(reply, generation);
+    handler(command, reply, sizeof(reply));
+    controlMailbox.finish(reply, generation);
 }
 
 } // namespace crosspad
@@ -1024,10 +1015,8 @@ void bleCompanionPoll(BleCompanionHandler handler) {
 #else  /* !CONFIG_BT_NIMBLE_ENABLED — BLE compiled out of this build */
 
 namespace crosspad {
-void bleCompanionPoll(BleCompanionHandler) {}
+void bleCompanionPoll(void (*)(const char *, char *, size_t)) {}
 void bleCompanionSetWake(void (*)()) {}
-void bleCompanionWake() {}
-uint32_t bleCompanionConnection() { return 0; }
 
 EspBleMidi &EspBleMidi::instance() { static EspBleMidi inst; return inst; }
 EspBleMidi &getEspBleMidi() { return EspBleMidi::instance(); }

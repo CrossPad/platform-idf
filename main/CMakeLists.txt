@@ -174,7 +174,6 @@ idf_component_register(
         "gui/fw_flow_overlay.cpp"
         "gui/charge_overlay.cpp"
         "gui/usb_serial_prompt.cpp"
-        "gui/ble_control_prompt.cpp"
         "gui/usb_transfer_screen.cpp"
         "gui/net_mode_screen.cpp"
         "gui/wifi_page.cpp"

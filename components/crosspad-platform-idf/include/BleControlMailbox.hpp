@@ -53,11 +53,6 @@ public:
         std::memcpy(response_ + 1, reply, responseSize_ - 1);
         used_ = 0; executing_ = false;
     }
-    /// Changes with every connection: what an answer given to a peer is tied to.
-    uint32_t generation() {
-        std::lock_guard<std::mutex> lock(mutex_);
-        return generation_;
-    }
     bool busy() {
         std::lock_guard<std::mutex> lock(mutex_);
         return pending_ || executing_;

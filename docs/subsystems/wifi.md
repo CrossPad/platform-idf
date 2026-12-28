@@ -268,8 +268,7 @@ arbitration, see "Lease model"); what does not fit goes to network mode.
 
 ## Verbs
 
-On CDC, the BLE companion (after Allow on the device,
-[ble-midi.md](ble-midi.md)) and USB MIDI SysEx `0x1F` alike (the companion
+On CDC, the BLE companion and USB MIDI SysEx `0x1F` alike (the companion
 allow-list passes `WIFI_*`, except the CDC-only four below). From the host:
 `python3 tools/bench.py hil cdc <VERB …> --expect <reply prefix>` —
 crosspad-hil refuses a verb it does not know without `--expect`.

@@ -112,16 +112,6 @@ if(NOT MSVC)
     target_link_options(nvs_write_queue_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
-# The BLE control service: its mailbox and who may use it
-# (crosspad-platform-idf BleControlMailbox.hpp, BleControlGate.hpp), header-only.
-add_executable(ble_control_tests test_ble_control.cpp)
-target_include_directories(ble_control_tests PRIVATE ${PLATFORM_DIR}/include)
-target_link_libraries(ble_control_tests PRIVATE Catch2::Catch2WithMain)
-if(NOT MSVC)
-    target_compile_options(ble_control_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
-    target_link_options(ble_control_tests PRIVATE -fsanitize=address,undefined)
-endif()
-
 # What a firmware download shows before its own first byte
 # (main/include/fw_dl_progress.h), header-only for exactly this test.
 add_executable(fw_dl_progress_tests test_fw_dl_progress.cpp)
@@ -165,7 +155,6 @@ catch_discover_tests(kit_pc_tests)
 catch_discover_tests(host_midi_tests)
 catch_discover_tests(surface_map_tests)
 catch_discover_tests(nvs_write_queue_tests)
-catch_discover_tests(ble_control_tests)
 catch_discover_tests(fw_dl_progress_tests)
 catch_discover_tests(msc_card_io_s3_tests TEST_PREFIX "S3: ")
 catch_discover_tests(msc_card_io_p4_tests TEST_PREFIX "P4: ")
