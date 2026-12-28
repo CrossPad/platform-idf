@@ -19,6 +19,7 @@ set(EXTRA_COMPONENT_DIRS
     "${_repo}/components/crosspad-gui"
     "${_repo}/components/crosspad-net"
     "${_repo}/components/crosspad-platform-base"
+    "${_repo}/components/crosspad-seal"
     "${_repo}/components/bsp/crosspad"
     "${_repo}/components/stm32_hal"
     "${_repo}/components/lcd_touch_ft6x36"

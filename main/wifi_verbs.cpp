@@ -190,7 +190,7 @@ bool wifi_verbs_handle(const char* cmd, void (*reply)(const char*)) {
         cfg->wireless.enableWiFi = (on == 1);
         cfg->saveTo(NvsSettingsStore::getInstance());
         /* Reply before posting: the control task preempts this one the moment
-         * it has work (see kBleStopDelayMs in wifi_link.cpp). */
+         * it has work. */
         reply("OK\r\n");
         wifi_link_enable_changed();
         return true;
@@ -222,7 +222,7 @@ bool wifi_verbs_handle(const char* cmd, void (*reply)(const char*)) {
     }
 
     if ((a = args_of(cmd, "WIFI_SET"))) {
-        // Static: the main task has 5 kB of stack (see bleCompanionPoll), and
+        // Static: the main task has 5 kB of stack (see companion_sysex_poll), and
         // wifi_creds_put() puts an NVS write on top. Only the main loop runs verbs.
         EXT_RAM_BSS_ATTR static char ssid[crosspad::WifiNetworkList::kMaxSsid + 1];
         EXT_RAM_BSS_ATTR static char pass[crosspad::WifiNetworkList::kMaxPass + 1];

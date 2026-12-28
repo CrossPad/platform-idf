@@ -120,6 +120,8 @@ endif()
 # panel; "sample_engine": false leaves the sampler's 4.6 MB arena, the
 # start-up sound, the kit scan and the open song's kit and instrument
 # (song_sounds) out of the boot (a game needs the PSRAM);
+# "song_engine": false leaves Arrange's song engine out of the image, which
+# is PSRAM too (the image runs from there);
 # "radio": false hands the radio to the app -- no WiFi lease, no BLE, no
 # remote session is ever started (the SDR receives through it); "audio":
 # false starts no audio tasks, codecs or USB audio, whose internal RAM such
@@ -135,6 +137,7 @@ endif()
 set(CROSSPAD_FW_STANDALONE "")
 set(CROSSPAD_FW_TOP_BAR 1)
 set(CROSSPAD_FW_SAMPLE_ENGINE 1)
+set(CROSSPAD_FW_SONG_ENGINE 1)
 set(CROSSPAD_FW_RADIO 1)
 set(CROSSPAD_FW_AUDIO 1)
 set(CROSSPAD_FW_APPS_ONLY 0)
@@ -166,6 +169,10 @@ if(DEFINED CROSSPAD_FW_KIT)
         string(JSON _v ERROR_VARIABLE _err GET "${_kit_profile}" sample_engine)
         if(NOT _err AND NOT _v)
             set(CROSSPAD_FW_SAMPLE_ENGINE 0)
+        endif()
+        string(JSON _v ERROR_VARIABLE _err GET "${_kit_profile}" song_engine)
+        if(NOT _err AND NOT _v)
+            set(CROSSPAD_FW_SONG_ENGINE 0)
         endif()
         string(JSON _v ERROR_VARIABLE _err GET "${_kit_profile}" radio)
         if(NOT _err AND NOT _v)
@@ -268,6 +275,39 @@ if(CROSSPAD_LAUNCHER_HANDOVER)
     message(WARNING "CROSSPAD_LAUNCHER_HANDOVER is on -- a bench image, not for release")
 else()
     add_compile_definitions(CROSSPAD_LAUNCHER_HANDOVER=0)
+endif()
+
+# exFAT, the format cards over 32 GB (SDXC) are sold with. Opt-in: it works on
+# the hardware, but we do not recommend turning it on. Microsoft licenses its
+# exFAT patents, so a release that has it is a decision to take first
+# (docs/subsystems/build-and-memory.md); format the card as FAT32 instead.
+# FatFs can read exFAT, but
+# ESP-IDF fixes the switch at 0 in ffconf.h and has no Kconfig for it, so the
+# build uses the IDF's own fatfs component, copied to the build directory with
+# that line changed. FF_USE_LABEL goes to 1 with it: the exFAT code reads it in
+# a C expression, where the IDF's name for an unset Kconfig does not compile
+# (nothing calls the label functions, so the linker drops them). A component
+# named here replaces the IDF's of the same name; nothing of it is checked in.
+option(CROSSPAD_SD_EXFAT "Mount exFAT SD cards: works, not recommended (patents: read build-and-memory.md first)" OFF)
+if(CROSSPAD_SD_EXFAT)
+    set(_fatfs_src "$ENV{IDF_PATH}/components/fatfs")
+    set(_fatfs_dst "${CMAKE_BINARY_DIR}/idf_patched/fatfs")
+    file(COPY "${_fatfs_src}/" DESTINATION "${_fatfs_dst}"
+         PATTERN "ffconf.h" EXCLUDE
+         PATTERN "host_test" EXCLUDE
+         PATTERN "test_*" EXCLUDE)
+    file(READ "${_fatfs_src}/src/ffconf.h" _ffconf)
+    foreach(_opt FF_FS_EXFAT FF_USE_LABEL)
+        set(_ffconf_before "${_ffconf}")
+        string(REGEX REPLACE "(#define[ \t]+${_opt}[ \t]+)[A-Z0-9_]+" "\\11" _ffconf "${_ffconf}")
+        if(_ffconf STREQUAL _ffconf_before)
+            message(FATAL_ERROR "${_fatfs_src}/src/ffconf.h: no \"#define ${_opt}\" to set to 1")
+        endif()
+    endforeach()
+    file(CONFIGURE OUTPUT "${_fatfs_dst}/src/ffconf.h" CONTENT "${_ffconf}" @ONLY)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_fatfs_src}/src/ffconf.h")
+    list(APPEND EXTRA_COMPONENT_DIRS "${_fatfs_dst}")
+    message(WARNING "CrossPad: exFAT SD cards on -- works, but not recommended because of patents (docs/subsystems/build-and-memory.md)")
 endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)

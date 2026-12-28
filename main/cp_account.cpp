@@ -16,6 +16,7 @@
 #include "nvs.h"
 
 #include "crosspad/fw/FwAccount.hpp"
+#include "crosspad_seal.h"
 #include "crosspad/net/WifiTypes.hpp"
 #include "device_serial.h"
 #include "fw_http.h"
@@ -70,8 +71,25 @@ static std::atomic<bool> s_cancel{false};
 static std::atomic<bool> s_again{false};   // a start asked for while a cancelled pairing was still ending
 static std::atomic<bool> s_notice{false};
 static std::atomic<bool> s_nvsDirty{false};
+static std::atomic<bool> s_forgetAll{false};   // the next erase takes the other kind of firmware's link too
 static std::atomic<bool> s_nvsRunning{false};
 static std::atomic<uint32_t> s_stackFree{0};
+
+/* Plain boards keep the string records every version so far reads. */
+static esp_err_t load_str(nvs_handle_t h, const char* key, char* out, size_t cap) {
+    size_t len = cap;
+    if (!seal_active()) return nvs_get_str(h, key, out, &len);
+    const esp_err_t err = seal_nvs_get(h, kNs, key, out, &len);
+    return err == ESP_OK && (len == 0 || out[len - 1] != '\0') ? ESP_ERR_INVALID_STATE : err;
+}
+static esp_err_t store_str(nvs_handle_t h, const char* key, const char* v) {
+    return seal_active() ? seal_nvs_set(h, kNs, key, v, strlen(v) + 1) : nvs_set_str(h, key, v);
+}
+static esp_err_t erase_link(nvs_handle_t h, bool everyFirmware) {
+    if (everyFirmware || !seal_active()) return nvs_erase_all(h);
+    const esp_err_t err = seal_nvs_erase(h, kKeyToken);
+    return err == ESP_OK ? seal_nvs_erase(h, kKeyName) : err;
+}
 
 namespace {
 struct Lock {
@@ -101,8 +119,10 @@ static void nvs_task(void*) {
             if (probe == ESP_OK) nvs_close(h);
         }
         if (probe != ESP_ERR_NVS_NOT_FOUND && nvs_open(kNs, NVS_READWRITE, &h) == ESP_OK) {
-            esp_err_t e = token[0] ? nvs_set_str(h, kKeyToken, token) : nvs_erase_all(h);
-            if (e == ESP_OK && token[0]) e = nvs_set_str(h, kKeyName, name);
+            const bool all = s_forgetAll.exchange(false);
+            esp_err_t e = all || !token[0] ? erase_link(h, all) : ESP_OK;
+            if (e == ESP_OK && token[0]) e = store_str(h, kKeyToken, token);
+            if (e == ESP_OK && token[0]) e = store_str(h, kKeyName, name);
             if (e != ESP_OK || nvs_commit(h) != ESP_OK) ESP_LOGE(TAG, "cpacct not written");
             nvs_close(h);
         }
@@ -157,13 +177,12 @@ void cp_account_init(void) {
     s_lock = xSemaphoreCreateMutexStatic(&s_lockBuf);
     uint8_t mac[kMacBytes] = {};
     esp_efuse_mac_get_default(mac);
+    seal_wipe_on_restart(s.token, sizeof s.token);
     snprintf(s.serial, sizeof s.serial, "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
     nvs_handle_t h;
     if (nvs_open(kNs, NVS_READONLY, &h) != ESP_OK) return;   // never linked
-    size_t len = sizeof s.token;
-    if (nvs_get_str(h, kKeyToken, s.token, &len) != ESP_OK) s.token[0] = '\0';
-    len = sizeof s.name;
-    if (nvs_get_str(h, kKeyName, s.name, &len) != ESP_OK) s.name[0] = '\0';
+    if (load_str(h, kKeyToken, s.token, sizeof s.token) != ESP_OK) s.token[0] = '\0';
+    if (load_str(h, kKeyName, s.name, sizeof s.name) != ESP_OK) s.name[0] = '\0';
     nvs_close(h);
     if (s.token[0] && !crosspad::fwDeviceTokenValid(s.token)) {
         ESP_LOGW(TAG, "stored device token is malformed: dropped");
@@ -424,6 +443,7 @@ bool cp_account_unlink(void) {
 
 bool cp_account_forget(void) {
     wipe(false);
+    s_forgetAll = true;
     return persist();
 }
 

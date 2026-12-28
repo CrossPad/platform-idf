@@ -648,7 +648,7 @@ X…" has a chance to paint before the board disappears.
 | `FW_CONFIRM` | `OK` (fire-and-forget) |
 | `APP_SHA` | `APPSHA: <64 hex>` — the running image's `app_elf_sha256`, to compare with `sha256sum build_<rev>/CrossPad.elf` |
 
-None of these is on the companion (SysEx/BLE) allow-list — changing firmware
+None of these is on the companion (SysEx, WiFi remote) allow-list — changing firmware
 needs the user at the device or a trusted CDC host.
 
 ## Hardware traps

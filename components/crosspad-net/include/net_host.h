@@ -19,10 +19,10 @@ struct NetHost {
     bool radio;
     /** The SD card belongs to the computer on USB: no lease now. Null: never. */
     bool (*transferMode)();
-    /** The radios are exclusive: BLE stops `replyDelayMs` from now and stays off
+    /** The radios are exclusive: BLE stops now and stays off
      *  until bleRelease(). True = it was running. The three are null together
      *  in a firmware without BLE. */
-    bool (*bleHold)(uint32_t replyDelayMs);
+    bool (*bleHold)();
     /** The radio is off again; `restore`: BLE ran at the hold. */
     void (*bleRelease)(bool restore);
     bool (*bleRunning)();

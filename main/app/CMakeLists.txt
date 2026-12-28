@@ -122,11 +122,15 @@ foreach(_comp_dir ${_registry_components})
     endif()
     list(APPEND _registry_dirs "${_comp_dir}/src")
 endforeach()
+# Into the build directory, not the tree: two build dirs of different kits
+# (build_v2 and build_v2_beatflow) shared one generated file, and whichever
+# configured last decided what the other compiled -- a Beat Flow image came out
+# with the full launcher's apps and without Beat Flow.
 crosspad_generate_app_registry(
-    OUTPUT "${CMAKE_CURRENT_LIST_DIR}/app_registry_init.cpp"
+    OUTPUT "${CMAKE_BINARY_DIR}/app_registry_init.cpp"
     FILES  ${_registry_files}
     DIRS   ${_registry_dirs})
-list(APPEND APP_SOURCES "app/app_registry_init.cpp")
+list(APPEND APP_SOURCES "${CMAKE_BINARY_DIR}/app_registry_init.cpp")
 
 # This file is include()d (not add_subdirectory()d) by main/CMakeLists.txt,
 # so it already runs in that scope — APP_SOURCES is visible there as-is.

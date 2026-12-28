@@ -5,7 +5,7 @@ idf_component_register(
          "screen.cpp" "home.cpp" "home_model.cpp" "nets.cpp" "prefs.cpp" "wifi_ui.cpp"
          "${_studio}/lvgl_mem_psram.c" "${_studio}/wrap_stats.c" "${_studio}/lv_async_safe.cpp"
     INCLUDE_DIRS "."
-    PRIV_REQUIRES boot_handover power_gate crosspad-core crosspad-fw crosspad-gui crosspad-net crosspad-platform-base
+    PRIV_REQUIRES boot_handover power_gate crosspad-core crosspad-fw crosspad-gui crosspad-net crosspad-platform-base crosspad-seal
                   crosspad stm32_hal app_update driver esp_app_format esp_event esp_partition esp_timer
                   espressif__esp_lvgl_port lvgl__lvgl nvs_flash)
 # The call counters of the wraps and lv_async_safe.h, and no other header of Studio's.

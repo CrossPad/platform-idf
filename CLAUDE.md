@@ -77,8 +77,7 @@ main/
 │   ├── gui.cpp           ← Launcher UI, app lifecycle management
 │   └── ota_overlay.cpp   ← OTA progress UI
 ├── app/
-│   ├── CMakeLists.txt    ← Auto-discovers main/app/*/CMakeLists.txt, generates app_registry_init.cpp (core cmake/crosspad_app_registry.cmake)
-│   ├── app_registry_init.cpp    ← AUTO-GENERATED — never edit manually
+│   ├── CMakeLists.txt    ← Auto-discovers main/app/*/CMakeLists.txt, generates build_<rev>/app_registry_init.cpp (core cmake/crosspad_app_registry.cmake)
 │   ├── example/          ← Template app (copy this for new apps; off by default)
 │   ├── settings/         ← Settings app (7 categories: display/audio/pads/vibration/connectivity/midi/system)
 │   └── update/           ← Firmware app: A/B slot switch, SD-card firmware library, OTA
@@ -483,8 +482,10 @@ Each subsystem has a page that is its source of truth. **Read the page before yo
 | Audio routing, USB audio | [audio-routing](docs/subsystems/audio-routing.md) | **MIDI+UAC2 is the default USB profile and has no CDC.** The RT task is the only I2S writer and reader. A DAC→ADC bus preset monitored by a DAW closes an analog loop. A new preset = enum + `k_presets` row + `kRoutePresetOptions`, in step. |
 | Audio engine rate | [audio-engine-rate](docs/subsystems/audio-engine-rate.md) | 44.1 kHz by default. I2S0 RX is initialised before TX, and MCLK is bound back to the RX divider after the TX init. |
 | FX Pad (the fxpad kit) | [fx-pad](docs/subsystems/fx-pad.md) | `-DCROSSPAD_FW_KIT=fxpad`. One FX insert bus in the mixer (`IFxBus`); no buffer is cleared on the render thread. |
-| BLE MIDI, companion control | [ble-midi](docs/subsystems/ble-midi.md) | BLE costs ~30–60 kB of internal RAM while running: check `MEM` / `MEM_BLOCKS`. The companion verbs also ride SysEx `0x1F`. No files or OTA over BLE or SysEx. |
+| Beat Flow (the beatflow kit) | [beatflow](docs/subsystems/beatflow.md) | `-DCROSSPAD_FW_KIT=beatflow`, its own `-B build_v2_beatflow`. OTA from inside it replaces the full firmware: go back first (power, TAK). |
+| BLE MIDI, SysEx companion control | [ble-midi](docs/subsystems/ble-midi.md) | BLE costs ~30–60 kB of internal RAM while running: check `MEM` / `MEM_BLOCKS`. BLE carries MIDI only; the companion verbs ride USB SysEx `0x1F`, without files or OTA. |
 | WiFi, network mode | [wifi](docs/subsystems/wifi.md) | On demand through a lease (`wifi_link_acquire/release`); one task makes every `esp_wifi_*` call. Refused with a Sampler kit loaded (`no_mem`) → network mode. **Credentials come from the environment, never a repo.** |
+| Saved secrets (WiFi, account token) | [secret-storage](docs/subsystems/secret-storage.md) | Through `seal_nvs_*` only, never `nvs_set_blob`. Official and own firmware have separate records; no image is ever refused. **Burning a seal key is irreversible and a person's decision.** `SEAL` over CDC. |
 | Pitched instrument, engine arena | [pitched-instrument](docs/subsystems/pitched-instrument.md) | The engines take turns owning one PSRAM arena under `EngineArenaOwner` (taken before the native `LoaderLock`); a bank from before a reset forgets its blocks, never frees them. |
 | Kit types, Recorder, Slicer | [sample-tools](docs/subsystems/sample-tools.md) | PERF / DRUMS / SLICE / PITCH are filed by folder (core `KitFolders`); voice caps 12 (drums), 1 (slice), 4 (pitch). |
 | Sampler engines | [sampler-engine](docs/subsystems/sampler-engine.md) | The native engine plays every kit; the prebuilt streamer exists only with `CONFIG_CROSSPAD_SAMPLER_MARCEL=y`. Every teardown goes through `io_quiesce()`. |
@@ -570,7 +571,7 @@ next one then fails as a setup problem instead of telling you anything.
 | Capture says "recorded through PipeWire" | audio scores drift late in a long take | another client (e.g. a DAW) holds the sound card, so the take runs on PipeWire's clock (~0.1 s per 16 s); it is healthy, but measure silence at the start of the take, not the end |
 | Board has no CDC and no window to OTA into | every verb "no reply", `usb_mode=unknown` | firmware panicking before USB is up; `bench.py recover` UART-reflashes through the STM bridge (DTR/RTS there reach EN and GPIO0) and rewrites `ota_data_initial` so boot stops picking the bad slot |
 | A line comes back as an echo | the board repeats what it was sent | on purpose: the dispatcher waits for LF (a host may split one write into two USB packets; Web Serial does) and echoes every line it does not handle, ending the echo with CRLF so it never glues onto the next reply, so a mistyped or truncated command shows itself |
-| `usb-mode set default` (or `bench.py ready`, `ota_flash.py`) times out at 45 s and the board shows "USB serial mode?" | the USB serial guard is on (the default): a host's SysEx request for the CDC profile waits for Allow on the encoder | `USB_GUARD 0` over CDC once (persisted) on a development board; a user's board keeps it on. The prompt cannot be pressed from the host — `ENC_*` over BLE/SysEx answers `ERR guard_prompt_active` while it is up |
+| `usb-mode set default` (or `bench.py ready`, `ota_flash.py`) times out at 45 s and the board shows "USB serial mode?" | the USB serial guard is on (the default): a host's SysEx request for the CDC profile waits for Allow on the encoder | `USB_GUARD 0` over CDC once (persisted) on a development board; a user's board keeps it on. The prompt cannot be pressed from the host — `ENC_*` over SysEx answers `ERR guard_prompt_active` while it is up |
 | `udisksctl power-off` on the transfer-mode drive takes the whole board off USB | every verb "no reply", `usb_mode=unknown`, the STM bridge VCP still there | that call removes the USB *device*, and the CDC port goes with it. `crosspad-hil console --reset` reboots the ESP and it re-enumerates; eject with the UDisks2 `Drive.Eject` method instead (a SCSI START STOP UNIT — the board stays on USB). See [docs/subsystems/usb-transfer-mode.md](docs/subsystems/usb-transfer-mode.md) |
 | Browser companion (Web Serial) says "The device has been lost" on connect | Chrome/Chromium opens the port, then the first read fails; hil talks to the same port fine | a tty keeps its termios across reopen; pyserial-style `VMIN=0` left behind makes `poll()` always readable and `read()` return 0 bytes, which Chromium maps to device-lost. `stty -F /dev/ttyACMx min 1` or replug; hil's `RawTty.close()` restores `VMIN=1`, `bench.py check` reports it. Same family: Chromium leaves `PARMRK` set, which doubles every 0xFF byte for a reader that does not clear it (an `fs_transfer` pull then comes back too long, with a garbage trailer); hil's `RawTty` clears it |
 
@@ -712,7 +713,7 @@ documentation ships with the code. Full text: [docs/MANIFESTO.md](docs/MANIFESTO
 | LVGL→PSRAM allocator wrap | `main/lvgl_mem_psram.c` |
 | Audio task creation | `main/audio/audio_task.cpp` |
 | Factory provisioning | `tools/factory_provision.py` |
-| Auto-generated registry | `main/app/app_registry_init.cpp` (never edit) |
+| Auto-generated registry | `build_<rev>/app_registry_init.cpp` (one per build dir, so kits never share it) |
 | Bench entry point (check / ready / flash / test) | `tools/bench.py` |
 | Board revision resolver (`idf.py board`) | `tools/crosspad_board.py` |
 | HIL command set (device side) | `main/hil_control.cpp` |

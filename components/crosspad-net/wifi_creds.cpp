@@ -2,6 +2,7 @@
 #include "esp_attr.h"
 #include "esp_log.h"
 #include "nvs.h"
+#include "crosspad_seal.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
@@ -20,15 +21,16 @@ EXT_RAM_BSS_ATTR static crosspad::WifiNetworkList s_draft;                      
 EXT_RAM_BSS_ATTR static uint8_t s_loadBlob[crosspad::WifiNetworkList::kBlobMax];   // under s_lock
 EXT_RAM_BSS_ATTR static uint8_t s_saveBlob[crosspad::WifiNetworkList::kBlobMax];   // under s_lock
 static SemaphoreHandle_t s_lock;
+static_assert(crosspad::WifiNetworkList::kBlobMax <= kSealPlainMax);
 
 static void load_locked(void) {
     s_cache.clear();
     nvs_handle_t h;
     if (nvs_open(kNs, NVS_READONLY, &h) != ESP_OK) return;   // never saved: empty
     size_t len = sizeof(s_loadBlob);
-    esp_err_t err = nvs_get_blob(h, kKey, s_loadBlob, &len);
+    esp_err_t err = seal_nvs_get(h, kNs, kKey, s_loadBlob, &len);
     nvs_close(h);
-    if (err == ESP_OK && !s_cache.deserialize(s_loadBlob, len))
+    if (err == ESP_ERR_INVALID_STATE || (err == ESP_OK && !s_cache.deserialize(s_loadBlob, len)))
         ESP_LOGW(TAG, "saved networks unreadable (%u B), starting empty", (unsigned)len);
     memset(s_loadBlob, 0, sizeof(s_loadBlob));
 }
@@ -38,7 +40,7 @@ static bool save_locked(const crosspad::WifiNetworkList& l) {
     nvs_handle_t h;
     esp_err_t err = len == 0 ? ESP_ERR_INVALID_SIZE : nvs_open(kNs, NVS_READWRITE, &h);
     if (err == ESP_OK) {
-        err = nvs_set_blob(h, kKey, s_saveBlob, len);
+        err = seal_nvs_set(h, kNs, kKey, s_saveBlob, len);
         if (err == ESP_OK) err = nvs_commit(h);
         nvs_close(h);
         if (err != ESP_OK) ESP_LOGE(TAG, "save failed: %s", esp_err_to_name(err));
@@ -52,6 +54,7 @@ void wifi_creds_init(void) {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     load_locked();
     xSemaphoreGive(s_lock);
+    seal_wipe_on_restart(&s_cache, sizeof s_cache);
 }
 
 void wifi_creds_snapshot(crosspad::WifiNetworkList& out) {

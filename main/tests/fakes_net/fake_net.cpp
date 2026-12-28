@@ -354,7 +354,7 @@ bool wifi_creds_clear() {
 
 // ── net_host.h ──
 static crosspad::CrosspadStatus s_status;
-static bool ble_hold(uint32_t) {
+static bool ble_hold() {
     ++fake_net::bleHeld;
     return true;
 }

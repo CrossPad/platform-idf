@@ -20,6 +20,7 @@
 #include "NvsSettingsStore.hpp"
 #include "board.h"
 #include "boot_handover.h"
+#include "crosspad_seal.h"
 #include "bsp/esp-bsp.h"
 #include "fw_slots.h"
 #include "fw_updater.h"
@@ -279,6 +280,7 @@ static void keep_awake()
 
 extern "C" void app_main(void)
 {
+    seal_init();   // before anything may restart: it clears the key the bootloader left
     boot_handover_launcher_begin();
     boot_line();
     const uint8_t self = boot_handover_self();

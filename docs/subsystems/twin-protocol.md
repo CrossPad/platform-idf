@@ -330,9 +330,8 @@ this firmware, which differs from the computer's.
 ## Request verbs the twin and the stage use
 
 All of them are on the companion allowlist (`hil_control_companion_handle`)
-and on CDC. **The twin and the motion stream are a USB host's:** over BLE MIDI
-`TWIN`, `TWIN_*` and `MOTION` answer `ERR twin_usb_only`, over the WiFi remote
-`ERR not_remote` -- a peer there must not switch the mirror on, and the frames
+and on CDC. **The twin and the motion stream are a USB host's:** over the WiFi remote
+`TWIN`, `TWIN_*` and `MOTION` answer `ERR not_remote` -- a peer there must not switch the mirror on, and the frames
 go out on USB MIDI only. `TWIN_FW L 0` starts one card scan at a time; while
 one runs it answers `ERR TWIN_FW busy`.
 

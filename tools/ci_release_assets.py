@@ -119,13 +119,17 @@ def build_release(tag: str, dist: Path, out: Path, cells: list[dict], key: Path,
             if not fw_sign.verify_with_header(header, pkg / "manifest.json", (pkg / "manifest.sig").read_bytes()):
                 raise SystemExit(f"{kit} {rev}: no key in {header.name} (components/crosspad-fw/fw_sign_pubkey.h) verifies this "
                                  "release's signature -- the firmware could not install its own packages")
+            if tier == "official" and not fw_sign.image_is_official(header, (pkg / "CrossPad.bin").read_bytes()):
+                raise SystemExit(f"{kit} {rev}: no key in {header.name} verifies the image's own signature -- "
+                                 "a board would treat this release as an own firmware")
             base = f"CrossPad-{tag}-{rev}-{kit}"
             for name, pattern in (*PACKAGE_FILES, ICON_FILE):
                 shutil.copyfile(pkg / name, staged / pattern.format(b=base))
             if kit == DEFAULT_KIT:
                 default_cells.append(src)
                 for name, pattern in LEGACY_FILES:
-                    shutil.copyfile(src / name, staged / pattern.format(p=f"CrossPad-{tag}-{rev}"))
+                    # The image as the package carries it, signature included.
+                    shutil.copyfile((pkg if name == "CrossPad.bin" else src) / name, staged / pattern.format(p=f"CrossPad-{tag}-{rev}"))
             entry = kits.setdefault(kit, {"kit": kit, "tier": tier, "revs": [],
                                           **{k: manifest[k] for k in META_KEYS},
                                           **{k: manifest[k] for k in OPTIONAL_META_KEYS if k in manifest}})

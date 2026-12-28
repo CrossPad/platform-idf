@@ -97,6 +97,9 @@ into the slot not running and asks *Run the new version now?*.
   was made from any other key; the release job fails if no key in the header
   verifies the release's own signatures (`fw_sign.py verify-header`).
 - A header with no key (`FW_SIGN_KEY_COUNT 0`) refuses every package.
+- `CrossPad.bin` of a signed `official` kit carries a signature of its own, made
+  before the manifest: the bootloader reads it to tell which saved secrets the
+  image gets, and never refuses an image ([secret-storage.md](secret-storage.md)).
 
 ## Keys and rotation
 
@@ -114,7 +117,8 @@ into the slot not running and asks *Run the new version now?*.
 - Rotate: commit the new public PEM, regenerate the header (two keys), release
   once still signing with the old key; then set the secret to the new key, drop
   the old PEM, regenerate, release. A board that skipped the bridge release
-  needs a package from the card or CP Tools.
+  needs a package from the card or CP Tools. A board with a seal key also needs
+  a bootloader that knows the new key ([secret-storage.md](secret-storage.md)).
 - The release step writes the secret to `$RUNNER_TEMP`, uses it and removes it
   in one shell step with a `trap … EXIT`, so a self-hosted runner whose job dies
   there keeps no key on disk.
@@ -437,11 +441,10 @@ emptied.
 | `FW_UPD_URL <url>\|DEFAULT` | `OK` (persisted, `http(s)://` with a host) / `ERR bad_url` |
 
 All work in a normal boot and in network mode. `FW_UPD_STATUS`, `FW_CATALOG`
-and `FW_CHECK` are companion-allowed (BLE / SysEx `0x1F` / WiFi remote;
+and `FW_CHECK` are companion-allowed (SysEx `0x1F` / WiFi remote;
 `FW_CHECK` answers at once and leases WiFi on the job task, `FW_DOWNLOAD`
-stays CDC-only). **Over BLE, `FW_CHECK`'s WiFi lease stops BLE while the check
-runs:** the link may drop (see [ble-midi.md](ble-midi.md)); over SysEx on USB
-nothing does. The companion mailbox is 481 B,
+stays CDC-only). `FW_CHECK`'s WiFi lease stops BLE MIDI while the check
+runs. The companion mailbox is 481 B,
 hence `FW_CATALOG`'s 448 B cap and its kit filter. `stack_free=` is the last
 job's unused stack, `inst_stack_free=` the last install-start task's -- the
 measurements below.
