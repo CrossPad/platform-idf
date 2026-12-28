@@ -147,6 +147,15 @@ int32_t tud_msc_request_sense_cb(uint8_t lun, void* buffer, uint16_t bufsize);
 // Invoked when Read10 command is complete
 void tud_msc_read10_complete_cb(uint8_t lun);
 
+// CrossPad patch: how far the READ10/WRITE10 being served has come. Valid inside tud_msc_read10_cb() and
+// tud_msc_write10_cb(): done = bytes moved before this call, total = bytes of the whole command.
+void tud_msc_rdwr10_progress(uint32_t* done, uint32_t* total);
+
+// CrossPad patch: move READ10/WRITE10 data through this buffer instead of the CFG_TUD_MSC_EP_BUFSIZE one (NULL: back to
+// it). DMA capable, a multiple of the bulk packet size and of the sector. Between commands, or inside the callbacks:
+// tud_msc_write10_cb() sets where the next piece is received, tud_msc_read10_cb() what this piece is sent from.
+void tud_msc_set_rdwr10_buffer(void* buffer, uint16_t size);
+
 // Invoke when Write10 command is complete, can be used to flush flash caching
 void tud_msc_write10_complete_cb(uint8_t lun);
 
