@@ -4,7 +4,7 @@
 
 ## In short
 
-Browser companion control shares NimBLE: custom GATT service `7e400001-b5a3-f393-e0a9-e50e24dcca9e`, bounded request/reply mailbox, main-task HIL dispatch. The same verb set rides USB MIDI SysEx `0x1F` (`main/companion_sysex.cpp`, `crosspad-hil companion "<VERB>"`) — that is the control plane of the MIDI+UAC2 profile, which has no CDC. A host's request for the CDC profile (SysEx `0x1B 01`) is confirmed **on the device** unless `USB_GUARD 0` (persisted; a development board sets it once). Protocol and limits: `docs/subsystems/ble-midi.md`. No files or OTA over BLE or SysEx.
+Browser companion control shares NimBLE: custom GATT service `7e400001-b5a3-f393-e0a9-e50e24dcca9e`, bounded request/reply mailbox, main-task HIL dispatch. The same verb set rides USB MIDI SysEx `0x1F` (`main/companion_sysex.cpp`, `crosspad-hil companion "<VERB>"`) — that is the control plane of the MIDI+UAC2 profile, which has no CDC. A host's request for the CDC profile (SysEx `0x1B 01`) is confirmed **on the device** unless `USB_GUARD 0` (persisted; a development board sets it once). Over BLE, control waits for **Allow on the device**, once per connection; BLE MIDI asks nothing. Protocol and limits: `docs/subsystems/ble-midi.md`. No files or OTA over BLE or SysEx.
 
 NimBLE, both roles, routed through the same `MidiInputHandler` as every other
 transport (`components/crosspad-platform-idf/EspBleMidi.{hpp,cpp}`, wiring in
@@ -186,9 +186,39 @@ the browser and ESP32, without a host application or crosspad-hil daemon.
   posts an empty message to `app_queue`, so the loop answers at once instead
   of on its periodic pass (1 s, 10 s while an OTA or file stream is active).
 - No extra task or independent Bluetooth stack is created. Enable BLE in
-  peripheral/server mode using the existing device setting. This service uses
-  the existing BLE connection policy; enable BLE only when companion access is
-  intended. No erase/flash/settings-reset commands are permitted by this API.
+  peripheral/server mode using the existing device setting. No
+  erase/flash/settings-reset commands are permitted by this API.
+
+### Allow on the device
+
+A connection may send `CP_CAPS` and nothing else until someone at the device
+allows it (`main/gui/ble_control_prompt.cpp`, the rules in
+`crosspad-platform-idf/include/BleControlGate.hpp`, host tests in
+`main/tests/test_ble_control.cpp`).
+
+- The first other verb raises **Bluetooth control?** with **Allow** and
+  **Deny**; the encoder starts on Deny. The verb is held, not refused: the
+  reply stays `0` (pending) and the verb runs when Allow is pressed, so a
+  client needs no change beyond its usual polling.
+- Deny, the power click and 13 s without an answer give
+  `ERR control_not_allowed`, to that verb and every later one on the
+  connection. 13 s, because a browser drops the link after 15 s without a
+  reply. A device with nothing to ask on (no display, launcher not up)
+  answers the same at once.
+- The answer belongs to the connection. A reconnect is asked about again:
+  there is no bonding, so an address proves nothing. A peer that leaves takes
+  its question with it. After a Deny the next connections are refused without
+  a question for 60 s; an unanswered question has no such pause.
+- While the question is up `ENC_*` answers `ERR guard_prompt_active` on the
+  SysEx front and the WiFi remote, and the browser twin's input is refused
+  (`onDeviceOnly`), as for the USB serial guard. CDC is not held back: a bench
+  answers with `ENC_ROTATE -1` and `ENC_PRESS` there.
+- **Only the control service asks.** BLE MIDI is a service of its own with its
+  own characteristic, and the security manager's settings (`sm_*`) are shared by the
+  whole stack, so they are left as they were: a DAW or a phone connects and
+  plays as before, with no question.
+- SysEx and the WiFi remote are not gated by it: one needs the cable, the
+  other the owner's account.
 
 The browser companion negotiates CP_CAPS and shows status,
 Start Sampler and Stop app controls. Firmware without the service stays usable

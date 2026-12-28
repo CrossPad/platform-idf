@@ -11,6 +11,7 @@
 #include "include/hil_text.h"
 #include "crosspad/control/AppName.hpp"
 #include "include/usb_serial_prompt.h"
+#include "include/ble_control_prompt.h"
 #include "include/usb_transfer.h"
 #include "usb_audio_port.h"
 #include "usb_device_uac.h"
@@ -3860,9 +3861,9 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
             snprintf(reply, capacity, "ERR use_cdc\r\n"); return;
         }
     }
-    /* The guard prompt is answered by a hand on the encoder, never by the
-     * host that raised it. */
-    if (strncmp(command, "ENC_", 4) == 0 && usb_serial_prompt_active()) {
+    /* The guard prompts are answered by a hand on the encoder, never by the
+     * host that raised one. */
+    if (strncmp(command, "ENC_", 4) == 0 && (usb_serial_prompt_active() || ble_control_prompt_active())) {
         snprintf(reply, capacity, "ERR guard_prompt_active\r\n"); return;
     }
     companionReplyBuffer = reply; companionReplyCapacity = capacity;
@@ -3878,11 +3879,21 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
 /* The browser twin mirrors touch and pads to whoever asked, so it is a USB
  * host's to start: BLE peers get no TWIN verbs. The motion stream goes out on
  * USB MIDI only, so a BLE peer has nothing to keep alive. */
-static void ble_companion_handle(const char *command, char *reply, size_t capacity) {
+static bool ble_companion_handle(const char *command, uint32_t connection, char *reply, size_t capacity) {
     if (strncmp(command, "TWIN", 4) == 0 || strncmp(command, "MOTION ", 7) == 0) {
-        snprintf(reply, capacity, "ERR twin_usb_only\r\n"); return;
+        snprintf(reply, capacity, "ERR twin_usb_only\r\n"); return true;
+    }
+    /* CP_CAPS names the protocol and nothing of the board; everything else
+     * waits for Allow on the device, once per connection. */
+    if (strcmp(command, "CP_CAPS") != 0) {
+        const auto access = ble_control_prompt_ask(connection);
+        if (access == crosspad::BleControlGate::State::Waiting) return false;
+        if (access != crosspad::BleControlGate::State::Allowed) {
+            snprintf(reply, capacity, "ERR control_not_allowed\r\n"); return true;
+        }
     }
     hil_control_companion_handle(command, reply, capacity);
+    return true;
 }
 
 void hil_control_ble_poll(void) {
