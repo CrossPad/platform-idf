@@ -327,8 +327,8 @@ void midiCallbacks_init()
         s_pending_usb_mode = (mode == 0x02) ? (int)USB_MODE_AUDIO : (int)USB_MODE_DEFAULT;
     });
 
-    // Companion control over SysEx (0x1F): the same verb set the BLE front
-    // answers, for the USB-audio profile which has no CDC. Replies leave from
+    // Companion control over SysEx (0x1F): a bounded set of the CDC
+    // verbs, for the USB-audio profile which has no CDC. Replies leave from
     // uartLoop (companion_sysex_pump), the only USB MIDI writer.
     crosspad::getStm32MessageHandler().setCompanionCallback(companion_sysex_receive);
     companion_sysex_init([](const uint8_t *frame, size_t len) {
@@ -551,7 +551,7 @@ bool bleMidi_deferred_for_wifi()
     return s_wifiHolds && s_bleWanted >= 0;
 }
 
-bool bleMidi_wifi_hold(uint32_t replyDelayMs)
+bool bleMidi_wifi_hold()
 {
     bool running;
     {
@@ -561,7 +561,6 @@ bool bleMidi_wifi_hold(uint32_t replyDelayMs)
         running = crosspad::getEspBleMidi().isRunning();
     }
     if (!running) return false;
-    vTaskDelay(pdMS_TO_TICKS(replyDelayMs));
     BleLock lock;
     ble_stop_locked();
     return true;

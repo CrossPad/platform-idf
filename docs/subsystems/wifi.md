@@ -83,9 +83,8 @@ while WiFi is allowed, so on such a board WiFi stays up and BLE off (see
   start ends in `failed(no_mem)` and the next first lease tries again.
 - **BLE arbitration.** The radio holds BLE from its start to its stop
   (`bleMidi_wifi_hold()` / `bleMidi_wifi_release()`, `main/midiCallbacks.cpp`):
-  a running stack is stopped 200 ms after the verb, so a reply over the BLE
-  companion leaves first, and restarted at the stop if `enableBLE` is still
-  set. A start asked for in between (Settings switch, `BLE_ENABLE 1`,
+  a running stack is stopped first, and restarted at the stop if `enableBLE`
+  is still set. A start asked for in between (Settings switch, `BLE_ENABLE 1`,
   `BLE_START`, the linger included) is not made beside the radio -- the gates
   were measured with BLE off -- but remembered and made at the stop: the verbs
   answer `OK deferred=wifi`, the Settings switch shows a toast and the BLE page
@@ -268,7 +267,7 @@ arbitration, see "Lease model"); what does not fit goes to network mode.
 
 ## Verbs
 
-On CDC, the BLE companion and USB MIDI SysEx `0x1F` alike (the companion
+On CDC and USB MIDI SysEx `0x1F` alike (the companion
 allow-list passes `WIFI_*`, except the CDC-only four below). From the host:
 `python3 tools/bench.py hil cdc <VERB …> --expect <reply prefix>` —
 crosspad-hil refuses a verb it does not know without `--expect`.
@@ -287,11 +286,10 @@ crosspad-hil refuses a verb it does not know without `--expect`.
 | `WIFI_PING` | `WIFI_PING: ok ms=<n> status=<http>` for 200 ≤ status < 500 (a 404 from crosspad.app still proves DNS + TLS) / `ERR status=<http>` / `ERR err=<esp_err name> tls=<mbedTLS code>` (`ESP_ERR_TIMEOUT` = a TLS step that ran out of time with no error recorded; `tls=-0x2700` style, `0x0000` when mbedTLS recorded none) / `ERR err=ESP_ERR_WIFI_NOT_CONNECT tls=0x0000 fail=<fail>` (link not up within 10 s, the server was never tried; `fail=none` while the connect sequence is still trying) / `ERR <fail>` / `ERR busy` |
 
 `WIFI_SCAN` and `WIFI_PING` answer from a task of their own, so the CDC drain
-loop never waits on them; the BLE companion and SysEx get `ERR use_cdc` for
-both (the companion's reply must be ready when its handler returns). They get
-it for `WIFI_UP` / `WIFI_DOWN` too: over BLE the radio stops BLE right after
-the `OK`, the peer could never send the `WIFI_DOWN`, and the manual lease would
-keep the radio up and BLE off until a reboot. The companion matches these by
+loop never waits on them; SysEx gets `ERR use_cdc` for
+both (the companion's reply must be ready when its handler returns). It gets
+it for `WIFI_UP` / `WIFI_DOWN` too: a host that leaves without the `WIFI_DOWN`
+would keep the manual lease, the radio up and BLE off until a reboot. The companion matches these by
 verb name, arguments or not.
 
 - `ssid` is quoted so a name with spaces stays one field; none is `ssid=""`.
@@ -692,7 +690,7 @@ board) plus the browser's request.
 
 **Queue.** The MQTT task only copies a request into a 5-slot ring (the running
 command + 4 waiting) and wakes the main loop; `cp_remote_poll()` runs one command
-per pass on the main task, exactly where BLE and SysEx run theirs, and only while
+per pass on the main task, exactly where SysEx runs its own, and only while
 the state is `online`. The ring is dropped on a disconnect and on teardown, and a
 request is queued only by the client that is current (a stale client's DATA event
 cannot leave a command that runs minutes later). A full ring answers `ERR busy` at
@@ -739,14 +737,14 @@ highest-priority waiter, and the sender (priority 2) outranks `cp_remote_off`
 releases the lease. The sender is never deleted from outside, only asked to
 leave: it may be inside a write holding the api lock.
 
-**Remote-only deny list.** The companion allowlist is what a hand-held BLE or
-SysEx peer gets; over the internet `cp_remote_poll()` answers `<id>
+**Remote-only deny list.** The companion allowlist is what a host
+on the USB cable gets over SysEx; over the internet `cp_remote_poll()` answers `<id>
 ERR not_remote` for every `WIFI_` verb but `WIFI_STATUS` and `WIFI_LIST` (the
 allowlist's `WIFI_SET`, `WIFI_FORGET`, `WIFI_FORGET_ALL`, `WIFI_ENABLE`; `UP`,
 `DOWN`, `SCAN`, `PING` the companion refuses anyway). The rest of the allowlist
 has no firmware upload, file write, bootloader or USB-drive verb. **The whole
 UI is reachable:** `ENC_ROTATE`/`ENC_PRESS` and `APP_START` drive the launcher
-and every app, Settings included, exactly as over BLE and SysEx -- the scope
+and every app, Settings included, exactly as over SysEx -- the scope
 the owner chose for the companion; the deny list covers the verbs, not what the
 encoder can reach on screen.
 
