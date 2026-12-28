@@ -54,7 +54,7 @@ Code:
 Nothing turns WiFi "on". A caller that needs the network takes a lease
 (`wifi_link_acquire(reason)`) and gives it back (`wifi_link_release()`).
 **One caller holds its lease for good:** a board paired to a crosspad.app
-account with Remote management on (the default) keeps the lease `"remote"`
+account with Remote management on (off by default) keeps the lease `"remote"`
 while WiFi is allowed, so on such a board WiFi stays up and BLE off (see
 [Remote management](#remote-management-mqtt)).
 
@@ -616,7 +616,7 @@ frames are core's `RemoteFrame` (`"<id> <line>"`).
 
 **Lease.** A `bsp_worker` job ("cp_remote", 1 s) holds the lease `"remote"`
 while the board is paired, `enableWiFi` and `enableRemote` (Settings -> WiFi ->
-Remote management, on by default) are set. **BLE is off for as long as it
+Remote management, off by default) are set. **BLE is off for as long as it
 runs** (the lease stops it, as for any lease); switching the toggle off, an
 unpair or `WIFI_ENABLE 0` releases it. Transfer-mode and network-mode boots
 never start it (`cp_remote_init(false)`, `REMOTE_STATUS` says `off`,
