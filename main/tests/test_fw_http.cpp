@@ -76,7 +76,12 @@ static bool host_auth(const char*, char* out, size_t n, uint32_t*) {
     snprintf(out, n, "%s", w->auth.c_str());
     return true;
 }
-extern const FwHost fw_host = {"CrossPad", nullptr, host_auth};
+static FwHost with_keep() {
+    FwHost h{"CrossPad", nullptr, host_auth};
+    h.keepConnectionMs = 120000;
+    return h;
+}
+extern const FwHost fw_host = with_keep();
 extern "C" const esp_app_desc_t* esp_app_get_description(void) {
     static const esp_app_desc_t app = {"1.0.0"};
     return &app;
@@ -319,7 +324,7 @@ TEST_CASE("a connection that cannot serve the next request is not kept for it", 
     FwHttpReply r;
     SECTION("the server ends it") { world.persistent = false; }
     CHECK(stream(keep, 0, &body, &r));
-    SECTION("too old") { world.ms += 30000; }
+    SECTION("too old") { world.ms += 130000; }
     SECTION("the board was linked meanwhile") { world.auth = "Bearer t"; }
     CHECK(stream(keep, 0, &body, &r));
     CHECK(world.clients == 2);
@@ -343,4 +348,27 @@ TEST_CASE("the connection of a cancellable request serves the ones after it", "[
         CHECK(world.lastTimeoutMs == 15000);   // not the slices a cancel is looked for in
     }
     CHECK(world.alive == 0);
+}
+
+TEST_CASE("a connection idle for a minute is used, and not waited for long", "[fw][http]") {
+    World world;
+    w = &world;
+    FwHttpKeep keep;
+    std::string body;
+    FwHttpReply r;
+    CHECK(stream(keep, 0, &body, &r));
+    world.ms += 60000;
+    SECTION("it is there") {
+        CHECK(stream(keep, 0, &body, &r));
+        CHECK(world.clients == 1);
+        CHECK(world.lastTimeoutMs == 15000);   // the body has its time again
+    }
+    SECTION("it is gone and nobody says so") {
+        world.answers = false;
+        const int64_t began = world.ms;
+        CHECK_FALSE(stream(keep, 0, &body, &r));
+        CHECK(world.clients == 2);             // and the new one waited as long as ever
+        CHECK(world.ms - began >= 19000);
+        CHECK(world.ms - began < 20000);
+    }
 }

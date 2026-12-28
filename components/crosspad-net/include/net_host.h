@@ -26,6 +26,8 @@ struct NetHost {
     /** The radio is off again; `restore`: BLE ran at the hold. */
     void (*bleRelease)(bool restore);
     bool (*bleRunning)();
+    /** How long the radio stays on after the last lease, ms. 0: 30 s. */
+    uint32_t lingerMs;
 };
 
 extern const NetHost net_host;

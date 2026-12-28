@@ -59,6 +59,9 @@ struct FwHost {
      *  many times faster than in 4 kB pieces of PSRAM. False: internal RAM and
      *  the card are left to who plays. */
     bool bulkCard;
+    /** The connection of the last check or download stays open this long for the
+     *  next one, which then starts about 2 s sooner. 0: it ends with its job. */
+    uint32_t keepConnectionMs;
 };
 
 /** One piece of card work of a host with `bulkCard`. */

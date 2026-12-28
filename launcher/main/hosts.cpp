@@ -29,6 +29,7 @@ const FwHost fw_host = {
     .latestChanged = nullptr,
     .catalogRetries = 2,   // a check here is often the first request since power-up
     .bulkCard = true,
+    .keepConnectionMs = 2 * 60 * 1000,
 };
 
 const NetHost net_host = {
@@ -38,6 +39,7 @@ const NetHost net_host = {
     .bleHold = nullptr,
     .bleRelease = nullptr,
     .bleRunning = nullptr,
+    .lingerMs = 10 * 60 * 1000,   // joining again is 3 s, and somebody is choosing
 };
 
 namespace crosspad {

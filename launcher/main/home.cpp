@@ -38,6 +38,7 @@ using crosspad::FwSlotState;
 static const char *TAG = "launcher";
 
 static constexpr uint32_t kTickMs = 250;
+static constexpr uint32_t kNoteMs = 1500;   // the page closes itself after 2 s
 static constexpr size_t kFwMax = 2 + kFwLibMax;
 static constexpr size_t kOptionsMax = 16;
 static_assert(kFwMax <= kLauncherFwMax);
@@ -52,7 +53,7 @@ struct Job {
     char pkg[FW_PKG_NAME_LEN] = {};   ///< Install: from the card
     char slot = 0;              ///< 0: a download to the card only
     bool thenStart = false;
-    bool wayAsked = false;      ///< thenStart: the person knows how to come back here
+    const char *note = nullptr; ///< thenStart: how to come back here from it
 };
 
 /* A row of an options page. The page's rows live as long as the page is on top. */
@@ -102,8 +103,9 @@ struct Ui {
     char jobWhy[FW_INSTALL_ERROR_LEN] = "";
     bool cancelLate = false;     ///< Download: asked to stop when it no longer could
     Job consent;                 ///< waits for a yes
-    Job wayBack;                 ///< the same; a start of `slot` when it is no install
     bool startAsked = false;
+    char startSlot = 0;          ///< starts once its note has been read, at `startAt`
+    uint32_t startAt = 0;
 
     Option options[kOptionsMax];
     struct { char kit[crosspad::kFwKitMax], version[crosspad::kFwPkgVersionMax]; } store[crosspad::kFwCatalogKits];   ///< the page's rows
@@ -133,7 +135,7 @@ bool installing()
 bool busy()
 {
     const fwu_state_t u = fw_updater_state();
-    return s->jobRuns || s->startAsked || installing() || u == FWU_DOWNLOADING || u == FWU_INSTALLING;
+    return s->jobRuns || s->startAsked || s->startSlot || installing() || u == FWU_DOWNLOADING || u == FWU_INSTALLING;
 }
 
 void close_page(void *) { launcher_page_close(); }
@@ -224,7 +226,7 @@ bool community(const char *kit, const char *version)
 
 void job_run(bool openPage);
 
-LauncherDownload job_now(char *why, size_t n)
+LauncherDownload job_state(char *why, size_t n)
 {
     if (s->job.kind == Job::Kind::Install) {
         if (s->jobAsked) return launcher::installOf(FwInstallPhase::Verifying, 0, "");
@@ -248,6 +250,13 @@ LauncherDownload job_now(char *why, size_t n)
     return launcher::downloadOf(j, why, n);
 }
 
+LauncherDownload job_now(char *why, size_t n)
+{
+    LauncherDownload d = job_state(why, n);
+    d.note = s->job.note;
+    return d;
+}
+
 bool start_slot(char slot, bool byItself)
 {
     if (!s->startAsked) s->startAsked = home_post({Order::Kind::Start, slot, byItself, {}});
@@ -268,43 +277,34 @@ launcher::WayBack way_back(char slot)
     return way_back(fw_slot_hands_over(slot), s->slots[slot - 'A'].kit, slot);
 }
 
-void job_begin(const Job &job);
-
-void way_yes(void *)
+/* What to know before a firmware that keeps the board starts; null: it hands over, nothing. */
+const char *way_note(launcher::WayBack way)
 {
-    Job job = s->wayBack;
-    job.wayAsked = true;
-    launcher_pages_close();
-    if (job.kind == Job::Kind::None) {
-        if (busy()) tell(job.fw, "Not now", "another firmware is being installed");
-        else start_slot(job.slot, false);
-        return;
-    }
-    job_begin(job);
+    if (way == launcher::WayBack::Pad16) return "To return: hold pad 16 at power-on";
+    if (way == launcher::WayBack::OwnApp) return "To return: use its Firmware app";
+    return nullptr;
 }
 
-/* Instead of a start that takes the board for good: how to come back, or that there is no way. */
-void ask_way(const Job &job, launcher::WayBack way)
+/* True, and said why: there would be no way back from it. */
+bool way_refused(const LauncherFw &fw, char slot, launcher::WayBack way)
 {
-    if (way == launcher::WayBack::None)
-        return tell(job.fw, "Not started", "No way back from it without CrossPad Studio");
-    if (way == launcher::WayBack::MainFirst) {
-        const char *main = s->slots[job.slot == 'A' ? 1 : 0].kit;
-        const int m = find(main);
-        char why[64];
-        snprintf(why, sizeof(why), "The way back needs %s started once", launcherShortName(m >= 0 ? s->fw[m].name : main));
-        return tell(job.fw, "Not started", why);
+    if (way == launcher::WayBack::None) {
+        tell(fw, "Not started", "No way back from it without CrossPad Studio");
+        return true;
     }
-    s->wayBack = job;
-    LauncherRow rows[2];
-    rows[0].text = "Back";
-    rows[0].sub = "It will start at every power-up from now on";
-    rows[0].pressed = close_page;
-    rows[1].text = "Start it";
-    rows[1].sub = way == launcher::WayBack::Pad16 ? "To return: hold pad 16 while turning on"
-                                                  : "To return: update it in its Firmware app";
-    rows[1].pressed = way_yes;
-    launcher_options_open(job.fw, rows, 2);
+    if (way != launcher::WayBack::MainFirst) return false;
+    const char *main = s->slots[slot == 'A' ? 1 : 0].kit;
+    const int m = find(main);
+    char why[64];
+    snprintf(why, sizeof(why), "The way back needs %s started once", launcherShortName(m >= 0 ? s->fw[m].name : main));
+    tell(fw, "Not started", why);
+    return true;
+}
+
+void start_noted(char slot)
+{
+    s->startSlot = slot;
+    s->startAt = lv_tick_get() + kNoteMs;
 }
 
 /* False: not started, or not yet. */
@@ -312,16 +312,25 @@ bool start_asking(const LauncherFw &fw, char slot, bool byItself)
 {
     const launcher::WayBack way = way_back(slot);
     if (way == launcher::WayBack::PowerUp) return start_slot(slot, byItself);
-    if (byItself) return false;
-    Job job;
-    job.fw = fw;
-    job.slot = slot;
-    ask_way(job, way);
+    if (byItself || way_refused(fw, slot, way)) return false;
+    LauncherFw shown = fw;
+    copy(shown.newVersion, fw.version);
+    shown.version[0] = '\0';
+    LauncherDownload d;
+    d.stage = LauncherDownloadStage::Done;
+    d.why = "Starting...";
+    d.note = way_note(way);
+    launcher_download_open({}, shown, d);
+    start_noted(slot);
     return false;
 }
 
 void job_tick()
 {
+    if (s->startSlot && (int32_t)(lv_tick_get() - s->startAt) >= 0) {
+        start_slot(s->startSlot, false);
+        s->startSlot = 0;
+    }
     if (!s->jobRuns) return;
     /* The page waits for the end of what it asked to stop; it goes on instead. */
     if (s->cancelLate) launcher_download_update(launcher::installOf(FwInstallPhase::Verifying, 0, ""));
@@ -331,21 +340,21 @@ void job_tick()
     const bool done = d.stage == LauncherDownloadStage::Done, failed = d.stage == LauncherDownloadStage::Failed;
     if (done && s->job.thenStart && services_downloading()) return;   // the job's task is about to end
     const bool starts = done && s->job.thenStart;
-    const launcher::WayBack way = starts && !s->job.wayAsked ? way_back(s->job.slot) : launcher::WayBack::PowerUp;
-    if (starts && way == launcher::WayBack::PowerUp) d.why = "Starting...";
+    const launcher::WayBack way = starts ? way_back(s->job.slot) : launcher::WayBack::PowerUp;
+    if (starts) s->job.note = way_note(way);
+    if (starts) d.why = "Starting...";
+    d.note = s->job.note;
     launcher_download_update(d);
     if (!done && !failed) return;
     s->jobRuns = false;
     fw_view_data_scan_library();
     rebuild();
+    if (done) launcher_home_choose(s->job.fw.id);   // one press starts what was installed
     if (!starts) return;
-    if (way == launcher::WayBack::PowerUp) {
-        start_slot(s->job.slot, false);
-        return;
-    }
-    Job job = s->job;
-    job.kind = Job::Kind::None;
-    ask_way(job, way);
+    const Job job = s->job;
+    if (way_refused(job.fw, job.slot, way)) return;
+    if (job.note) start_noted(job.slot);
+    else start_slot(job.slot, false);
 }
 
 void job_cancel(void *)
@@ -439,7 +448,8 @@ void install_package(const LauncherFw &fw, const char *version, const char *pkg,
     if (!(j.slot = target_slot(fw))) return;
     if (thenStart) {
         const launcher::WayBack way = way_back(fw_library_hands_over(pkg), fw.id, j.slot);
-        if (way != launcher::WayBack::PowerUp) return ask_way(j, way);
+        if (way_refused(fw, j.slot, way)) return;
+        j.note = way_note(way);
     }
     job_begin(j);
 }
@@ -636,7 +646,10 @@ void store_pressed(void *user)
     const crosspad::FwStoreKit *k = store ? crosspad::fwStoreFind(*store, row.kit) : nullptr;
     LauncherFw fw = made_up(k ? k->displayName : row.kit);
     copy(fw.id, row.kit);
-    download(fw, row.version, false, false);
+    launcher_pages_close();   // it ends on the home, not on a list that still offers it
+    fw_slots_get(s->slots);
+    // Into the slot at once, so that a press starts it; without one that may be written it waits on the card.
+    download(fw, row.version, launcher::installTarget(s->slots, s->lastGood, fw.id).slot != 0, false);
 }
 
 void on_store(void *)

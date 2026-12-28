@@ -2,11 +2,14 @@
 
 #include <cerrno>
 #include <cstdio>
+#include <cstring>
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 
 #include "fw_host.h"
 #include "fw_http.h"
@@ -20,6 +23,7 @@ static constexpr size_t kUrlMax = 192;
 static constexpr int kStatusOk = 200;
 static constexpr int kStatusUnauthorized = 401;
 static constexpr int kCacheVersion = 1;
+static constexpr char kCacheBody[] = ",\"catalog\":";
 /* The card is shared with the sample streamer: write in pieces and give way between them. */
 static constexpr size_t kCacheChunk = 4096;
 static constexpr char kCardDir[] = "/sdcard/crosspad";
@@ -50,20 +54,43 @@ static bool write_chunked(FILE* f, const char* body, size_t len) {
 
 /* Written under a temporary name and renamed: a card pulled mid-write never
  * leaves half a cache behind. Best effort -- the check itself succeeded. */
-static void write_cache(const char* body, size_t len, int64_t fetched, unsigned rev) {
-    if (!ensure_dir(kCardDir) || !ensure_dir(FW_PKG_ROOT)) return;
+static bool write_cache(const char* body, size_t len, int64_t fetched, unsigned rev) {
+    if (!ensure_dir(kCardDir) || !ensure_dir(FW_PKG_ROOT)) return false;
     FILE* f = fopen(kCacheTmp, "wb");
-    if (!f) return;
-    const bool wrote = fprintf(f, "{\"v\":%d,\"fetched\":%lld,\"rev\":\"v%u\",\"catalog\":", kCacheVersion,
-                               static_cast<long long>(fetched), rev) > 0 &&
+    if (!f) return false;
+    const bool wrote = fprintf(f, "{\"v\":%d,\"fetched\":%lld,\"rev\":\"v%u\"%s", kCacheVersion,
+                               static_cast<long long>(fetched), rev, kCacheBody) > 0 &&
                        write_chunked(f, body, len) && fputs("}\n", f) >= 0;
     if (fclose(f) != 0 || !wrote) {
         unlink(kCacheTmp);
         ESP_LOGW(TAG, "catalog cache not written");
-        return;
+        return false;
     }
     unlink(FW_CATALOG_CACHE);   // FATFS rename refuses an existing destination
-    if (rename(kCacheTmp, FW_CATALOG_CACHE) != 0) ESP_LOGW(TAG, "catalog cache not renamed");
+    if (rename(kCacheTmp, FW_CATALOG_CACHE) == 0) return true;
+    ESP_LOGW(TAG, "catalog cache not renamed");
+    return false;
+}
+
+/* What write_cache() last wrote. The job task's. */
+static EXT_RAM_BSS_ATTR char s_recentBase[kUrlMax];
+static int64_t s_recentUs;
+static constexpr int64_t kRecentUs = 10LL * 60 * 1000 * 1000;
+
+bool fw_catalog_recent(const char* baseUrl, crosspad::FwCatalog& out) {
+    if (!s_recentBase[0] || strcmp(s_recentBase, baseUrl) != 0 || esp_timer_get_time() - s_recentUs > kRecentUs) return false;
+    constexpr size_t kCap = kCatalogMaxBytes + 128;   // and what write_cache() puts round it
+    char* text = static_cast<char*>(heap_caps_malloc(kCap, MALLOC_CAP_SPIRAM));
+    FILE* f = text ? fopen(FW_CATALOG_CACHE, "rb") : nullptr;
+    const size_t len = f ? fread(text, 1, kCap - 1, f) : 0;
+    if (f) fclose(f);
+    if (text) text[len] = '\0';
+    const char* body = text ? strstr(text, kCacheBody) : nullptr;
+    const char* end = body ? strrchr(body, '}') : nullptr;
+    if (body) body += sizeof kCacheBody - 1;
+    const bool ok = end && end > body && crosspad::parseFwCatalog(body, end - body, out, PsramJsonAllocator::instance());
+    heap_caps_free(text);
+    return ok;
 }
 
 FwCatalogFetch fw_catalog_fetch(const char* baseUrl, crosspad::FwCatalog& out, int64_t* checkedAt,
@@ -95,7 +122,11 @@ FwCatalogFetch fw_catalog_fetch(const char* baseUrl, crosspad::FwCatalog& out, i
     } else if (cancel && cancel()) {
         result = FwCatalogFetch::Cancelled;   // abandoned during the parse: the cache stays as it was
     } else {
-        write_cache(body, len, reply.dateUnix, rev);
+        s_recentBase[0] = '\0';
+        if (write_cache(body, len, reply.dateUnix, rev) && strlcpy(s_recentBase, baseUrl, sizeof s_recentBase) < sizeof s_recentBase)
+            s_recentUs = esp_timer_get_time();
+        else
+            s_recentBase[0] = '\0';
     }
     heap_caps_free(body);
     if (checkedAt) *checkedAt = reply.dateUnix;

@@ -30,7 +30,9 @@ static constexpr int kHandshakePollMs = 10;
 static constexpr int64_t kUsPerMs = 1000;
 static constexpr int kRxBuffer = 2048;
 static constexpr int kTxBuffer = 1024;
-static constexpr int64_t kKeepMaxMs = 20000;   // an idle connection older than this may be gone at the server
+static constexpr int64_t kKeepMaxMs = 20000;   // an idle connection, unless FwHost::keepConnectionMs says more
+static constexpr int64_t kKeepFreshMs = 5000;
+static constexpr int kOldKeptTimeoutMs = 4000;   // one idle for longer may be gone without a word: not 15 s for that
 static constexpr int kStatusOk = 200;
 static constexpr int kStatusPartial = 206;
 static constexpr int kStatusUnauthorized = 401;
@@ -142,10 +144,11 @@ struct FwHttpKeeper {
     static esp_http_client_handle_t reuse(FwHttpKeep& k, const char* url, FwHttpReply* r) {
         esp_http_client_handle_t h = take(k);
         if (!h) return nullptr;
+        const int64_t idle = now_ms() - k.sinceMs_;
         char auth[kAuthHeaderMax];
         r->authSent = fw_host.authHeader && fw_host.authHeader(url, auth, sizeof auth, &r->authGen);
         // set_url closes the connection itself when the server is another one.
-        const bool fits = r->authSent == k.auth_ && now_ms() - k.sinceMs_ < kKeepMaxMs &&
+        const bool fits = r->authSent == k.auth_ && idle < std::max<int64_t>(kKeepMaxMs, fw_host.keepConnectionMs) &&
                           esp_http_client_set_url(h, url) == ESP_OK &&
                           (!r->authSent || esp_http_client_set_header(h, "Authorization", auth) == ESP_OK);
         memset(auth, 0, sizeof auth);
@@ -155,6 +158,7 @@ struct FwHttpKeeper {
         }
         esp_http_client_set_user_data(h, r);
         esp_http_client_delete_header(h, "Range");
+        if (idle > kKeepFreshMs) esp_http_client_set_timeout_ms(h, kOldKeptTimeoutMs);
         return h;
     }
     /* After an answer read to its end. */
@@ -178,7 +182,10 @@ FwHttpKeep::~FwHttpKeep() {
  * The server may have closed that one meanwhile: then once more over a new one. */
 static esp_http_client_handle_t start_get(const char* url, uint64_t offset, FwHttpReply* out, FwHttpKeep* keep) {
     if (esp_http_client_handle_t h = keep ? FwHttpKeeper::reuse(*keep, url, out) : nullptr) {
-        if (begin(h, offset, nullptr, out)) return h;
+        if (begin(h, offset, nullptr, out)) {
+            esp_http_client_set_timeout_ms(h, kTimeoutMs);
+            return h;
+        }
         finish(h);
     }
     *out = FwHttpReply{};

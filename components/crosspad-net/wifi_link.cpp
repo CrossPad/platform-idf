@@ -259,7 +259,7 @@ static void restart_timer(esp_timer_handle_t t, uint32_t ms) {
 
 static void arm_linger() {
     s_lingerArmed = true;
-    restart_timer(s_lingerTimer, kLingerMs);
+    restart_timer(s_lingerTimer, net_host.lingerMs ? net_host.lingerMs : kLingerMs);
 }
 
 static void cancel_linger() {

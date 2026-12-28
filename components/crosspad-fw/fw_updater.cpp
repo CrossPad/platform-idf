@@ -351,7 +351,7 @@ static crosspad::FwCatalog* alloc_catalog() {
 
 /* Into `cat` (the caller's PSRAM); publishes the compact list. The state stays
  * as it is while a request without an answer is made again. */
-static bool fetch_catalog(crosspad::FwCatalog& cat, int64_t* fetchedAt, FwHttpKeep* keep = nullptr) {
+static bool fetch_catalog(crosspad::FwCatalog& cat, int64_t* fetchedAt, FwHttpKeep* keep) {
     char url[FWU_URL_LEN];
     fw_updater_get_url(url, sizeof url);
     FwCatalogFetch r = fw_catalog_fetch(url, cat, fetchedAt, stopped, keep);
@@ -415,6 +415,9 @@ static void end_attempt(bool failed) {
     s_lastAttemptUs.store(esp_timer_get_time());
 }
 
+/* Kept between jobs when the host wants that (FwHost::keepConnectionMs). The job task's. */
+static FwHttpKeep s_keep;
+
 /* The job's WiFi lease, taken on its own task: the verb or press that started
  * it has had its answer already, and wifi_link_acquire() may wait on the
  * link's guard. True when held. A refusal (WiFi off, transfer mode, no_mem)
@@ -470,13 +473,15 @@ static void refresh_on_card() {
     for (size_t i = 0; i < n && i < s_entryCount; ++i) s_entries[i].onCard = onCard[i];
 }
 
-static FwDlResult download_version(const Job& job, const crosspad::FwCatalogVersion& v, FwHttpKeep& keep) {
+/* `again`: a file that is not there is no failure yet, the catalog it is from was not the newest. */
+static FwDlResult download_version(const Job& job, const crosspad::FwCatalogVersion& v, FwHttpKeep& keep, bool again) {
     fw_dl_progress_begin(s_dl, v.bin.size + v.assets.size + v.icon.size);
     set_state(FWU_DOWNLOADING);
     char url[FWU_URL_LEN];
     fw_updater_get_url(url, sizeof url);
     const FwDlResult r = fw_download_run(url, job.kit, v, s_dl, job.slotPkg[0], job.slotPkg[1], s_userCancel, keep);
     if (r == FwDlResult::Ok || s_userCancel.asked()) return r;
+    if (again && (r == FwDlResult::Http || r == FwDlResult::Mismatch)) return r;
     set_error(fw_dl_result_name(r));
     set_state(FWU_FAILED);
     return r;
@@ -592,31 +597,42 @@ static void run_download(const Job& job) {
             set_state(FWU_FAILED);
             return;
         }
-        FwHttpKeep keep;   // closed at the end of this block, before the radio goes
-        crosspad::FwCatalogVersion v;
-        bool found = false;
-        int64_t fetchedAt = 0;
-        if (wait_link() && fetch_catalog(*cat, &fetchedAt, &keep)) {
-            const crosspad::FwCatalogVersion* hit = crosspad::fwCatalogFind(*cat, job.kit, job.version);
-            if (hit) {
-                v = *hit;
-                found = true;
-                strlcpy(version, hit->version, sizeof version);
-            } else {
-                set_error("not_in_catalog");
+        FwHttpKeep own;   // closed at the end of this block, before the radio goes
+        FwHttpKeep& keep = fw_host.keepConnectionMs ? s_keep : own;
+        FwDlResult r = FwDlResult::Network;
+        char url[FWU_URL_LEN];
+        fw_updater_get_url(url, sizeof url);
+        // The catalog of a moment ago first: asking for it again takes 1 to 5 s.
+        for (bool recent = fw_catalog_recent(url, *cat);; recent = false) {
+            crosspad::FwCatalogVersion v;
+            bool found = false;
+            int64_t fetchedAt = 0;
+            if (wait_link() && (recent || fetch_catalog(*cat, &fetchedAt, &keep))) {
+                const crosspad::FwCatalogVersion* hit = crosspad::fwCatalogFind(*cat, job.kit, job.version);
+                if (hit) {
+                    v = *hit;
+                    found = true;
+                    strlcpy(version, hit->version, sizeof version);
+                } else if (recent) {
+                    continue;
+                } else {
+                    set_error("not_in_catalog");
+                }
             }
+            if (s_userCancel.asked() || !found) {
+                heap_caps_free(cat);
+                if (s_userCancel.asked()) return end_cancelled();
+                set_state(FWU_FAILED);
+                return;
+            }
+            {
+                Lock l;
+                strlcpy(s_target, version, sizeof s_target);
+            }
+            r = download_version(job, v, keep, recent);
+            if (!recent || s_userCancel.asked() || (r != FwDlResult::Http && r != FwDlResult::Mismatch)) break;
         }
         heap_caps_free(cat);
-        if (s_userCancel.asked()) return end_cancelled();
-        if (!found) {
-            set_state(FWU_FAILED);
-            return;
-        }
-        {
-            Lock l;
-            strlcpy(s_target, version, sizeof s_target);
-        }
-        const FwDlResult r = download_version(job, v, keep);
         refresh_on_card();
         if (s_userCancel.asked()) return end_cancelled();
         if (r != FwDlResult::Ok) return;
@@ -648,7 +664,9 @@ static void run_check() {
         return;
     }
     int64_t fetchedAt = 0;
-    const bool fetched = wait_link() && !stopped() && fetch_catalog(*cat, &fetchedAt);
+    // Not one of its own: the Store's files come over another, and two at once are a lot of internal RAM.
+    FwHttpKeep* const keep = fw_host.keepConnectionMs ? &s_keep : nullptr;
+    const bool fetched = wait_link() && !stopped() && fetch_catalog(*cat, &fetchedAt, keep);
     if (!fetched || stopped()) {
         heap_caps_free(cat);
         end_attempt(true);

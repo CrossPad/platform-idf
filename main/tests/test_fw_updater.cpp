@@ -51,6 +51,9 @@ struct World {
     bool idle = false;
     TaskFunction_t deferred = nullptr;
     FwCatalogFetch fetch = FwCatalogFetch::Ok;
+    bool recent = false;      // the catalog of a moment ago is on the card
+    FwDlResult recentDownload = FwDlResult::Ok;   // the first download after it
+    std::string recentHas = kNew;
     int noAnswers = 0;   // the first so many requests get none
     int fetches = 0;
     FwDlResult download = FwDlResult::Ok;
@@ -141,6 +144,7 @@ uint8_t wifi_link_fail(void) { return static_cast<uint8_t>(crosspad::WifiFail::N
 
 const char* fw_catalog_fetch_name(FwCatalogFetch r) { return r == FwCatalogFetch::Network ? "network" : "other"; }
 FwHttpKeep::~FwHttpKeep() = default;
+static void catalog(crosspad::FwCatalog& out, const std::string& version);
 FwCatalogFetch fw_catalog_fetch(const char*, crosspad::FwCatalog& out, int64_t* checkedAt, bool (*cancel)(),
                                 FwHttpKeep*) {
     ++w.fetches;
@@ -153,18 +157,26 @@ FwCatalogFetch fw_catalog_fetch(const char*, crosspad::FwCatalog& out, int64_t* 
         w.fetchToldToStop = true;
         return FwCatalogFetch::Cancelled;
     }
+    catalog(out, kNew);
+    *checkedAt = 1800000000;
+    seam("fetch:answered");
+    return w.fetch;
+}
+static void catalog(crosspad::FwCatalog& out, const std::string& version) {
     out = {};
     out.kitCount = 1;
     std::snprintf(out.kits[0].kit, sizeof out.kits[0].kit, "%s", kKit.c_str());
     out.kits[0].count = 1;
     crosspad::FwCatalogVersion& v = out.kits[0].versions[0];
-    std::snprintf(v.version, sizeof v.version, "%s", kNew.c_str());
+    std::snprintf(v.version, sizeof v.version, "%s", version.c_str());
     v.bin.size = kBin;
     v.assets.size = kAssets;
     v.icon.size = kIcon;
-    *checkedAt = 1800000000;
-    seam("fetch:answered");
-    return w.fetch;
+}
+bool fw_catalog_recent(const char*, crosspad::FwCatalog& out) {
+    if (!w.recent) return false;
+    catalog(out, w.recentHas);
+    return true;
 }
 
 /* As the board's: a press before the last byte ends it as a lost network. */
@@ -177,7 +189,7 @@ FwDlResult fw_download_run(const char*, const char*, const crosspad::FwCatalogVe
     if (cancel.asked()) return FwDlResult::Network;
     progress.done.store(kSum);
     seam("run:end");
-    return w.download;
+    return w.recent && w.downloads == 1 ? w.recentDownload : w.download;
 }
 bool fw_download_verify_on_card(const char*, const char*) {
     seam("verify");
@@ -673,4 +685,43 @@ TEST_CASE("updater: a hold does not touch a download", "[fw][updater]") {
     REQUIRE(download());
     CHECK(fw_updater_state() == FWU_READY_TO_RESTART);
     fw_updater_hold_checks(false);
+}
+
+TEST_CASE("updater: a download asks for no catalog when there is one of a moment ago", "[fw][updater]") {
+    Updater u;
+    w.recent = true;
+    SECTION("it is enough") {
+        REQUIRE(download());
+        CHECK(w.fetches == 0);
+        CHECK(w.downloads == 1);
+    }
+    SECTION("it does not name the version") {
+        w.recentHas = "1.0.0";
+        REQUIRE(download());
+        CHECK(w.fetches == 1);
+        CHECK(w.downloads == 1);
+    }
+    SECTION("its files are gone from the server") {
+        w.recentDownload = GENERATE(FwDlResult::Http, FwDlResult::Mismatch);
+        w.at = [](const std::string& seam) {
+            if (seam == "fetch") CHECK(fw_updater_state() == FWU_DOWNLOADING);   // no failure in between
+        };
+        REQUIRE(download());
+        CHECK(w.fetches == 1);
+        CHECK(w.downloads == 2);
+    }
+    CHECK(fw_updater_state() == FWU_READY_TO_RESTART);
+    CHECK(error().empty());
+    CHECK(w.installs == 1);
+    CHECK(w.releases == w.acquires);
+}
+
+TEST_CASE("updater: another catalog is no help for a full card", "[fw][updater]") {
+    Updater u;
+    w.recent = true;
+    w.recentDownload = FwDlResult::CardFull;
+    REQUIRE(download());
+    CHECK(w.fetches == 0);
+    CHECK(fw_updater_state() == FWU_FAILED);
+    CHECK(error() == "card_full");
 }

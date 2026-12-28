@@ -26,6 +26,10 @@ const char* fw_catalog_fetch_name(FwCatalogFetch r);   // "ok" "network" "http" 
 FwCatalogFetch fw_catalog_fetch(const char* baseUrl, crosspad::FwCatalog& out, int64_t* checkedAt,
                                 bool (*cancel)() = nullptr, FwHttpKeep* keep = nullptr);
 
+/* The catalog of the last fetch from `baseUrl`, from the card: true when it is
+ * at most 10 minutes old and of this boot. A download need not ask for it again. */
+bool fw_catalog_recent(const char* baseUrl, crosspad::FwCatalog& out);
+
 /* <baseUrl>/api/device/file/<tag>/<name>; tag and name were checked to be
  * URL-safe by the catalog parser, so nothing is escaped. False when it did
  * not fit `n`: a cut-off URL names another file. */
