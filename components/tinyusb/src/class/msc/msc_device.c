@@ -84,6 +84,10 @@ CFG_TUD_MEM_SECTION static struct {
   TUD_EPBUF_DEF(buf, CFG_TUD_MSC_EP_BUFSIZE);
 } _mscd_epbuf;
 
+// CrossPad patch: the buffer of the READ10/WRITE10 data stage, tud_msc_set_rdwr10_buffer()
+static uint8_t* _rw_buf  = _mscd_epbuf.buf;
+static uint32_t _rw_size = CFG_TUD_MSC_EP_BUFSIZE;
+
 TU_VERIFY_STATIC(CFG_TUD_MSC_EP_BUFSIZE >= 64, "CFG_TUD_MSC_EP_BUFSIZE must be at least 64");
 // The buffer holds whole bulk packets: READ10 chunks end on a packet boundary, the CBW is armed as one packet, and a
 // host sending a longer last OUT packet than its length stays inside the buffer on a controller that stores whole
@@ -337,6 +341,16 @@ bool tud_msc_set_sense(uint8_t lun, uint8_t sense_key, uint8_t add_sense_code, u
   _mscd_itf.add_sense_code      = add_sense_code;
   _mscd_itf.add_sense_qualifier = add_sense_qualifier;
   return true;
+}
+
+void tud_msc_set_rdwr10_buffer(void* buffer, uint16_t size) {
+  _rw_buf  = (buffer != NULL) ? (uint8_t*) buffer : _mscd_epbuf.buf;
+  _rw_size = (buffer != NULL) ? size : CFG_TUD_MSC_EP_BUFSIZE;
+}
+
+void tud_msc_rdwr10_progress(uint32_t* done, uint32_t* total) {
+  *done  = _mscd_itf.xferred_len;
+  *total = _mscd_itf.total_len;
 }
 
 static void proc_async_io_done(void *bytes_io) {
@@ -680,7 +694,7 @@ static bool mscd_xfer(uint8_t rhport, uint8_t ep_addr, uint32_t xferred_bytes) {
     case MSC_STAGE_DATA:
       TU_LOG_DRV("  SCSI Data [Lun%u]\r\n", p_cbw->lun);
       // sanity check to avoid buffer overflow
-      TU_ASSERT(xferred_bytes <= CFG_TUD_MSC_EP_BUFSIZE);
+      TU_ASSERT(xferred_bytes <= _rw_size);
       // TU_LOG_MEM(CFG_TUD_MSC_LOG_LEVEL, _mscd_epbuf.buf, xferred_bytes, 2);
 
       if (SCSI_CMD_READ_10 == p_cbw->command[0]) {
@@ -999,10 +1013,10 @@ static void proc_read10_cmd(mscd_interface_t* p_msc) {
   uint32_t const offset = p_msc->xferred_len % block_sz;
 
   // remaining bytes capped at class buffer
-  int32_t nbytes = (int32_t)tu_min32(CFG_TUD_MSC_EP_BUFSIZE, p_cbw->total_bytes - p_msc->xferred_len);
+  int32_t nbytes = (int32_t)tu_min32(_rw_size, p_cbw->total_bytes - p_msc->xferred_len);
 
   p_msc->pending_io = true;
-  nbytes = tud_msc_read10_cb(p_cbw->lun, lba, offset, _mscd_epbuf.buf, (uint32_t)nbytes);
+  nbytes = tud_msc_read10_cb(p_cbw->lun, lba, offset, _rw_buf, (uint32_t)nbytes);
   if (nbytes != TUD_MSC_RET_ASYNC) {
     p_msc->pending_io = false;
     proc_read_io_data(p_msc, nbytes);
@@ -1014,17 +1028,17 @@ static void proc_read_io_data(mscd_interface_t* p_msc, int32_t nbytes) {
   if (nbytes > 0) {
     uint16_t xfer_len = (uint16_t) nbytes;
   #if CFG_TUD_MSC_PAD_SHORT_REPLY
-    uint16_t const chunk = (uint16_t) tu_min32(CFG_TUD_MSC_EP_BUFSIZE, p_msc->cbw.total_bytes - p_msc->xferred_len);
+    uint16_t const chunk = (uint16_t) tu_min32(_rw_size, p_msc->cbw.total_bytes - p_msc->xferred_len);
     if ((0 != (xfer_len % p_msc->ep_in_mps)) && (xfer_len < chunk)) {
       // A partial chunk ending in a short packet would end the Data Stage: fill the rest of the host's length with
       // zeros instead of the case-5 STALL (CFG_TUD_MSC_PAD_SHORT_REPLY). The residue counts only the data read.
       p_msc->total_len   = p_msc->xferred_len + xfer_len;
       p_msc->data_padded = true;
-      tu_memclr(_mscd_epbuf.buf + xfer_len, chunk - xfer_len);
+      tu_memclr(_rw_buf + xfer_len, chunk - xfer_len);
       xfer_len = chunk;
     }
   #endif
-    TU_ASSERT(usbd_edpt_xfer(rhport, p_msc->ep_in, _mscd_epbuf.buf, xfer_len, false),);
+    TU_ASSERT(usbd_edpt_xfer(rhport, p_msc->ep_in, _rw_buf, xfer_len, false),);
   } else {
     // nbytes is status
     switch (nbytes) {
@@ -1058,9 +1072,9 @@ static void proc_write10_cmd(mscd_interface_t* p_msc) {
   }
 
   // remaining bytes capped at class buffer
-  uint16_t nbytes = (uint16_t)tu_min32(CFG_TUD_MSC_EP_BUFSIZE, p_cbw->total_bytes - p_msc->xferred_len);
+  uint16_t nbytes = (uint16_t)tu_min32(_rw_size, p_cbw->total_bytes - p_msc->xferred_len);
   // Write10 callback will be called later when usb transfer complete
-  TU_ASSERT(usbd_edpt_xfer(p_msc->rhport, p_msc->ep_out, _mscd_epbuf.buf, nbytes, false),);
+  TU_ASSERT(usbd_edpt_xfer(p_msc->rhport, p_msc->ep_out, _rw_buf, nbytes, false),);
 }
 
 // process new data arrived from WRITE10
@@ -1076,9 +1090,9 @@ static void proc_write10_host_data(mscd_interface_t* p_msc, uint32_t xferred_byt
   uint32_t const lba = rdwr10_get_lba(p_cbw->command) + (p_msc->xferred_len / block_sz);
   uint32_t const offset = p_msc->xferred_len % block_sz;
 
-  p_msc->write_len = (uint16_t) xferred_bytes; // at most CFG_TUD_MSC_EP_BUFSIZE
+  p_msc->write_len = (uint16_t) xferred_bytes; // at most _rw_size
   p_msc->pending_io = true;
-  int32_t nbytes =  tud_msc_write10_cb(p_cbw->lun, lba, offset, _mscd_epbuf.buf, xferred_bytes);
+  int32_t nbytes =  tud_msc_write10_cb(p_cbw->lun, lba, offset, _rw_buf, xferred_bytes);
   if (nbytes != TUD_MSC_RET_ASYNC) {
     p_msc->pending_io = false;
     proc_write_io_data(p_msc, xferred_bytes, nbytes);
@@ -1103,8 +1117,8 @@ static void proc_write_io_data(mscd_interface_t* p_msc, uint32_t xferred_bytes, 
       // Application consume less than what we got including TUD_MSC_RET_BUSY (0)
       const uint32_t left_over = xferred_bytes - (uint32_t)nbytes;
       if (nbytes > 0) {
-        TU_ASSERT((uint32_t)nbytes < CFG_TUD_MSC_EP_BUFSIZE, ); // always true, bounds the memmove for GCC (LTO)
-        memmove(_mscd_epbuf.buf, _mscd_epbuf.buf + nbytes, left_over);
+        TU_ASSERT((uint32_t)nbytes < _rw_size, ); // always true, bounds the memmove for GCC (LTO)
+        memmove(_rw_buf, _rw_buf + nbytes, left_over);
         // the consumed prefix is written: the retry's lba/offset and the Data Stage length continue after it
         p_msc->xferred_len += (uint32_t) nbytes;
       }
