@@ -13,6 +13,9 @@
  * the command, so the status the host gets is the card's, and a write drops
  * whatever was read ahead.
  *
+ * A card that keeps a run for more than 12 s fails the command, and every
+ * command after it until the run is back; what was queued behind it is dropped.
+ *
  * One caller: the TinyUSB task.
  */
 #pragma once

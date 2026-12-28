@@ -136,6 +136,7 @@ foreach(chip s3 p4)
         ${CMAKE_CURRENT_SOURCE_DIR}/fakes
         ${MAIN_DIR}/include
     )
+    target_compile_definitions(${t} PRIVATE MSC_CARD_WAIT_MS=1000)
     target_link_libraries(${t} PRIVATE Catch2::Catch2WithMain)
     if(NOT MSVC)
         target_compile_options(${t} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)

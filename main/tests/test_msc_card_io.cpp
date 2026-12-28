@@ -11,6 +11,7 @@
 #include "soc/soc_caps.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -31,6 +32,7 @@ std::vector<uint8_t>  g_card(kCapacity * kSec);
 std::vector<Access>   g_log;
 uint32_t              g_badSector = UINT32_MAX;
 int                   g_delayMs = 0;
+std::atomic<bool>     g_hang{false};       // the card keeps the transfer it was given
 int                   g_allocsLeft = -1;   // -1: no limit
 sdmmc_card_t          g_desc = {{(int)kCapacity, (int)kSec}};
 
@@ -97,6 +99,18 @@ esp_err_t read10(uint32_t lba, uint32_t sectors, std::vector<uint8_t>& out, uint
     return ESP_OK;
 }
 
+void hang() { while (g_hang) std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+
+// The host's side of a late card: the command again, until it is taken.
+template <class Command>
+bool retried(Command command) {
+    for (int i = 0; i < 5000; ++i) {
+        if (command() == ESP_OK) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return false;
+}
+
 std::vector<Access> accesses() {
     std::lock_guard<std::mutex> l(g_m);
     return g_log;
@@ -117,6 +131,7 @@ void *heap_caps_malloc(size_t size, uint32_t) {
 void heap_caps_free(void *p) { std::free(p); }
 
 esp_err_t sdmmc_write_sectors(sdmmc_card_t *, const void *src, size_t start, size_t count) {
+    hang();
     std::lock_guard<std::mutex> l(g_m);
     const esp_err_t e = access(true, (uint32_t)start, (uint32_t)count);
     if (e == ESP_OK) std::memcpy(g_card.data() + start * kSec, src, count * kSec);
@@ -124,6 +139,7 @@ esp_err_t sdmmc_write_sectors(sdmmc_card_t *, const void *src, size_t start, siz
 }
 
 esp_err_t sdmmc_read_sectors(sdmmc_card_t *, void *dst, size_t start, size_t count) {
+    hang();
     std::lock_guard<std::mutex> l(g_m);
     const esp_err_t e = access(false, (uint32_t)start, (uint32_t)count);
     if (e == ESP_OK) std::memcpy(dst, g_card.data() + start * kSec, count * kSec);
@@ -262,4 +278,44 @@ TEST_CASE("a command cut off by a reset leaves nothing for the next one") {
     REQUIRE(onCard(1500, d));
     REQUIRE(read10(2000, 128, r) == ESP_OK);
     REQUIRE(std::equal(r.begin(), r.end(), g_card.begin() + 2000 * kSec));
+}
+
+TEST_CASE("what a late card had queued never lands on a newer write") {
+    started();
+    const auto old = pattern(128, 7), newer = pattern(40, 8);
+    const std::vector<uint8_t> before(g_card);
+    g_hang = true;
+    REQUIRE(write10(600, old) == ESP_ERR_TIMEOUT);
+    REQUIRE(g_buf == g_ownBuf);
+    std::vector<uint8_t> r;
+    CHECK(write10(600, newer) == ESP_ERR_TIMEOUT);       // refused, not sent past the late one
+    CHECK(read10(600, 8, r) == ESP_ERR_TIMEOUT);
+    g_hang = false;
+    REQUIRE(retried([&] { return write10(600, newer); }));
+    REQUIRE(onCard(600, newer));
+
+    const auto log = accesses();
+    CHECK(log[0].lba == 600);
+    CHECK(log[0].sectors == kRun);                       // the one the card had
+    uint32_t sectors = 0;
+    for (size_t i = 1; i < log.size(); ++i) sectors += log[i].sectors;
+    CHECK(sectors == 40);                                // and none of those behind it
+    CHECK(std::equal(before.begin() + 664 * kSec, before.begin() + 728 * kSec, g_card.begin() + 664 * kSec));
+
+    fresh();                                             // every buffer is back
+    REQUIRE(write10(64, old) == ESP_OK);
+    REQUIRE(onCard(64, old));
+    CHECK(accesses().size() == 128 / kRun);
+}
+
+TEST_CASE("reads go on after a late card") {
+    started();
+    std::vector<uint8_t> r;
+    g_hang = true;
+    REQUIRE(read10(3200, 128, r) == ESP_ERR_TIMEOUT);
+    g_hang = false;
+    REQUIRE(retried([&] { return read10(1200, 128, r); }));
+    REQUIRE(std::equal(r.begin(), r.end(), g_card.begin() + 1200 * kSec));
+    REQUIRE(read10(3200, 128, r) == ESP_OK);
+    REQUIRE(std::equal(r.begin(), r.end(), g_card.begin() + 3200 * kSec));
 }

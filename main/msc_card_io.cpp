@@ -1,6 +1,8 @@
 #include "include/msc_card_io.h"
 
 #include <algorithm>
+#include <atomic>
+#include <cstring>
 
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -37,8 +39,12 @@ static_assert(128 % kRunSectors == 0, "Windows moves files in commands of 128 se
 constexpr uint32_t kStackCaps  = MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA;
 /* A read this long is most likely followed by the next one. */
 constexpr uint32_t kStreamBytes = 64 * 1024;
-/* The SD driver gives a write 5 s and then 5 s to go idle. */
-constexpr TickType_t kCardWait = pdMS_TO_TICKS(12000);
+/* The SD driver gives a write 5 s and then 5 s to go idle; one that fails can
+ * take a little longer still, see give_up(). */
+#ifndef MSC_CARD_WAIT_MS
+#define MSC_CARD_WAIT_MS 12000
+#endif
+constexpr TickType_t kCardWait = pdMS_TO_TICKS(MSC_CARD_WAIT_MS);
 
 struct Run {
     uint8_t *data;
@@ -57,7 +63,8 @@ QueueHandle_t s_done;            /* Run* it has finished with, oldest first */
 Run          *s_free[kRuns];
 uint32_t      s_freeCount;
 uint32_t      s_inFlight;
-Run          *s_usb;             /* the run USB fills or sends; never the card's */
+Run          *s_usb;             /* the run USB fills or sends, null once it is the card's */
+std::atomic<bool> s_stalled;     /* the card is late with a run: what is queued is dropped */
 esp_err_t     s_err;             /* the first failed write of this command */
 
 uint32_t      s_nextRead;        /* the sector the oldest run in flight starts at */
@@ -69,8 +76,9 @@ void card_task(void *)
     Run *r;
     for (;;) {
         if (xQueueReceive(s_todo, &r, portMAX_DELAY) != pdTRUE) continue;
-        r->err = r->write ? sdmmc_write_sectors(s_card, r->data, r->lba, r->sectors)
-                          : sdmmc_read_sectors(s_card, r->data, r->lba, r->sectors);
+        r->err = s_stalled ? ESP_ERR_TIMEOUT
+               : r->write  ? sdmmc_write_sectors(s_card, r->data, r->lba, r->sectors)
+                           : sdmmc_read_sectors(s_card, r->data, r->lba, r->sectors);
         xQueueSend(s_done, &r, portMAX_DELAY);
     }
 }
@@ -109,13 +117,32 @@ void attach(Run *r)
     s_setBuffer(r->data, (uint16_t)(kRunSectors * kSector));
 }
 
-/* The card never came back with a run: its buffers are not ours to reuse. */
+/* The card is late with a run, and may still carry it out. The command fails,
+ * the runs behind it are dropped, and nothing reaches the card until they are
+ * all back: an old write must not land on top of a newer one. */
 esp_err_t give_up()
 {
-    ESP_LOGE(TAG, "The card stopped answering, plain transfers");
-    s_ready = false;
+    ESP_LOGE(TAG, "The card stopped answering");
+    s_stalled = true;
     s_setBuffer(nullptr, 0);
     return ESP_ERR_TIMEOUT;
+}
+
+/* True once every run is back from a card that was late. Never waits. */
+bool recover()
+{
+    Run *r;
+    while (s_inFlight && xQueueReceive(s_done, &r, 0) == pdTRUE) {
+        --s_inFlight;
+        release(r);
+    }
+    if (s_inFlight) return false;
+    ESP_LOGW(TAG, "The card answers again");
+    s_stalled = false;
+    s_reading = false;
+    s_err     = ESP_OK;
+    attach(s_usb ? s_usb : s_free[--s_freeCount]);
+    return true;
 }
 
 void fetch_until(uint32_t end)
@@ -149,6 +176,8 @@ esp_err_t msc_card_io_start(sdmmc_card_t *card, msc_set_buffer_fn setBuffer)
     if (!room || xTaskCreatePinnedToCoreWithCaps(card_task, "msc_card", 4096, nullptr, 4, nullptr, 1, kStackCaps) != pdPASS) {
         ESP_LOGW(TAG, "No room for the card task, plain transfers");
         for (Run &r : s_run) { heap_caps_free(r.data); r.data = nullptr; }
+        if (s_todo) vQueueDelete(s_todo);
+        if (s_done) vQueueDelete(s_done);
         return ESP_ERR_NO_MEM;
     }
     for (uint32_t i = 1; i < kRuns; ++i) release(&s_run[i]);
@@ -160,6 +189,10 @@ esp_err_t msc_card_io_start(sdmmc_card_t *card, msc_set_buffer_fn setBuffer)
 esp_err_t msc_card_io_write(uint32_t lba, const void *src, uint32_t sectors, uint32_t done, uint32_t total)
 {
     if (!s_ready) return sdmmc_write_sectors(s_card, src, lba, sectors);
+    if (s_stalled) {
+        if (!recover()) return ESP_ERR_TIMEOUT;
+        memcpy(s_usb->data, src, sectors * kSector);   /* it came in the driver's own buffer */
+    }
     if (done == 0) {
         if (!drain()) return give_up();
         s_reading = false;
@@ -169,6 +202,7 @@ esp_err_t msc_card_io_write(uint32_t lba, const void *src, uint32_t sectors, uin
     s_usb->lba     = lba;
     s_usb->sectors = sectors;
     submit(s_usb);
+    s_usb = nullptr;
 
     /* USB fills the next run while the card takes this one; the last piece
      * waits for all of them. */
@@ -185,6 +219,7 @@ esp_err_t msc_card_io_write(uint32_t lba, const void *src, uint32_t sectors, uin
 esp_err_t msc_card_io_read(uint32_t lba, void *dst, uint32_t sectors, uint32_t done, uint32_t total)
 {
     if (!s_ready) return sdmmc_read_sectors(s_card, dst, lba, sectors);
+    if (s_stalled && !recover()) return ESP_ERR_TIMEOUT;
     const uint32_t end = lba + (total - done) / kSector;
     if (done == 0 && !(s_reading && lba == s_nextRead)) {
         if (!drain()) return give_up();

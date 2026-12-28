@@ -463,6 +463,12 @@ static void edpt_activate(uint8_t rhport, const tusb_desc_endpoint_t* p_endpoint
   usbd_spin_unlock(false);
 }
 
+// CrossPad patch: the transfer ends with the chunk armed now
+static void dma_drop_chunks(xfer_ctl_t* xfer) {
+  xfer->total_len = (uint16_t) (xfer->total_len - xfer->dma_pending);
+  xfer->dma_pending = 0;
+}
+
 static void edpt_disable(uint8_t rhport, uint8_t ep_addr, bool stall, bool is_isr) {
   (void) rhport;
 
@@ -472,6 +478,11 @@ static void edpt_disable(uint8_t rhport, uint8_t ep_addr, bool stall, bool is_is
   dwc2_dep_t* dep = &dwc2->ep[dir == TUSB_DIR_IN ? 0 : 1][epnum];
 
   const uint32_t stall_mask = (stall ? EPCTL_STALL : 0);
+
+  // CrossPad patch: a chunk that has just ended must not arm the next one on an endpoint being disabled
+  usbd_spin_lock(is_isr);
+  dma_drop_chunks(XFER_CTL_BASE(epnum, dir));
+  usbd_spin_unlock(is_isr);
 
   if (dir == TUSB_DIR_IN) {
     if (!edpt_is_enabled(dep)) {
@@ -881,6 +892,7 @@ void dcd_edpt_close_all(uint8_t rhport) {
         // No TX FIFO, so never enabled and never disabled above; deactivate it as edpt_disable() does
         dep->ctl &= ~EPCTL_USBAEP;
       }
+      dma_drop_chunks(&xfer_status[n][1-d]);
       xfer_status[n][1-d].max_size = 0;
     }
   }
@@ -1388,8 +1400,7 @@ static void handle_epout_dma(uint8_t rhport, uint8_t epnum, dwc2_doepint_t doepi
             edpt_schedule_packets(rhport, epnum, TUSB_DIR_OUT);
             return;
           }
-          xfer->total_len -= xfer->dma_pending; // a short packet ends the transfer early
-          xfer->dma_pending = 0;
+          dma_drop_chunks(xfer); // a short packet ends the transfer early
         }
         xfer->total_len -= remain;
 

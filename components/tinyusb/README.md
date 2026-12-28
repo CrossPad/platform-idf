@@ -72,7 +72,8 @@ Master's driver was rewritten, holds both directions, and ships `audio_host`
   counts a transfer's packets in 7 bits (GHWCFG3), 127 packets or 8128 bytes at
   full speed. Upstream arms a longer transfer whole: it ends early on the wire,
   is reported complete, and the host waits for the rest. The patch splits it and
-  arms the next chunk from the interrupt that ends the one before.
+  arms the next chunk from the interrupt that ends the one before. Disabling or
+  closing the endpoint drops the chunks left (`dma_drop_chunks()`).
 
 ## Moving the pin
 

@@ -153,6 +153,11 @@ own. That costs the programming time of the last run in every command. Answering
 earlier was measured: 7 % on a large file, 20 % on small ones, for a failed write
 the host would have believed.
 
+**A card that keeps a run for more than 12 s** fails the command. What was queued
+behind that run is dropped, and every command fails until the run is back, so an
+old write cannot land on a newer one. Then the drive goes on; the console says
+"The card stopped answering" and "The card answers again".
+
 Without the memory for the runs, or on a card with another sector size, it falls
 back to one card transfer a piece in the driver's own buffer.
 
