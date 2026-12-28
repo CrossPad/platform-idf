@@ -420,13 +420,47 @@ TEST_CASE("the Store lists what is not here") {
 }
 
 TEST_CASE("the updates' line") {
-    CHECK(updatesState(FWU_CHECKING, true, false) == LauncherUpdates::Checking);
-    CHECK(updatesState(FWU_CHECKING, false, true) == LauncherUpdates::Checking);
-    CHECK(updatesState(FWU_IDLE, false, true) == LauncherUpdates::NoWifi);
-    CHECK(updatesState(FWU_IDLE, true, true) == LauncherUpdates::Done);
-    CHECK(updatesState(FWU_IDLE, true, false) == LauncherUpdates::Off);
+    CHECK(updatesState(FWU_CHECKING, false, true, false) == LauncherUpdates::Checking);
+    CHECK(updatesState(FWU_CHECKING, false, false, true) == LauncherUpdates::Checking);
+    CHECK(updatesState(FWU_IDLE, false, false, true) == LauncherUpdates::NoWifi);
+    CHECK(updatesState(FWU_IDLE, false, true, true) == LauncherUpdates::Done);
+    CHECK(updatesState(FWU_IDLE, false, true, false) == LauncherUpdates::Off);
     // It found nothing out: "all up to date" would not be true.
-    CHECK(updatesState(FWU_FAILED, true, true) == LauncherUpdates::Off);
+    CHECK(updatesState(FWU_FAILED, false, true, true) == LauncherUpdates::Off);
+    // One that nobody asked for refuses a press, so it is shown too.
+    CHECK(updatesState(FWU_IDLE, true, true, true) == LauncherUpdates::Checking);
+}
+
+TEST_CASE("the end of a check, a background one's too") {
+    using End = CheckWatch::End;
+    CheckWatch w;
+    CHECK(w.step(FWU_IDLE, false, 0, true) == End::None);
+    SECTION("a person's") {
+        CHECK(w.step(FWU_CHECKING, false, 0, true) == End::None);
+        CHECK(w.step(FWU_CHECKING, false, 0, true) == End::None);
+        SECTION("works") { CHECK(w.step(FWU_AVAILABLE, false, 7, true) == End::Worked); }
+        SECTION("fails") { CHECK(w.step(FWU_FAILED, false, 0, true) == End::Failed); }
+        SECTION("is ended by a restart") { CHECK(w.step(FWU_IDLE, false, 0, true) == End::None); }
+    }
+    SECTION("a background one") {
+        CHECK(w.step(FWU_IDLE, true, 5, true) == End::None);
+        SECTION("works") {
+            CHECK(w.step(FWU_UP_TO_DATE, true, 9, true) == End::None);    // its result is out, it still runs
+            CHECK(w.step(FWU_UP_TO_DATE, false, 9, true) == End::Worked);
+            CHECK(w.step(FWU_UP_TO_DATE, true, 9, true) == End::None);    // and again, the same result
+            CHECK(w.step(FWU_UP_TO_DATE, false, 11, true) == End::Worked);
+        }
+        SECTION("works without a date") { CHECK(w.step(FWU_AVAILABLE, false, 5, true) == End::Worked); }
+        SECTION("brings nothing") {
+            CHECK(w.step(FWU_IDLE, false, 5, true) == End::Unfinished);
+            CHECK(w.step(FWU_IDLE, false, 5, true) == End::None);         // said once
+        }
+        SECTION("had no Wi-Fi") { CHECK(w.step(FWU_IDLE, false, 5, false) == End::None); }
+        SECTION("a person's follows at once") {
+            CHECK(w.step(FWU_CHECKING, false, 5, true) == End::None);
+            CHECK(w.step(FWU_FAILED, false, 5, true) == End::Failed);
+        }
+    }
 }
 
 TEST_CASE("the download page tells what the job does") {

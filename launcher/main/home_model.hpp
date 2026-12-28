@@ -105,7 +105,21 @@ size_t storeRows(const crosspad::FwStore& store, const LauncherFw* fw, size_t co
                  StoreRow* out, size_t cap);
 
 /// The words under "Updates" of the home.
-crosspad_gui::LauncherUpdates updatesState(fwu_state_t state, bool online, bool everChecked);
+crosspad_gui::LauncherUpdates updatesState(fwu_state_t state, bool background, bool online, bool everChecked);
+
+/// How the update checks end, those nobody asked for too: the updater says nothing of a background one, but the
+/// Updates page refuses a press while it runs, so it has to say why and what came of it.
+class CheckWatch {
+public:
+    enum class End : uint8_t { None, Worked, Failed, Unfinished };   ///< Unfinished: a background one, without a reason
+    /// Each tick. @p background: a check nobody asked for runs. @p lastCheck: fw_updater_last_check().
+    End step(fwu_state_t state, bool background, int64_t lastCheck, bool online);
+
+private:
+    fwu_state_t was_ = FWU_IDLE, before_ = FWU_IDLE;
+    bool background_ = false;
+    int64_t last_ = 0;       ///< when the background one began
+};
 
 /// The updater's job as the download page has it. @p why holds a Failed's words.
 struct Job {

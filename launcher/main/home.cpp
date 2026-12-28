@@ -93,7 +93,8 @@ struct Ui {
     uint32_t libraryGen = 0, storeGen = 0;
     fwu_state_t updater = FWU_IDLE;
     uint32_t checkedAt = 0;      ///< lv_tick of the last check that worked, 0: none since boot
-    bool checkFailed = false;
+    launcher::CheckWatch checks;
+    char checkNote[64] = "";     ///< why the last one brought nothing
 
     Job job;                     ///< the one that runs, or failed and may be tried again
     bool jobRuns = false;
@@ -161,7 +162,7 @@ bool model_now(LauncherModel &m)
     m.fw = s->fw;
     m.count = s->count;
     const bool online = wifi_ui_online();
-    const LauncherUpdates updates = launcher::updatesState(s->updater, online, fw_updater_checked());
+    const LauncherUpdates updates = launcher::updatesState(s->updater, fw_updater_background_busy(), online, fw_updater_checked());
     const bool changed = updates != s->updates || strcmp(s->network, wifi_ui_network()) != 0;
     s->updates = updates;
     copy(s->network, wifi_ui_network());
@@ -678,12 +679,7 @@ void info_fill(LauncherUpdateInfo &info, char (&checked)[32], char (&note)[64])
     const int32_t minutes = s->checkedAt ? (int32_t)(lv_tick_elaps(s->checkedAt) / 60000) : -1;
     launcher::checkedText(fw_updater_last_check(), minutes, checked, sizeof(checked));
     if (fw_updater_checked() && checked[0]) info.checked = checked;
-    note[0] = '\0';
-    if (s->checkFailed) {
-        char error[FWU_ERROR_LEN];
-        fw_updater_error(error, sizeof(error));
-        launcher::errorWords(error, note, sizeof(note));
-    }
+    copy(note, s->checkNote);
     if (note[0]) info.note = note;
     info.launcherVersion = esp_app_get_description()->version;
 }
@@ -702,7 +698,12 @@ void updates_tick()
 void on_check(void *)
 {
     char refusal[FWU_ERROR_LEN];
-    if (!fw_updater_check_start(refusal, sizeof(refusal))) ESP_LOGW(TAG, "check refused: %s", refusal);
+    s->checkNote[0] = '\0';
+    if (!fw_updater_check_start(refusal, sizeof(refusal))) {
+        ESP_LOGW(TAG, "check refused: %s", refusal);
+        launcher::errorWords(refusal, s->checkNote, sizeof(s->checkNote));
+    }
+    updates_tick();
 }
 
 void on_updates(void *)
@@ -784,15 +785,23 @@ void tick(lv_timer_t *)
 {
     wifi_ui_tick();
 
+    const bool background = fw_updater_background_busy();   // before the state: it ends after its result is out
     const fwu_state_t was = s->updater, now = fw_updater_state();
     s->updater = now;
+    using End = launcher::CheckWatch::End;
+    const End end = s->checks.step(now, background, fw_updater_last_check(), wifi_ui_online());
+    if (end == End::Worked) {
+        s->checkedAt = lv_tick_get() | 1;
+        s->checkNote[0] = '\0';
+        fw_view_data_load_store();   // the state may be what it was
+    } else if (end == End::Failed) {
+        char error[FWU_ERROR_LEN];
+        fw_updater_error(error, sizeof(error));
+        launcher::errorWords(error, s->checkNote, sizeof(s->checkNote));
+    } else if (end == End::Unfinished) {
+        copy(s->checkNote, "did not finish  -  press to try again");
+    }
     if (was != now) {
-        if (was == FWU_CHECKING) {
-            s->checkFailed = now == FWU_FAILED;
-            if (!s->checkFailed && now != FWU_IDLE) s->checkedAt = lv_tick_get() | 1;
-        } else if (now == FWU_CHECKING) {
-            s->checkFailed = false;
-        }
         fw_view_data_load_store();
         if (was == FWU_DOWNLOADING || was == FWU_INSTALLING) fw_view_data_scan_library();
     }

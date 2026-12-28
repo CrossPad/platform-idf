@@ -294,10 +294,27 @@ size_t storeRows(const crosspad::FwStore& store, const LauncherFw* fw, size_t co
     return n;
 }
 
-LauncherUpdates updatesState(fwu_state_t state, bool online, bool everChecked) {
-    if (state == FWU_CHECKING) return LauncherUpdates::Checking;
+LauncherUpdates updatesState(fwu_state_t state, bool background, bool online, bool everChecked) {
+    if (state == FWU_CHECKING || background) return LauncherUpdates::Checking;
     if (!online) return LauncherUpdates::NoWifi;
     return everChecked && state != FWU_FAILED ? LauncherUpdates::Done : LauncherUpdates::Off;
+}
+
+CheckWatch::End CheckWatch::step(fwu_state_t state, bool background, int64_t lastCheck, bool online) {
+    End end = End::None;
+    if (background && !background_) {
+        before_ = was_;
+        last_ = lastCheck;
+    } else if (background_ && !background && state != FWU_CHECKING) {
+        // Only one that worked sets a time or a state; without Wi-Fi there was none to speak of.
+        const bool worked = lastCheck != last_ || (state != before_ && state != FWU_FAILED && state != FWU_IDLE);
+        end = worked ? End::Worked : online ? End::Unfinished : End::None;
+    } else if (was_ == FWU_CHECKING && state != FWU_CHECKING) {
+        end = state == FWU_FAILED ? End::Failed : state == FWU_IDLE ? End::None : End::Worked;
+    }
+    was_ = state;
+    background_ = background;
+    return end;
 }
 
 LauncherDownload downloadOf(const Job& job, char* why, size_t whyLen) {
