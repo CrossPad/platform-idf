@@ -266,16 +266,18 @@ if(NOT CROSSPAD_ACCOUNT_URL STREQUAL "https://crosspad.app")
     message(WARNING "CrossPad account URL: ${CROSSPAD_ACCOUNT_URL} -- a bench image, not for release")
 endif()
 
-# exFAT, the format cards over 32 GB (SDXC) are sold with. Off by default:
-# Microsoft licenses its exFAT patents, so a release that has it is a decision
-# to take first (docs/subsystems/build-and-memory.md). FatFs can read it, but
+# exFAT, the format cards over 32 GB (SDXC) are sold with. Opt-in: it works on
+# the hardware, but we do not recommend turning it on. Microsoft licenses its
+# exFAT patents, so a release that has it is a decision to take first
+# (docs/subsystems/build-and-memory.md); format the card as FAT32 instead.
+# FatFs can read exFAT, but
 # ESP-IDF fixes the switch at 0 in ffconf.h and has no Kconfig for it, so the
 # build uses the IDF's own fatfs component, copied to the build directory with
 # that line changed. FF_USE_LABEL goes to 1 with it: the exFAT code reads it in
 # a C expression, where the IDF's name for an unset Kconfig does not compile
 # (nothing calls the label functions, so the linker drops them). A component
 # named here replaces the IDF's of the same name; nothing of it is checked in.
-option(CROSSPAD_SD_EXFAT "Mount exFAT SD cards (patents: read build-and-memory.md first)" OFF)
+option(CROSSPAD_SD_EXFAT "Mount exFAT SD cards: works, not recommended (patents: read build-and-memory.md first)" OFF)
 if(CROSSPAD_SD_EXFAT)
     set(_fatfs_src "$ENV{IDF_PATH}/components/fatfs")
     set(_fatfs_dst "${CMAKE_BINARY_DIR}/idf_patched/fatfs")
@@ -294,7 +296,7 @@ if(CROSSPAD_SD_EXFAT)
     file(CONFIGURE OUTPUT "${_fatfs_dst}/src/ffconf.h" CONTENT "${_ffconf}" @ONLY)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_fatfs_src}/src/ffconf.h")
     list(APPEND EXTRA_COMPONENT_DIRS "${_fatfs_dst}")
-    message(STATUS "CrossPad: exFAT SD cards on")
+    message(WARNING "CrossPad: exFAT SD cards on -- works, but not recommended because of patents (docs/subsystems/build-and-memory.md)")
 endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
