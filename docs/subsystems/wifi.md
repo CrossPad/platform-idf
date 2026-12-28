@@ -279,7 +279,7 @@ crosspad-hil refuses a verb it does not know without `--expect`.
 | `WIFI_SET "<ssid>" ["<pass>"]` | saves first (a test host sets credentials before the network is in range), then connects: `OK`, result via `WIFI_STATUS` / `ERR short_pass` (1-7 characters) / `ERR bad_pass` (unparsable password) / `ERR save` / `ERR WIFI_SET <ssid> [pass]` (no SSID, or a `"` inside it) |
 | `WIFI_LIST` | one line: `WIFI_NET: count=<n> \| <ssid> \| <ssid> …` (order = connect order) |
 | `WIFI_FORGET "<ssid>"` | `OK` / `ERR not_found` |
-| `WIFI_FORGET_ALL` | the factory reset's WiFi step (`wifi_factory_reset()`), run before the reply: `OK` once every saved network is erased from NVS and RAM (a `WIFI_LIST` after it is empty), then a radio stops if WiFi is not allowed / `ERR erase` (NVS refused; the list is unchanged) |
+| `WIFI_FORGET_ALL` | forgets every saved network (`wifi_creds_clear()`) before the reply: `OK` once every saved network is erased from NVS and RAM (a `WIFI_LIST` after it is empty), then a radio stops if WiFi is not allowed / `ERR erase` (NVS refused; the list is unchanged) |
 | `WIFI_UP` / `WIFI_DOWN` | CDC only. Take / drop the host's one manual lease: `OK` / `ERR disabled` (`enableWiFi` off) / `ERR <fail>` when the lease is refused outright (`transfer_mode`, `no_task`). The gates run on the control task, so a start they refuse is `OK` here and `state=failed fail=no_mem` in `WIFI_STATUS` |
 | `NET_MODE [0\|1 [TAB=wifi\|store\|updates]]` | CDC only. No argument: `NET_MODE: active=<0\|1> tab=<name\|->`. `1` / `0`: `OK reboot=1` and the board restarts into / out of network mode (`OK unchanged` when already there; `ERR transfer_mode` from USB Transfer mode) |
 | `WIFI_SCAN` | one line: `WIFI_AP: count=<n> \| <rssi> <auth> <ssid> \| …`, strongest first, one row per SSID, hidden networks left out, at most 20 and at most 1 kB (SSID last, may hold spaces); `<auth>` is `open` `wep` `wpa` `wpa2` `wpa2e` `wpa3` `wpa2wpa3` `owe` `other`. `ERR <fail>` when the lease or the radio start is refused, `ERR timeout` when the control task did not answer within 15 s, `ERR scan` when the driver refused the scan or its records (neither touches `WIFI_STATUS fail=`: a link can be up while a scan fails), `ERR busy` while one runs. ~3 s: pass `--timeout 20000` |
@@ -411,12 +411,12 @@ networks (SSID ≤ 32 B, password ≤ 64 B), the last one that connected first.
 
 - Outside `CrosspadSettings`, so **shared by both firmware slots**; the A/B
   switch's settings import never touches it.
-- **Erased by a factory reset**: Settings → System → factory reset calls
-  `IGuiPlatform::onFactoryReset()` (gui), which on this board is
-  `wifi_factory_reset()`: `wifi_creds_clear()` erases the namespace and zeroes
-  the RAM copy on a one-shot internal-stack task, then
-  `wifi_link_enable_changed()` stops a running radio (the reset turned WiFi
-  off). `WIFI_FORGET_ALL` runs the same step from a host, synchronously.
+- **Erased by a factory reset**: Settings → System → Factory Reset erases the
+  whole `nvs` and `coredump` partitions and restarts (`main/factory_reset.cpp`),
+  so the bytes leave the flash too; an erased NVS entry alone keeps them until
+  its page is reused. `WIFI_FORGET_ALL` forgets the networks only:
+  `wifi_creds_clear()` (the namespace and the RAM copy), then
+  `wifi_link_enable_changed()`.
   `SETTINGS_RESET` erases the `cfg_*` namespaces, clears the saved networks
   through `wifi_creds_clear()` (lock and RAM copy included, so nothing in the
   200 ms before its reboot writes the old list back) and reboots.
