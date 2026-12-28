@@ -30,6 +30,7 @@ static constexpr int kHandshakePollMs = 10;
 static constexpr int64_t kUsPerMs = 1000;
 static constexpr int kRxBuffer = 2048;
 static constexpr int kTxBuffer = 1024;
+static constexpr int64_t kKeepMaxMs = 20000;   // an idle connection older than this may be gone at the server
 static constexpr int kStatusOk = 200;
 static constexpr int kStatusPartial = 206;
 static constexpr int kStatusUnauthorized = 401;
@@ -129,6 +130,71 @@ static bool begin(esp_http_client_handle_t h, uint64_t offset, const char* body,
 static void finish(esp_http_client_handle_t h) {
     esp_http_client_close(h);
     esp_http_client_cleanup(h);
+}
+
+struct FwHttpKeeper {
+    static esp_http_client_handle_t take(FwHttpKeep& k) {
+        auto h = static_cast<esp_http_client_handle_t>(k.client_);
+        k.client_ = nullptr;
+        return h;
+    }
+    /* The idle client made ready for `url`, null when there is none that fits. */
+    static esp_http_client_handle_t reuse(FwHttpKeep& k, const char* url, FwHttpReply* r) {
+        esp_http_client_handle_t h = take(k);
+        if (!h) return nullptr;
+        char auth[kAuthHeaderMax];
+        r->authSent = fw_host.authHeader && fw_host.authHeader(url, auth, sizeof auth, &r->authGen);
+        // set_url closes the connection itself when the server is another one.
+        const bool fits = r->authSent == k.auth_ && now_ms() - k.sinceMs_ < kKeepMaxMs &&
+                          esp_http_client_set_url(h, url) == ESP_OK &&
+                          (!r->authSent || esp_http_client_set_header(h, "Authorization", auth) == ESP_OK);
+        memset(auth, 0, sizeof auth);
+        if (!fits) {
+            finish(h);
+            return nullptr;
+        }
+        esp_http_client_set_user_data(h, r);
+        esp_http_client_delete_header(h, "Range");
+        return h;
+    }
+    /* After an answer read to its end. */
+    static void put(FwHttpKeep& k, esp_http_client_handle_t h, bool auth) {
+        if (!esp_http_client_is_persistent_connection(h)) {
+            finish(h);
+            return;
+        }
+        esp_http_client_set_timeout_ms(h, kTimeoutMs);   // read_body() waits in slices
+        k.client_ = h;
+        k.auth_ = auth;
+        k.sinceMs_ = now_ms();
+    }
+};
+
+FwHttpKeep::~FwHttpKeep() {
+    if (esp_http_client_handle_t h = FwHttpKeeper::take(*this)) finish(h);
+}
+
+/* A GET sent and its headers read, over `keep`'s connection when it has one.
+ * The server may have closed that one meanwhile: then once more over a new one. */
+static esp_http_client_handle_t start_get(const char* url, uint64_t offset, FwHttpReply* out, FwHttpKeep* keep) {
+    if (esp_http_client_handle_t h = keep ? FwHttpKeeper::reuse(*keep, url, out) : nullptr) {
+        if (begin(h, offset, nullptr, out)) return h;
+        finish(h);
+    }
+    *out = FwHttpReply{};
+    esp_http_client_handle_t h = open_client(url, out, HTTP_METHOD_GET);
+    if (!h) {
+        out->err = ESP_ERR_NO_MEM;
+        return nullptr;
+    }
+    if (begin(h, offset, nullptr, out)) return h;
+    finish(h);
+    return nullptr;
+}
+
+static void end_get(esp_http_client_handle_t h, bool whole, const FwHttpReply& r, FwHttpKeep* keep) {
+    if (keep && whole) FwHttpKeeper::put(*keep, h, r.authSent);
+    else finish(h);
 }
 
 /* The connection of a request that can be cancelled, and the request sent.
@@ -234,38 +300,32 @@ static bool read_body(esp_http_client_handle_t h, char* buf, size_t cap, size_t*
     return ok;
 }
 
-bool fw_http_get_buffer(const char* url, char* buf, size_t cap, size_t* len, FwHttpReply* out, FwHttpCancel cancel) {
+bool fw_http_get_buffer(const char* url, char* buf, size_t cap, size_t* len, FwHttpReply* out, FwHttpCancel cancel,
+                        FwHttpKeep* keep) {
     *out = FwHttpReply{};
     *len = 0;
     if (cap == 0) return false;
     buf[0] = '\0';
-    esp_http_client_handle_t h = cancel ? open_cancellable(url, out, cancel) : open_client(url, out, HTTP_METHOD_GET);
-    if (!h && !cancel) out->err = ESP_ERR_NO_MEM;
-    const bool ok = h && (cancel ? wait_answer(h, out, cancel) && fetch_headers(h, out) : begin(h, 0, nullptr, out)) &&
+    esp_http_client_handle_t h = cancel ? open_cancellable(url, out, cancel) : start_get(url, 0, out, keep);
+    const bool ok = h && (!cancel || (wait_answer(h, out, cancel) && fetch_headers(h, out))) &&
                     out->status == kStatusOk && read_body(h, buf, cap, len, out, cancel);
-    if (h) finish(h);
+    if (h) end_get(h, ok, *out, keep);
     if (!ok && !(cancel && out->err == ESP_ERR_INVALID_STATE)) ESP_LOGW(TAG, "GET %s: status %d, %s", url, out->status, esp_err_to_name(out->err));
     return ok;
 }
 
 bool fw_http_get_stream(const char* url, uint64_t offset, uint64_t expectedTotal, FwHttpSink sink, void* ctx,
-                        uint8_t* chunk, size_t chunkLen, FwHttpReply* out) {
+                        uint8_t* chunk, size_t chunkLen, FwHttpReply* out, FwHttpKeep* keep) {
     *out = FwHttpReply{};
-    esp_http_client_handle_t h = open_client(url, out, HTTP_METHOD_GET);
-    if (!h) {
-        out->err = ESP_ERR_NO_MEM;
-        return false;
-    }
-    bool ok = begin(h, offset, nullptr, out);
-    if (ok) {
-        const bool whole = out->status == kStatusOk;
-        ok = (offset == 0 && whole) || (offset > 0 && out->status == kStatusPartial);
-        if (ok && offset > 0) {
-            // A 206 for some other range would splice foreign bytes into the file.
-            out->rangeMismatch = out->rangeStart != static_cast<int64_t>(offset) ||
-                                 (expectedTotal > 0 && out->rangeTotal != static_cast<int64_t>(expectedTotal));
-            ok = !out->rangeMismatch;
-        }
+    esp_http_client_handle_t h = start_get(url, offset, out, keep);
+    if (!h) return false;
+    const bool whole = out->status == kStatusOk;
+    bool ok = (offset == 0 && whole) || (offset > 0 && out->status == kStatusPartial);
+    if (ok && offset > 0) {
+        // A 206 for some other range would splice foreign bytes into the file.
+        out->rangeMismatch = out->rangeStart != static_cast<int64_t>(offset) ||
+                             (expectedTotal > 0 && out->rangeTotal != static_cast<int64_t>(expectedTotal));
+        ok = !out->rangeMismatch;
     }
     while (ok) {
         const int n = esp_http_client_read(h, reinterpret_cast<char*>(chunk), static_cast<int>(chunkLen));
@@ -283,7 +343,7 @@ bool fw_http_get_stream(const char* url, uint64_t offset, uint64_t expectedTotal
         out->err = ESP_ERR_INVALID_RESPONSE;   // the connection ended early: resumable
         ok = false;
     }
-    finish(h);
+    end_get(h, ok, *out, keep);
     return ok;
 }
 

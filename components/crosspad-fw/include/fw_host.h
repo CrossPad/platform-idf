@@ -54,7 +54,15 @@ struct FwHost {
      *  the check or download has failed: the first request after the radio
      *  has started stalls now and then. */
     uint8_t catalogRetries;
+    /** Nothing plays beside a download or an install: the card is read and
+     *  written in long blocks from internal RAM (32 kB for as long as it takes),
+     *  many times faster than in 4 kB pieces of PSRAM. False: internal RAM and
+     *  the card are left to who plays. */
+    bool bulkCard;
 };
+
+/** One piece of card work of a host with `bulkCard`. */
+inline constexpr size_t FW_CARD_BLOCK = 32 * 1024;
 
 extern const FwHost fw_host;
 

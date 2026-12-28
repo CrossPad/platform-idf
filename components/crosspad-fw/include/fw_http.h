@@ -30,10 +30,28 @@ struct FwHttpReply {
  * for in pieces of 2 to 4 s, and a name lookup and half a TLS record to their end. */
 using FwHttpCancel = bool (*)();
 
+/* One connection for several requests to the same server, one after another: a
+ * TLS handshake takes the board about 2 s. Used by one task at a time; what it
+ * holds is closed with it. */
+class FwHttpKeep {
+public:
+    FwHttpKeep() = default;
+    ~FwHttpKeep();
+    FwHttpKeep(const FwHttpKeep&) = delete;
+    FwHttpKeep& operator=(const FwHttpKeep&) = delete;
+
+private:
+    friend struct FwHttpKeeper;
+    void* client_ = nullptr;   // esp_http_client_handle_t, idle
+    int64_t sinceMs_ = 0;
+    bool auth_ = false;        // made for requests with the device token
+};
+
 /* The whole 200 body into buf (NUL-terminated, at most cap-1 bytes). False on
- * any other status, a transport error, a body that does not fit, or `cancel`. */
+ * any other status, a transport error, a body that does not fit, or `cancel`.
+ * A request with `cancel` makes its own connection and leaves it in `keep`. */
 bool fw_http_get_buffer(const char* url, char* buf, size_t cap, size_t* len, FwHttpReply* out,
-                        FwHttpCancel cancel = nullptr);
+                        FwHttpCancel cancel = nullptr, FwHttpKeep* keep = nullptr);
 
 /* Returns false to stop the transfer. */
 using FwHttpSink = bool (*)(const uint8_t* data, size_t n, void* ctx);
@@ -48,7 +66,7 @@ using FwHttpSink = bool (*)(const uint8_t* data, size_t n, void* ctx);
  * out->rangeMismatch is set. 416 and every other status are left in
  * out->status. */
 bool fw_http_get_stream(const char* url, uint64_t offset, uint64_t expectedTotal, FwHttpSink sink, void* ctx,
-                        uint8_t* chunk, size_t chunkLen, FwHttpReply* out);
+                        uint8_t* chunk, size_t chunkLen, FwHttpReply* out, FwHttpKeep* keep = nullptr);
 
 /* POST `body` as application/json; the reply body into buf (NUL-terminated,
  * at most cap-1 bytes). True when a status line and a body that fit arrived,

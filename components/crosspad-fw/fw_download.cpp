@@ -89,9 +89,10 @@ private:
 
 class EspFwHttp final : public crosspad::IHttpStream {
 public:
+    explicit EspFwHttp(FwHttpKeep* keep = nullptr) : keep_(keep) {}
     bool getBuffer(const char* url, char* buf, size_t cap, size_t* len, crosspad::HttpStreamReply* out) override {
         FwHttpReply reply;
-        const bool ok = fw_http_get_buffer(url, buf, cap, len, &reply);
+        const bool ok = fw_http_get_buffer(url, buf, cap, len, &reply, nullptr, keep_);
         out->status = reply.status;
         out->rangeMismatch = reply.rangeMismatch;
         return ok;
@@ -99,22 +100,35 @@ public:
     bool getStream(const char* url, uint64_t offset, uint64_t expectedTotal, Sink sink, void* ctx, uint8_t* chunk,
                    size_t chunkLen, crosspad::HttpStreamReply* out) override {
         FwHttpReply reply;
-        const bool ok = fw_http_get_stream(url, offset, expectedTotal, sink, ctx, chunk, chunkLen, &reply);
+        const bool ok = fw_http_get_stream(url, offset, expectedTotal, sink, ctx, chunk, chunkLen, &reply, keep_);
         out->status = reply.status;
         out->rangeMismatch = reply.rangeMismatch;
         return ok;
     }
+
+private:
+    FwHttpKeep* keep_;
 };
 
 class EspFwFiles final : public crosspad::IFwFiles {
 public:
+    EspFwFiles()
+        : block_(fw_host.bulkCard ? static_cast<char*>(heap_caps_malloc(FW_CARD_BLOCK, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL))
+                                  : nullptr) {}
+    ~EspFwFiles() override { heap_caps_free(block_); }
+    EspFwFiles(const EspFwFiles&) = delete;
+    EspFwFiles& operator=(const EspFwFiles&) = delete;
+
     void* open(const char* path, crosspad::FwFileMode mode) override {
+        FILE* f = nullptr;
         switch (mode) {
-            case crosspad::FwFileMode::Read:   return fopen(path, "rb");
-            case crosspad::FwFileMode::Write:  return fopen(path, "wb");
-            case crosspad::FwFileMode::Append: return fopen(path, "ab");
+            case crosspad::FwFileMode::Read:   f = fopen(path, "rb"); break;
+            case crosspad::FwFileMode::Write:  f = fopen(path, "wb"); break;
+            case crosspad::FwFileMode::Append: f = fopen(path, "ab"); break;
         }
-        return nullptr;
+        // The downloader has one file open at a time. A write that fails shows at a later write() or at close().
+        if (f && block_) setvbuf(f, block_, _IOFBF, FW_CARD_BLOCK);
+        return f;
     }
     size_t read(void* f, void* buf, size_t n) override { return fread(buf, 1, n, static_cast<FILE*>(f)); }
     size_t write(void* f, const void* data, size_t n) override { return fwrite(data, 1, n, static_cast<FILE*>(f)); }
@@ -127,6 +141,9 @@ public:
     bool makeDir(const char* path) override { return mkdir(path, 0755) == 0 || errno == EEXIST; }
     bool remove(const char* path) override { return unlink(path) == 0; }
     bool rename(const char* from, const char* to) override { return ::rename(from, to) == 0; }
+
+private:
+    char* block_;   // null: the C library's own small buffer
 };
 
 crosspad::FwDlResult from_gc(FwGcResult r) {
@@ -213,10 +230,11 @@ private:
 } // namespace
 
 FwDlResult fw_download_run(const char* baseUrl, const char* kit, const crosspad::FwCatalogVersion& v,
-                           FwDlProgress& progress, const char* slotA, const char* slotB, const FwDlCancel& cancel) {
+                           FwDlProgress& progress, const char* slotA, const char* slotB, const FwDlCancel& cancel,
+                           FwHttpKeep& keep) {
     EspFwDownloadPlatform platform(&cancel);
     EspFwFiles files;
-    EspFwHttp board;
+    EspFwHttp board(&keep);
     FwCancelHttp http(board, cancel);
     EspSha256 sha;
     crosspad::FwDownloader dl(platform, files, http, sha, kLayout);

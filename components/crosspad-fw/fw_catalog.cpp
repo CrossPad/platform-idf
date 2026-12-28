@@ -67,7 +67,7 @@ static void write_cache(const char* body, size_t len, int64_t fetched, unsigned 
 }
 
 FwCatalogFetch fw_catalog_fetch(const char* baseUrl, crosspad::FwCatalog& out, int64_t* checkedAt,
-                                bool (*cancel)()) {
+                                bool (*cancel)(), FwHttpKeep* keep) {
     out.kitCount = 0;
     if (checkedAt) *checkedAt = 0;
     const unsigned rev = fw_image_desc_running()->board_rev;
@@ -77,10 +77,10 @@ FwCatalogFetch fw_catalog_fetch(const char* baseUrl, crosspad::FwCatalog& out, i
     if (!body) return FwCatalogFetch::NoMem;
     size_t len = 0;
     FwHttpReply reply;
-    bool got = fw_http_get_buffer(url, body, kCatalogMaxBytes, &len, &reply, cancel);
+    bool got = fw_http_get_buffer(url, body, kCatalogMaxBytes, &len, &reply, cancel, keep);
     // Unlinked on the website: the 401 cleared the token, so the official catalog comes without it.
     if (!got && reply.status == kStatusUnauthorized && reply.authSent)
-        got = fw_http_get_buffer(url, body, kCatalogMaxBytes, &len, &reply, cancel);
+        got = fw_http_get_buffer(url, body, kCatalogMaxBytes, &len, &reply, cancel, keep);
     FwCatalogFetch result = FwCatalogFetch::Ok;
     if (!got && cancel && reply.err == ESP_ERR_INVALID_STATE) {
         result = FwCatalogFetch::Cancelled;

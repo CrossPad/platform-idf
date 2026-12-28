@@ -39,6 +39,7 @@ static constexpr const char *kFwSlotsNs = "fw_slots";
 /* Read/write in this many bytes at a time — both while hashing an image
  * against its manifest and while streaming it into the OTA slot. */
 static constexpr size_t  kInstallChunk      = 4096;
+static constexpr size_t  kInstallYieldBytes = 64 * 1024;
 static constexpr uint8_t kMinBatteryPercent = 20;
 
 /* Internal RAM: this task's own frame stays small (paths, a JsonDocument
@@ -408,7 +409,16 @@ static bool battery_too_low(void)
            !stm32_charger_present(&chg) && chg.soc_pct < kMinBatteryPercent;
 }
 
-static bool sha256_matches(const char *path, const char *hexWant, uint8_t *chunk)
+/* The next piece of `f`. A host whose card nobody plays from reads past the C
+ * library, whose 4 kB buffer would cut a long block up. */
+static size_t read_piece(FILE *f, uint8_t *chunk, size_t chunkLen)
+{
+    if (!fw_host.bulkCard) return fread(chunk, 1, chunkLen, f);
+    const ssize_t n = read(fileno(f), chunk, chunkLen);
+    return n > 0 ? static_cast<size_t>(n) : 0;
+}
+
+static bool sha256_matches(const char *path, const char *hexWant, uint8_t *chunk, size_t chunkLen)
 {
     FILE *f = fopen(path, "rb");
     if (!f) return false;
@@ -417,9 +427,9 @@ static bool sha256_matches(const char *path, const char *hexWant, uint8_t *chunk
     mbedtls_sha256_init(&ctx);
     mbedtls_sha256_starts(&ctx, 0);
     size_t n;
-    while ((n = fread(chunk, 1, kInstallChunk, f)) > 0) {
+    while ((n = read_piece(f, chunk, chunkLen)) > 0) {
         mbedtls_sha256_update(&ctx, chunk, n);
-        if (n == kInstallChunk) fw_card_yield(1);
+        if (n == chunkLen) fw_card_yield(1);
     }
     fclose(f);
 
@@ -452,7 +462,13 @@ static void fw_install_task(void *)
     const esp_partition_t *target = slot_partition(s_installSlot);
     bool paused = false;
 
-    uint8_t *chunk = static_cast<uint8_t *>(heap_caps_malloc(kInstallChunk, MALLOC_CAP_SPIRAM));
+    size_t chunkLen = FW_CARD_BLOCK;
+    uint8_t *chunk = fw_host.bulkCard
+        ? static_cast<uint8_t *>(heap_caps_malloc(chunkLen, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL)) : nullptr;
+    if (!chunk) {
+        chunkLen = kInstallChunk;
+        chunk = static_cast<uint8_t *>(heap_caps_malloc(chunkLen, MALLOC_CAP_SPIRAM));
+    }
     if (!chunk) {
         set_status(FwInstallPhase::Failed, 0, "no PSRAM for the install buffer");
         vTaskDeleteWithCaps(nullptr);
@@ -505,7 +521,7 @@ static void fw_install_task(void *)
         if (wantHex[0]) {
             char imagePath[kInstallPathMax];
             fw_library_path(pkg, "CrossPad.bin", imagePath, sizeof(imagePath));
-            if (!sha256_matches(imagePath, wantHex, chunk)) {
+            if (!sha256_matches(imagePath, wantHex, chunk, chunkLen)) {
                 abort_with("image does not match its manifest");
                 return;
             }
@@ -542,16 +558,16 @@ static void fw_install_task(void *)
     set_status(FwInstallPhase::Writing, 0, nullptr);
     size_t done = 0;
     size_t n;
-    int chunksSinceYield = 0;
-    while ((n = fread(chunk, 1, kInstallChunk, f)) > 0) {
+    size_t sinceYield = 0;
+    while ((n = read_piece(f, chunk, chunkLen)) > 0) {
         err = esp_ota_write(handle, chunk, n);
         if (err != ESP_OK) break;
         done += n;
         const uint8_t percent = pkg.imageSize ? static_cast<uint8_t>(done * 100 / pkg.imageSize) : 100;
         set_status(FwInstallPhase::Writing, percent, nullptr);
-        if (++chunksSinceYield >= 16) {
+        if ((sinceYield += n) >= kInstallYieldBytes) {
             vTaskDelay(1);
-            chunksSinceYield = 0;
+            sinceYield = 0;
         }
     }
     fclose(f);

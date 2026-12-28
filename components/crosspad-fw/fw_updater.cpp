@@ -32,6 +32,7 @@
 #include "fw_dl_progress.h"
 #include "fw_download.h"
 #include "fw_host.h"
+#include "fw_http.h"
 #include "fw_image_desc.h"
 #include "fw_library.h"
 #include "fw_slots.h"
@@ -350,16 +351,16 @@ static crosspad::FwCatalog* alloc_catalog() {
 
 /* Into `cat` (the caller's PSRAM); publishes the compact list. The state stays
  * as it is while a request without an answer is made again. */
-static bool fetch_catalog(crosspad::FwCatalog& cat, int64_t* fetchedAt) {
+static bool fetch_catalog(crosspad::FwCatalog& cat, int64_t* fetchedAt, FwHttpKeep* keep = nullptr) {
     char url[FWU_URL_LEN];
     fw_updater_get_url(url, sizeof url);
-    FwCatalogFetch r = fw_catalog_fetch(url, cat, fetchedAt, stopped);
+    FwCatalogFetch r = fw_catalog_fetch(url, cat, fetchedAt, stopped, keep);
     for (uint8_t again = 0; r == FwCatalogFetch::Network && again < fw_host.catalogRetries; ++again) {
         for (uint32_t waited = 0; waited < kCatalogRetryMs && !stopped(); waited += kWifiUpSliceMs)
             vTaskDelay(pdMS_TO_TICKS(kWifiUpSliceMs));
         if (stopped()) return false;
         ESP_LOGI(TAG, "the catalog is asked for again");
-        r = fw_catalog_fetch(url, cat, fetchedAt, stopped);
+        r = fw_catalog_fetch(url, cat, fetchedAt, stopped, keep);
     }
     if (r != FwCatalogFetch::Ok) {
         if (r != FwCatalogFetch::Cancelled && !stopped()) set_error("catalog", fw_catalog_fetch_name(r));
@@ -469,12 +470,12 @@ static void refresh_on_card() {
     for (size_t i = 0; i < n && i < s_entryCount; ++i) s_entries[i].onCard = onCard[i];
 }
 
-static FwDlResult download_version(const Job& job, const crosspad::FwCatalogVersion& v) {
+static FwDlResult download_version(const Job& job, const crosspad::FwCatalogVersion& v, FwHttpKeep& keep) {
     fw_dl_progress_begin(s_dl, v.bin.size + v.assets.size + v.icon.size);
     set_state(FWU_DOWNLOADING);
     char url[FWU_URL_LEN];
     fw_updater_get_url(url, sizeof url);
-    const FwDlResult r = fw_download_run(url, job.kit, v, s_dl, job.slotPkg[0], job.slotPkg[1], s_userCancel);
+    const FwDlResult r = fw_download_run(url, job.kit, v, s_dl, job.slotPkg[0], job.slotPkg[1], s_userCancel, keep);
     if (r == FwDlResult::Ok || s_userCancel.asked()) return r;
     set_error(fw_dl_result_name(r));
     set_state(FWU_FAILED);
@@ -591,10 +592,11 @@ static void run_download(const Job& job) {
             set_state(FWU_FAILED);
             return;
         }
+        FwHttpKeep keep;   // closed at the end of this block, before the radio goes
         crosspad::FwCatalogVersion v;
         bool found = false;
         int64_t fetchedAt = 0;
-        if (wait_link() && fetch_catalog(*cat, &fetchedAt)) {
+        if (wait_link() && fetch_catalog(*cat, &fetchedAt, &keep)) {
             const crosspad::FwCatalogVersion* hit = crosspad::fwCatalogFind(*cat, job.kit, job.version);
             if (hit) {
                 v = *hit;
@@ -614,7 +616,7 @@ static void run_download(const Job& job) {
             Lock l;
             strlcpy(s_target, version, sizeof s_target);
         }
-        const FwDlResult r = download_version(job, v);
+        const FwDlResult r = download_version(job, v, keep);
         refresh_on_card();
         if (s_userCancel.asked()) return end_cancelled();
         if (r != FwDlResult::Ok) return;

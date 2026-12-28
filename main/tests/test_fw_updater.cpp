@@ -20,6 +20,7 @@
 #include "fw_catalog.h"
 #include "fw_download.h"
 #include "fw_host.h"
+#include "fw_http.h"
 #include "fw_image_desc.h"
 #include "fw_library.h"
 #include "fw_slots.h"
@@ -139,7 +140,9 @@ uint8_t wifi_link_state(void) { return static_cast<uint8_t>(crosspad::WifiLinkSt
 uint8_t wifi_link_fail(void) { return static_cast<uint8_t>(crosspad::WifiFail::None); }
 
 const char* fw_catalog_fetch_name(FwCatalogFetch r) { return r == FwCatalogFetch::Network ? "network" : "other"; }
-FwCatalogFetch fw_catalog_fetch(const char*, crosspad::FwCatalog& out, int64_t* checkedAt, bool (*cancel)()) {
+FwHttpKeep::~FwHttpKeep() = default;
+FwCatalogFetch fw_catalog_fetch(const char*, crosspad::FwCatalog& out, int64_t* checkedAt, bool (*cancel)(),
+                                FwHttpKeep*) {
     ++w.fetches;
     seam("fetch");
     if (w.noAnswers > 0) {
@@ -166,7 +169,7 @@ FwCatalogFetch fw_catalog_fetch(const char*, crosspad::FwCatalog& out, int64_t* 
 
 /* As the board's: a press before the last byte ends it as a lost network. */
 FwDlResult fw_download_run(const char*, const char*, const crosspad::FwCatalogVersion&, FwDlProgress& progress,
-                           const char*, const char*, const FwDlCancel& cancel) {
+                           const char*, const char*, const FwDlCancel& cancel, FwHttpKeep&) {
     ++w.downloads;
     progress.total.store(kSum);
     progress.done.store(kHalf);
