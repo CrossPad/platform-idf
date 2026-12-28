@@ -96,6 +96,10 @@ Each bullet is a decision with the measurement that forced it. The rule that fol
   lodepng's 8 kB of CRC tables (`main/lodepng_crc.c` asks the ROM) and
   esp-dsp's 15.9 kB of bit-reversal lists (`BitRevSwaps.hpp`, worked out at
   the first FFT into the same PSRAM the image's copy took).
+  The image has no C++ exceptions: their tables were 264 kB of it. `try`,
+  `catch` and `throw` do not compile here; code that takes as much as a card
+  holds asks `crosspad::heapHasRoom()` first, and `new (std::nothrow)` is
+  `crosspad-platform-base/nothrow_new.cpp` (libstdc++'s needs exceptions).
   **CI holds the page count.** `tools/check_image_budget.py --rev v2 --kit full`
   reads the built ELF's section headers and prints the pages (code +
   constants) and how many bytes each is from its next page: one byte of
