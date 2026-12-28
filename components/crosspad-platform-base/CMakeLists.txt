@@ -16,6 +16,7 @@ idf_component_register(
         "EspEventBus.cpp"
         "EspLedStrip.cpp"
         "NvsSettingsStore.cpp"
+        "nothrow_new.cpp"      # new (std::nothrow) without C++ exceptions
         "NvsWriteQueue.cpp"    # the settings write queue: policy only, no ESP, host-tested
         ${_s3_srcs}
     INCLUDE_DIRS
@@ -31,6 +32,10 @@ idf_component_register(
         driver
         esp_timer
 )
+
+if(NOT CONFIG_COMPILER_CXX_EXCEPTIONS)
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-u _ZnwjRKSt9nothrow_t")
+endif()
 
 # Built like the rest of the platform (main/CMakeLists.txt, _hot_flags): the
 # MIDI byte path -O2, what runs per press or per second -Os.
