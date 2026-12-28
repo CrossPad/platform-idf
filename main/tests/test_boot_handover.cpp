@@ -1586,3 +1586,16 @@ TEST_CASE("kits without the slot rule start directly and still work")
     CHECK(b.now.menu.outcome == Outcome::MenuCountdown);
     CHECK(b.now.menu.slot == 0);
 }
+
+TEST_CASE("the launcher's copy of itself takes the signature behind the image along", "[boot_handover]")
+{
+    constexpr uint32_t room = kLauncherSize;
+    CHECK(copyBytes(1000, room) == 4096);
+    CHECK(copyBytes(4096, room) == 8192);          // the signature begins the next sector
+    CHECK(copyBytes(4096 - 40, room) == 8192);     // or lies across the two
+    CHECK(copyBytes(4096 - kImageTail, room) == 4096);
+    CHECK(copyBytes(room - 100, room) == room);
+    CHECK(copyBytes(room, room) == room);          // nothing more fits
+    CHECK(copyBytes(room + 1, room) == 0);
+    CHECK(copyBytes(0, room) == 0);
+}

@@ -235,13 +235,13 @@ public:
         if (!from || !to || to->address != kLauncherOffset) return false;
         const esp_partition_pos_t pos = {.offset = from->address, .size = from->size};
         esp_image_metadata_t meta;
-        if (esp_image_get_metadata(&pos, &meta) != ESP_OK || meta.image_len > partitionSize ||
-            meta.image_len > to->size)
-            return false;
+        if (esp_image_get_metadata(&pos, &meta) != ESP_OK) return false;
+        const uint32_t bytes = copyBytes(meta.image_len, partitionSize < to->size ? partitionSize : to->size, kSector);
+        if (!bytes) return false;
 
         auto *buf = static_cast<uint8_t *>(malloc(kSector));
         if (!buf) return false;
-        const bool ok = copySectors(from, to, (meta.image_len + kSector - 1) / kSector, buf);
+        const bool ok = copySectors(from, to, bytes / kSector, buf);
         free(buf);
         ESP_LOGI(TAG, "launcher copy, %u B: %s", (unsigned)meta.image_len, ok ? "done" : "failed");
         return ok;

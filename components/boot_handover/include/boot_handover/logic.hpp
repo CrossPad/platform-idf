@@ -19,6 +19,20 @@ namespace boot_handover {
 
 constexpr uint32_t kLauncherOffset = 0xC60000;
 constexpr uint32_t kLauncherSize   = 0x1D0000;
+
+/* A signature may stand right behind an image (72 B today); image_len does not
+ * count it. */
+constexpr uint32_t kImageTail = 256;
+
+/* How much of a slot is copied for an image of `imageLen`: its sectors, and the
+ * ones its tail reaches into. 0: the image does not fit. */
+constexpr uint32_t copyBytes(uint32_t imageLen, uint32_t room, uint32_t sector = 4096)
+{
+    if (!imageLen || imageLen > room) return 0;
+    const uint32_t end = room - imageLen < kImageTail ? room : imageLen + kImageTail;
+    const uint32_t bytes = (end + sector - 1) / sector * sector;
+    return bytes > room ? room / sector * sector : bytes;
+}
 constexpr uint32_t kTableOffset    = 0x8000;
 constexpr size_t   kTableEntrySize = 32;
 constexpr size_t   kTableEntries   = 0xC00 / kTableEntrySize;
