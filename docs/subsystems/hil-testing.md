@@ -235,7 +235,13 @@ question, none stands in for the others:
 - **`python3 tools/hil_perf_song.py`** -- the render under a song. It builds
   the PERF songs over CDC (A: Drums + Slice kit + audio track, B: Pitch Play +
   audio, C: all four at once), plays them looped and fails on an unpaced or
-  over-block render pass, an underrun, or a voice refused a ring.
+  over-block render pass, an underrun, or a voice refused a ring. Its takes
+  are played in the lanes of a sequence (`lanes()`: Arrange opens on SEQS,
+  where pads are buttons) and a take that leaves no notes stops the run. A
+  kit track ARM has left plays from its freeze, so in C the engine's note
+  count stays 0 and `kit_tracks_frozen` is what says the kits are there.
+  `hil_stress_song.py`, `hil_track_capacity.py`, `hil_track_transitions.py`
+  and `hil_torture_song.py` share these helpers.
 
 ```bash
 crosspad-hil run latency                         # pad and host paths, 60 hits each
