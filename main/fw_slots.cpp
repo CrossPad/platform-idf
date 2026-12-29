@@ -1,4 +1,5 @@
 #include "include/fw_slots.h"
+#include "include/fw_slot_adopt.h"
 
 #include <string.h>
 #include <stdio.h>
@@ -10,6 +11,7 @@
 
 #include "esp_app_desc.h"
 #include "esp_bootloader_desc.h"
+#include "esp_image_format.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
@@ -178,6 +180,33 @@ static char s_otherVersion[sizeof(FwSlotInfo::version)];
 
 static void other_slot_refresh(void);
 
+/* The other slot when the registry has no record of it: an image that would
+ * boot is `installed`, or a switch back to it (a kit's Quit, pad 16 held at
+ * power-on) is refused as "other slot is empty" for good. Runs once per lost
+ * record: the state it writes is the record. A slot that holds no image stops
+ * at the header; a damaged one costs its whole hash on every boot until
+ * something is installed over it. */
+static void adopt_other_slot(const esp_partition_t *running)
+{
+    const esp_partition_t *other = esp_ota_get_next_update_partition(running);
+    if (!other || other == running) return;
+    const char label = partition_label(other);
+    if (slot_get_state(label) != FwSlotState::Empty) return;
+
+    esp_ota_img_states_t st = ESP_OTA_IMG_UNDEFINED;
+    const bool known = esp_ota_get_state_partition(other, &st) == ESP_OK;
+    const esp_partition_pos_t pos = { other->address, other->size };
+    esp_image_metadata_t meta;
+    FwSlotEvidence e = {};
+    e.markedBad = known && (st == ESP_OTA_IMG_INVALID || st == ESP_OTA_IMG_ABORTED);
+    e.imageValid = !e.markedBad && esp_image_verify(ESP_IMAGE_VERIFY_SILENT, &pos, &meta) == ESP_OK;
+
+    const FwSlotState found = fw_slot_state_without_record(e);
+    if (found == FwSlotState::Empty) return;
+    slot_set_state(label, found);
+    ESP_LOGW(TAG, "slot %c: a valid image with no record, now installed", label);
+}
+
 void fw_slots_init(void)
 {
     const esp_partition_t *running = esp_ota_get_running_partition();
@@ -218,22 +247,26 @@ void fw_slots_init(void)
      * corrects a stale RolledBack left over from a previous boot's registry:
      * whatever this slot's own history, it is running right now, which is
      * proof by itself that it isn't the one that "did not start last time". */
-    esp_ota_img_states_t runSt;
-    if (esp_ota_get_state_partition(running, &runSt) == ESP_OK) {
-        if (runSt == ESP_OTA_IMG_PENDING_VERIFY) {
-            /* A switch is not the only way to land here: a plain OTA over CDC
-             * (ota_flash.py, OTA_BEGIN) also sets the boot partition, so its
-             * image boots PENDING_VERIFY too and this boot really is a trial —
-             * the registry said `installed` through the whole window, which is
-             * what let a reset inside it roll the image back unannounced. */
-            if (slot_get_state(label) != FwSlotState::Trial) {
-                slot_set_state(label, FwSlotState::Trial);
-            }
-        } else {
-            const FwSlotState st = slot_get_state(label);
-            if (st == FwSlotState::Trial || st == FwSlotState::RolledBack) {
-                slot_set_state(label, FwSlotState::Confirmed);
-            }
+    esp_ota_img_states_t runSt = ESP_OTA_IMG_UNDEFINED;
+    const bool runKnown = esp_ota_get_state_partition(running, &runSt) == ESP_OK;
+    if (runKnown && runSt == ESP_OTA_IMG_PENDING_VERIFY) {
+        /* A switch is not the only way to land here: a plain OTA over CDC
+         * (ota_flash.py, OTA_BEGIN) also sets the boot partition, so its
+         * image boots PENDING_VERIFY too and this boot really is a trial —
+         * the registry said `installed` through the whole window, which is
+         * what let a reset inside it roll the image back unannounced. */
+        if (slot_get_state(label) != FwSlotState::Trial) {
+            slot_set_state(label, FwSlotState::Trial);
+        }
+    } else {
+        /* No record at all (an erased NVS; a blank otadata gives no state to
+         * read either) is settled the same way: it runs, so it is not empty. */
+        const FwSlotState st = slot_get_state(label);
+        if (st == FwSlotState::Trial || st == FwSlotState::RolledBack) {
+            slot_set_state(label, FwSlotState::Confirmed);
+        } else if (st == FwSlotState::Empty) {
+            slot_set_state(label, fw_slot_state_without_record({true, false, false, false}));
+            ESP_LOGW(TAG, "slot %c: running with no record, now confirmed", label);
         }
     }
 
@@ -260,6 +293,7 @@ void fw_slots_init(void)
             }
         }
     }
+    adopt_other_slot(running);
     other_slot_refresh();
 }
 

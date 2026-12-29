@@ -177,11 +177,26 @@ Empty → Installed → Trial → Confirmed
 
 | State | Wire text | Set by |
 |---|---|---|
-| `Empty` | `empty` | never installed (the `fw_slots_init()` SHA-mismatch reconciliation only clears the package *name* — it leaves the state alone) |
+| `Empty` | `empty` | no record and no image that would boot (the `fw_slots_init()` SHA-mismatch reconciliation only clears the package *name* — it leaves the state alone) |
 | `Installed` | `installed` | `fw_install_task()` after `esp_ota_end()` succeeds |
 | `Trial` | `trial` | `fw_switch_request()`, right after moving the boot partition, only when the target was `Installed` (a switch between two already-`Confirmed` slots has no trial); also `fw_slots_init()` on any boot where the running image is still `ESP_OTA_IMG_PENDING_VERIFY` — a plain OTA over CDC is a trial as much as a switch is |
 | `Confirmed` | `confirmed` | `fw_confirm_running()` (10 s timer or `FW_CONFIRM`) once the running image is no longer `ESP_OTA_IMG_PENDING_VERIFY`; also `fw_slots_init()` promotes a *running* slot's own stale `Trial`/`RolledBack` on every boot — a slot that is demonstrably executing right now cannot be the one that "did not start last time" |
 | `RolledBack` | `rolledback` | `fw_slots_init()`, when `esp_ota_get_last_invalid_partition()` names the *other* (non-running) slot as `INVALID`/`ABORTED`. Not a dead end: the Firmware app offers that slot again as **Try this slot again**, which calls `fw_slot_clear_rollback()` (back to `Installed`) before the normal switch — a firmware can fail on something since fixed, and the alternative is a slot the device can never use again |
+
+**A slot with no record takes its state from the partition.** The registry is
+in NVS and the images are not: Settings → System → Factory Reset erases the
+first and keeps the second, and so does a UART flash over a blank NVS. On
+every boot `fw_slots_init()` settles a slot that has no `<label>_state`
+(`main/include/fw_slot_adopt.h`): the running slot is `Confirmed` (`Trial`
+while its otadata says `PENDING_VERIFY`); the other slot is `Installed` when
+`esp_image_verify()` accepts its image and otadata does not mark it
+`INVALID`/`ABORTED`, and stays `Empty` otherwise. `Installed`, not
+`Confirmed`: the first switch into it is a trial. The package name is not
+recovered (an unnamed slot). Without this both slots read `empty` after a
+reset, and a kit installed afterwards could not go back to the main firmware:
+Quit and pad 16 both ended in `other slot is empty`. The image check runs once
+per lost record; a slot with no image stops at the header, a damaged image is
+hashed on every boot until something is installed over it.
 
 **Installing never touches the boot slot.** `fw_install_start()` always
 targets `esp_ota_get_next_update_partition(nullptr)` — the slot that is not

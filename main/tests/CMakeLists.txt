@@ -122,6 +122,12 @@ if(NOT MSVC)
     target_link_options(fw_dl_progress_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
+# What a slot with no record in the registry holds, after a Factory Reset or
+# a flash over a blank NVS (main/include/fw_slot_adopt.h), header-only.
+add_executable(fw_slot_adopt_tests test_fw_slot_adopt.cpp)
+target_include_directories(fw_slot_adopt_tests PRIVATE ${MAIN_DIR}/include ${CORE_DIR}/include)
+target_link_libraries(fw_slot_adopt_tests PRIVATE Catch2::Catch2WithMain)
+
 # The card behind the USB drive (main/msc_card_io.cpp) over a card in memory:
 # what reaches the card, in what lengths, and what the host is told. Once with
 # the ESP32-S3's runs and once with the ESP32-P4's.
@@ -156,5 +162,6 @@ catch_discover_tests(host_midi_tests)
 catch_discover_tests(surface_map_tests)
 catch_discover_tests(nvs_write_queue_tests)
 catch_discover_tests(fw_dl_progress_tests)
+catch_discover_tests(fw_slot_adopt_tests)
 catch_discover_tests(msc_card_io_s3_tests TEST_PREFIX "S3: ")
 catch_discover_tests(msc_card_io_p4_tests TEST_PREFIX "P4: ")
