@@ -314,6 +314,7 @@ verb name, arguments or not.
   `ASSOC_LEAVE` is left out), `0` = none since boot. It stays after a later
   success: `state=up … reason=202` means an earlier attempt was refused.
   The console logs every disconnect at INFO: `disconnected, reason <n>`.
+  The launcher logs no INFO: there `failed: <fail>, last reason <n>` has it.
 - `heap_*` is internal RAM without the DMA/stack pool
   (`MALLOC_CAP_INTERNAL | MALLOC_CAP_DEFAULT`; `heap_int` is its current free),
   `int_*` all internal RAM, `psram_*` PSRAM. `*_init`: free when the last

@@ -282,7 +282,7 @@ static void set_state(WifiLinkState st) {
 static void fail(WifiFail f) {
     s_fail.store((uint8_t)f);
     set_state(WifiLinkState::Failed);
-    ESP_LOGW(TAG, "failed: %s", crosspad::wifiFailName(f));
+    ESP_LOGW(TAG, "failed: %s, last reason %u", crosspad::wifiFailName(f), (unsigned)s_lastReason.load());
 }
 
 static void set_ssid(const char* ssid) {
