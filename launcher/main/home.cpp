@@ -92,6 +92,7 @@ struct Ui {
     char network[33] = "";
 
     uint32_t libraryGen = 0, storeGen = 0;
+    bool cardSeen = false;   // the library was read with the card there
     fwu_state_t updater = FWU_IDLE;
     uint32_t checkedAt = 0;      ///< lv_tick of the last check that worked, 0: none since boot
     launcher::CheckWatch checks;
@@ -818,6 +819,11 @@ void tick(lv_timer_t *)
         fw_view_data_load_store();
         if (was == FWU_DOWNLOADING || was == FWU_INSTALLING) fw_view_data_scan_library();
     }
+    if (!s->cardSeen && services_card()) {
+        s->cardSeen = true;
+        fw_view_data_scan_library();
+        fw_view_data_load_store();
+    }
     if (was != now || s->libraryGen != fw_view_data_library_gen() || s->storeGen != fw_view_data_store_gen()) {
         s->libraryGen = fw_view_data_library_gen();
         s->storeGen = fw_view_data_store_gen();
@@ -883,6 +889,7 @@ static void open_on_lvgl(void *arg)
         on_updates(nullptr);
     }
     /* The home has opened the card's data; the answers come with the timer. */
+    s->cardSeen = services_card();
     fw_view_data_scan_library();
     fw_view_data_load_store();
     lv_timer_create(tick, kTickMs, nullptr);

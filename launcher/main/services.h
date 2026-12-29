@@ -7,6 +7,10 @@
  *  is the slot whose firmware updates are looked for. NVS is up. */
 void services_start(uint8_t last);
 
+/** The card is mounted. One that was not there at the start is asked for again
+ *  in the background, every 30 s in the end. */
+bool services_card();
+
 /** The menu is up, for the first time or again after a start that failed: the
  *  check at startup may run, when the user has it on. */
 void services_menu_up();

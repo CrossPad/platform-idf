@@ -34,6 +34,22 @@ static char s_version[sizeof(FwSlotInfo::version)] = "0.0.0";
 const char *services_kit() { return s_kit; }
 const char *services_version() { return s_version; }
 
+static bsp_worker_job_t *s_cardJob;
+
+/* A card that did not answer at power-up often does a moment later; Studio's
+ * sd_hotplug_job asks again in the same steps. */
+static uint32_t card_job(void *)
+{
+    static uint32_t wait = 1000;
+    if (bsp_sdcard_mount() != ESP_OK) return wait = wait < 15000 ? wait * 2 : 30000;
+    ESP_LOGI(TAG, "the card is there now");
+    status.sdCardDetected = true;   // the home reads the library again
+    bsp_worker_remove(s_cardJob);
+    return 0;
+}
+
+bool services_card() { return status.sdCardDetected; }
+
 void services_start(uint8_t last)
 {
     /* NvsSettingsStore::init() erases an NVS that does not start. A launcher
@@ -57,7 +73,7 @@ void services_start(uint8_t last)
     crosspad::getPlatformServices().eventBus = &bus;
 
     status.sdCardDetected = bsp_sdcard_mount_ex(true) == ESP_OK;
-    if (!status.sdCardDetected) ESP_LOGW(TAG, "no card: no library, nothing to download to");
+    if (!status.sdCardDetected) ESP_LOGW(TAG, "no card yet: no library, nothing to download to");
 
     fw_slots_init();
     FwSlotInfo slots[2];
@@ -69,6 +85,7 @@ void services_start(uint8_t last)
     }
     wifi_creds_init();
     fw_updater_init();
+    if (!status.sdCardDetected) s_cardJob = bsp_worker_add("card", 1000, card_job, nullptr);
     ESP_ERROR_CHECK_WITHOUT_ABORT(bsp_worker_start());
 }
 
