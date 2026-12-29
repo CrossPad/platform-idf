@@ -28,6 +28,7 @@
 #include "settings_usb_power.h"
 #include "crosspad/config/crosspad_config.h"
 #include "esp_app_desc.h"
+#include "esp_attr.h"
 #include "crosspad/status/CrosspadStatus.hpp"
 #include "esp_mac.h"
 #include <cstdio>
@@ -119,7 +120,7 @@ public:
     }
 
 private:
-    static inline crosspad::InfoRowTable s_info;
+    static crosspad::InfoRowTable s_info;
 
     /* The cell and the charger as the STM sees them: "78 %  3.95 V", then
      * what the charger does with the current flowing into the cell. */
@@ -207,6 +208,9 @@ private:
         }
     }
 };
+
+/* Rows the Info page reads on the LVGL task: PSRAM, internal RAM is the WiFi radio's. */
+EXT_RAM_BSS_ATTR crosspad::InfoRowTable NvsSettingsUI::s_info;
 
 static NvsSettingsUI s_nvsSettingsUI;
 

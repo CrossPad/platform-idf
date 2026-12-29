@@ -5,10 +5,12 @@
 #include "usb_host_audio.h"
 #include "usb_host_hid.h"
 #include "audio_route_control.h"
+#include "card_feed.h"
 #include "companion_sysex.h"
 #include "touch_trace.h"
 #include "power_button.h"
-#include "twin_mirror.h"
+#include "crosspad-gui/twin/remote_input.h"
+#include "crosspad-gui/twin/twin_mirror.h"
 #include "motion_stream.h"
 #include "midi_clock.h"
 #include "usb_serial_prompt.h"
@@ -24,6 +26,7 @@
 #include "host_midi.h"   /* a host's Bank Select + Program Change can pick the kit */
 #include "SamplerEnginePort.hpp"
 #include "driver/gpio.h"
+#include "tusb.h"
 #include "crosspad/stm32/Stm32NoteMap.hpp"
 #include "crosspad/protocol/SysExProtocol.h"
 #include "crosspad/settings/CrosspadSettings.hpp"
@@ -324,8 +327,8 @@ void midiCallbacks_init()
         s_pending_usb_mode = (mode == 0x02) ? (int)USB_MODE_AUDIO : (int)USB_MODE_DEFAULT;
     });
 
-    // Companion control over SysEx (0x1F): the same verb set the BLE front
-    // answers, for the USB-audio profile which has no CDC. Replies leave from
+    // Companion control over SysEx (0x1F): a bounded set of the CDC
+    // verbs, for the USB-audio profile which has no CDC. Replies leave from
     // uartLoop (companion_sysex_pump), the only USB MIDI writer.
     crosspad::getStm32MessageHandler().setCompanionCallback(companion_sysex_receive);
     companion_sysex_init([](const uint8_t *frame, size_t len) {
@@ -548,7 +551,7 @@ bool bleMidi_deferred_for_wifi()
     return s_wifiHolds && s_bleWanted >= 0;
 }
 
-bool bleMidi_wifi_hold(uint32_t replyDelayMs)
+bool bleMidi_wifi_hold()
 {
     bool running;
     {
@@ -558,7 +561,6 @@ bool bleMidi_wifi_hold(uint32_t replyDelayMs)
         running = crosspad::getEspBleMidi().isRunning();
     }
     if (!running) return false;
-    vTaskDelay(pdMS_TO_TICKS(replyDelayMs));
     BleLock lock;
     ble_stop_locked();
     return true;
@@ -804,10 +806,16 @@ void uartLoop(void *pvParameters)
             touch_mirror_pump([](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); });
         // Power button mirror — press / release as SysEx (power_button.h)
         power_button_mirror_pump([](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); });
-        // Browser twin input lockstep (twin_mirror.h)
-        twin_mirror_pump([](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); });
+        // Input lockstep and the apps' states for a computer that shows this CrossPad (twin_mirror.h)
+        twin_mirror_pump(tud_mounted() ? +[](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); }
+                                       : nullptr);
+        // Why it did not take what that computer did (remote_input.h)
+        crosspad_gui::remote_input::pump(tud_mounted() ? +[](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); }
+                                                       : nullptr);
         // The board's motion for a host page (motion_stream.h)
         motion_stream_pump([](const uint8_t *frame, size_t len) { USB_MIDI.sendSysEx((unsigned)len, frame, true); });
+        // The card's files for that computer, in what room is left (card_feed.h)
+        card_feed_pump();
 #endif
 
         // Bytes from the STM wake this at once (EspStm32MidiTransport

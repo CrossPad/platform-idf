@@ -19,6 +19,14 @@ CONFIG_SPIRAM_SPEED_80M=y
 # (ESP-IDF's own default). At 64 every short std::string of the kit list, the
 # kit browser and Pitch Play's lists landed in internal RAM: docs/subsystems/build-and-memory.md.
 CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16
+# Internal RAM for the WiFi radio (docs/subsystems/wifi.md): the ring buffer's
+# task functions and light sleep's (never used here) run from PSRAM. Not
+# FreeRTOS's own: the render and the UI get 5-8 % slower.
+CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_PM_SLEEP_FUNC_IN_IRAM=n
+CONFIG_PM_SLP_IRAM_OPT=n
+# The driver of octal flash chips: the board's flash is quad.
+CONFIG_SPI_FLASH_SUPPORT_MXIC_OPI_CHIP=n
 
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 # The board has 16 MB of flash (partitions_16mb.csv); sdkconfig.v1/v2 and
@@ -52,8 +60,8 @@ CONFIG_UART_ISR_IN_IRAM=y
 # TinyUSB Configuration
 # MSC is the USB transfer profile (docs/subsystems/usb-transfer-mode.md). The
 # buffer is CFG_TUD_MSC_EP_BUFSIZE, a static allocation inside the class driver
-# that costs its size in internal RAM in every profile — four sectors is more
-# than a full-speed bulk link can keep busy.
+# that costs its size in internal RAM in every profile, so it stays small:
+# transfer mode moves the card's data through a larger one from the heap.
 CONFIG_TINYUSB_MSC_ENABLED=y
 CONFIG_TINYUSB_MSC_BUFSIZE=2048
 CONFIG_TINYUSB_MIDI_COUNT=1
@@ -115,7 +123,8 @@ CONFIG_LV_USE_CUSTOM_MALLOC=y
 CONFIG_LV_USE_CLIB_SPRINTF=y
 CONFIG_LV_USE_CLIB_STRING=y
 CONFIG_LV_COLOR_DEPTH_24=y
-CONFIG_LV_FONT_FMT_TXT_LARGE=y
+# 16 bytes a glyph instead of 8, for fonts over 1 MB or glyphs over 255 px: 15 kB of the slot for nothing.
+# CONFIG_LV_FONT_FMT_TXT_LARGE is not set
 CONFIG_LV_FONT_MONTSERRAT_10=y
 CONFIG_LV_FONT_MONTSERRAT_14=y
 CONFIG_LV_FONT_MONTSERRAT_16=y
@@ -228,3 +237,7 @@ CONFIG_HEAP_TRACING_STACK_DEPTH=4
 CONFIG_ULP_COPROC_ENABLED=y
 CONFIG_ULP_COPROC_TYPE_RISCV=y
 CONFIG_ULP_COPROC_RESERVE_MEM=4096
+
+# No IPv6: with autoconfiguration off and no call for a link-local address the
+# board never had one, and the code was 14 kB of the app slot.
+# CONFIG_LWIP_IPV6 is not set

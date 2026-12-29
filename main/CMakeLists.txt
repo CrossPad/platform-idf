@@ -11,24 +11,36 @@ include(${CMAKE_CURRENT_LIST_DIR}/app/CMakeLists.txt)
 get_filename_component(_crosspad_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 include(${_crosspad_root}/components/crosspad-core/cmake/crosspad_app_versions.cmake)
 # An uninitialized submodule is an empty folder: not in the image, so not in
-# the inventory either (it read as a stale component and failed Check).
+# the inventory either (it read as a stale component and failed Check). Nor is
+# an app the kit does not register (crosspad_fw_app_in_image, app/CMakeLists.txt):
+# the minimal kit listed Sampler, Arrange and DOOM for being checked out.
 file(GLOB _crosspad_app_lists "${_crosspad_root}/components/crosspad-*/CMakeLists.txt")
 set(_crosspad_app_dirs "")
+set(CROSSPAD_FW_IMAGE_APPS "")
 foreach(_list ${_crosspad_app_lists})
     get_filename_component(_dir "${_list}" DIRECTORY)
-    list(APPEND _crosspad_app_dirs "${_dir}")
+    get_filename_component(_name "${_dir}" NAME)
+    if(_name MATCHES "^crosspad-(core|gui|platform-idf)$")
+        continue()
+    endif()
+    crosspad_fw_app_in_image(_in_image "${_dir}")
+    if(_in_image)
+        list(APPEND _crosspad_app_dirs "${_dir}")
+        string(REGEX REPLACE "^crosspad-" "" _id "${_name}")
+        list(APPEND CROSSPAD_FW_IMAGE_APPS "${_id}")
+    endif()
 endforeach()
-list(REMOVE_ITEM _crosspad_app_dirs
-     "${_crosspad_root}/components/crosspad-core"
-     "${_crosspad_root}/components/crosspad-gui"
-     "${_crosspad_root}/components/crosspad-platform-idf")
-crosspad_generate_app_versions(
-    OUTPUT   "${CMAKE_BINARY_DIR}/app_versions.cpp"
-    SHARED   "${_crosspad_root}/components/crosspad-core"
-             "${_crosspad_root}/components/crosspad-gui"
-    APPS     ${_crosspad_app_dirs}
-    MANIFEST "${_crosspad_root}/apps.json"
-    JSON     "${CMAKE_BINARY_DIR}/app_versions.json")
+# Not in the early requirements pass: it does not see the kit, so it would
+# write the unfiltered table and every configure would touch the file twice.
+if(NOT CMAKE_BUILD_EARLY_EXPANSION)
+    crosspad_generate_app_versions(
+        OUTPUT   "${CMAKE_BINARY_DIR}/app_versions.cpp"
+        SHARED   "${_crosspad_root}/components/crosspad-core"
+                 "${_crosspad_root}/components/crosspad-gui"
+        APPS     ${_crosspad_app_dirs}
+        MANIFEST "${_crosspad_root}/apps.json"
+        JSON     "${CMAKE_BINARY_DIR}/app_versions.json")
+endif()
 
 # Auto-discover installed app-library components (crosspad-* except core infra).
 # Same rule as above: this runs in the early requirements pass too, where
@@ -99,6 +111,8 @@ idf_component_register(
         "${CMAKE_BINARY_DIR}/generated/twin_source_id.c"
         "audio_route_control.cpp"
         "companion_sysex.cpp"
+        "live_feed.cpp"
+        "card_feed.cpp"
         "crosspad_deps.cpp"
         "lvgl_stats.cpp"
         "file_transfer.cpp"
@@ -150,7 +164,6 @@ idf_component_register(
         "touch_trace.cpp"
         "usb_mouse.cpp"
         "usb_keyboard.cpp"
-        "twin_mirror.cpp"
         "motion_stream.cpp"
         "lv_async_safe.cpp"
         "lvgl_mem_psram.c"
@@ -177,7 +190,9 @@ idf_component_register(
         "usb_descriptors.c"
         "usb_descriptors_transfer.c"
         "usb_transfer.cpp"
+        "msc_card_io.cpp"
         "net_mode.cpp"
+        "factory_reset.cpp"
         ${APP_SOURCES}
         ${MAIN_S3_SRCS}
         ${MARCEL_SRCS}
@@ -259,6 +274,13 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=sdmmc_read_sectors"
     "-Wl,--wrap=sdmmc_write_sectors"
     "-Wl,--wrap=sdmmc_card_init"
+    # Every file written, renamed and removed on the card, for a computer that
+    # shows this CrossPad (card_feed.cpp).
+    "-Wl,--wrap=f_open"
+    "-Wl,--wrap=f_close"
+    "-Wl,--wrap=f_rename"
+    "-Wl,--wrap=f_unlink"
+    "-Wl,-u,__wrap_f_open"
     # Which computer the board is plugged into, from the control requests it
     # sends while it enumerates (usb_host_profile.cpp). TinyUSB is scanned
     # after libmain.a, hence the -u.

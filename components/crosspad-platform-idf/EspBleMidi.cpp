@@ -13,8 +13,6 @@
  */
 
 #include "EspBleMidi.hpp"
-#include "BleCompanion.hpp"
-#include "BleControlMailbox.hpp"
 
 #include "esp_log.h"
 #include "sdkconfig.h"
@@ -259,33 +257,6 @@ const struct ble_gatt_chr_def kMidiChrs[] = {
     { },
 };
 
-BleControlMailbox controlMailbox;
-void (*controlWake)() = nullptr;
-// 7e400001/2/3-b5a3-f393-e0a9-e50e24dcca9e: control service, RX, reply.
-const ble_uuid128_t controlService = BLE_UUID128_INIT(0x9e,0xca,0xdc,0x24,0x0e,0xe5,0xa9,0xe0,0x93,0xf3,0xa3,0xb5,0x01,0x00,0x40,0x7e);
-const ble_uuid128_t controlRx = BLE_UUID128_INIT(0x9e,0xca,0xdc,0x24,0x0e,0xe5,0xa9,0xe0,0x93,0xf3,0xa3,0xb5,0x02,0x00,0x40,0x7e);
-const ble_uuid128_t controlReply = BLE_UUID128_INIT(0x9e,0xca,0xdc,0x24,0x0e,0xe5,0xa9,0xe0,0x93,0xf3,0xa3,0xb5,0x03,0x00,0x40,0x7e);
-int controlAccess(uint16_t, uint16_t, struct ble_gatt_access_ctxt *ctxt, void *) {
-    if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
-        uint8_t data[192]; uint16_t length = 0;
-        if (ble_hs_mbuf_to_flat(ctxt->om, data, sizeof(data), &length) != 0 || !controlMailbox.write(data, length)) return BLE_ATT_ERR_UNLIKELY;
-        // An accepted write ending in LF is a whole command; the mailbox holds one at a time.
-        if (data[length - 1] == '\n' && controlWake) controlWake();
-        return 0;
-    }
-    if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
-        static uint8_t reply[481];  // NimBLE host task only
-        const size_t length = controlMailbox.read(reply);
-        return os_mbuf_append(ctxt->om, reply, length) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
-    }
-    return BLE_ATT_ERR_UNLIKELY;
-}
-const struct ble_gatt_chr_def controlChrs[] = {
-    { .uuid = &controlRx.u, .access_cb = controlAccess, .arg = nullptr, .descriptors = nullptr, .flags = BLE_GATT_CHR_F_WRITE, .min_key_size = 0, .val_handle = nullptr, .cpfd = nullptr },
-    { .uuid = &controlReply.u, .access_cb = controlAccess, .arg = nullptr, .descriptors = nullptr, .flags = BLE_GATT_CHR_F_READ, .min_key_size = 0, .val_handle = nullptr, .cpfd = nullptr },
-    { }
-};
-
 const struct ble_gatt_svc_def kGattSvcs[] = {
     {
         .type            = BLE_GATT_SVC_TYPE_PRIMARY,
@@ -293,7 +264,6 @@ const struct ble_gatt_svc_def kGattSvcs[] = {
         .includes        = nullptr,
         .characteristics = kMidiChrs,
     },
-    { .type = BLE_GATT_SVC_TYPE_PRIMARY, .uuid = &controlService.u, .includes = nullptr, .characteristics = controlChrs },
     { },
 };
 
@@ -452,7 +422,6 @@ int gapEvent(struct ble_gap_event *event, void *arg)
 
     case BLE_GAP_EVENT_DISCONNECT: {
         ESP_LOGI(TAG, "disconnected (reason 0x%x)", event->disconnect.reason);
-        controlMailbox.reset();
         BleMidiDevice was = g.peer;
         was.connected = false;
         g.connected.store(false);
@@ -993,29 +962,11 @@ void EspBleMidi::sendRealTime(uint8_t status, int64_t atUs)
     enqueue(status, 0, 0, 1, atUs);
 }
 
-void bleCompanionSetWake(void (*wake)()) { controlWake = wake; }
-
-void bleCompanionPoll(void (*handler)(const char *, char *, size_t)) {
-    // Static, not on the caller's stack: the main task has 4 kB, and these
-    // 673 bytes on top of a HIL handler's own frame (STM_FW_INFO reads a
-    // file) overflowed it. Only the main loop calls this.
-    static char command[192];
-    static char reply[481];
-    uint32_t generation;
-    if (!controlMailbox.take(command, generation)) return;
-    reply[0] = 0;
-    handler(command, reply, sizeof(reply));
-    controlMailbox.finish(reply, generation);
-}
-
 } // namespace crosspad
 
 #else  /* !CONFIG_BT_NIMBLE_ENABLED — BLE compiled out of this build */
 
 namespace crosspad {
-void bleCompanionPoll(void (*)(const char *, char *, size_t)) {}
-void bleCompanionSetWake(void (*)()) {}
-
 EspBleMidi &EspBleMidi::instance() { static EspBleMidi inst; return inst; }
 EspBleMidi &getEspBleMidi() { return EspBleMidi::instance(); }
 

@@ -278,6 +278,10 @@ already answered `OK`).
   one boot in five). The idle job starts it as for a trial boot; a kit load still
   running is waited out, not taken for a player. Measured: held at ~5.0 s,
   `Discovered 205 kits` at ~7.7 s, lease at ~8.6 s; 27 boots, no abort.
+  The open song asks for its kit a moment after the scan, and that load waits
+  for a check already running, so the hold covers it too (`song_sounds_pending()`,
+  for 30 s after the boot at most): the kit was ready at 14.6 s, now at 8.4 s with
+  the lease at 9.0 s, 5 boots of 5 (2026-12-22).
 - **Held for a card that mounts late, and never beside a rescan** (2026-10-30):
   a boot that mounted no card holds the boot check until the SD hotplug probe
   has tried once more (`g_sd_probed`, ~1 s after `All systems operational`).
@@ -340,10 +344,9 @@ already answered `OK`).
   (default on), `url`, `beta_kits` (space-separated kits on the beta channel --
   one key because NVS keys are ≤ 15 characters), `rb_kit` / `rb_version` (what
   the other slot last rolled back from, while that still applies, see above). Both slots share it. Factory
-  reset erases it (`NvsSettingsStore::eraseAll()` lists the namespace,
-  `onFactoryReset()` and `SETTINGS_RESET` call `fw_updater_forget()`, which
-  clears the RAM copies under the updater's lock and makes a running job's
-  result stale).
+  reset erases it with the whole `nvs` partition (`main/factory_reset.cpp`);
+  `SETTINGS_RESET` calls `fw_updater_forget()`, which clears the RAM copies
+  under the updater's lock and makes a running job's result stale.
 - **The board's own check is authoritative.** After every completed check the
   writer hands `latest` to `host_info_set_latest()`, which replaces the known
   version (`""` included, so the glyph also goes out after beta → stable or a
@@ -424,11 +427,10 @@ emptied.
 | `FW_UPD_URL <url>\|DEFAULT` | `OK` (persisted, `http(s)://` with a host) / `ERR bad_url` |
 
 All work in a normal boot and in network mode. `FW_UPD_STATUS`, `FW_CATALOG`
-and `FW_CHECK` are companion-allowed (BLE / SysEx `0x1F` / WiFi remote;
+and `FW_CHECK` are companion-allowed (SysEx `0x1F` / WiFi remote;
 `FW_CHECK` answers at once and leases WiFi on the job task, `FW_DOWNLOAD`
-stays CDC-only). **Over BLE, `FW_CHECK`'s WiFi lease stops BLE while the check
-runs:** the link may drop (see [ble-midi.md](ble-midi.md)); over SysEx on USB
-nothing does. The companion mailbox is 481 B,
+stays CDC-only). `FW_CHECK`'s WiFi lease stops BLE MIDI while the check
+runs. The companion mailbox is 481 B,
 hence `FW_CATALOG`'s 448 B cap and its kit filter. `stack_free=` is the last
 job's unused stack, `inst_stack_free=` the last install-start task's -- the
 measurements below.

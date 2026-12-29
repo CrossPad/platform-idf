@@ -6,6 +6,7 @@
 #include "crosspad/protocol/Stm32MessageHandler.hpp"
 #include "crosspad/protocol/SysExProtocol.h"
 #include "crosspad-gui/components/ui_toast.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "indev/encoder_hil.h"
@@ -48,7 +49,7 @@ const char *const kArrow[kH] = {
     "X.........X ", "X..........X", "X......XXXXX", "X...X..X    ", "X..XX..X    ",
     "X.X  X..X   ", "XX   X..X   ", "X     X..X  ", "      X..X  ", "       XX   ",
 };
-uint32_t       s_px[kW * kH];
+EXT_RAM_BSS_ATTR uint32_t s_px[kW * kH];
 lv_image_dsc_t s_img;
 
 lv_obj_t *cursor()
