@@ -492,9 +492,15 @@ delay, tape stop, so it is heard on the kit and on a song's track that plays the
 kit through the same engine, and on nothing else. With nothing on it is not
 entered: the sound is the engine's, bit for bit. A take plays no effect pad.
 
-Its memory (635 kB of PSRAM at 44.1 kHz) is taken when a kit with an effect pad
-is loaded and given back with the next kit without one. Changing the kit or
-leaving the app ends every effect with a 5 ms fade.
+The delay and the tape stop need memory (635 kB of PSRAM at 44.1 kHz, 691 kB at
+48; the filters none). It is taken when a kit with such a pad is loaded and given
+back with the next kit without one, or when the engine lets the kit go
+(`native_sampler_release()`: a song without kit tracks, an instrument's bank). It
+is never taken out of the 512 kB kept for the UI: the load then logs `no memory
+for the delay and tape stop pads`, those pads light and do nothing, and loading
+the kit again tries again. Changing the kit ends every effect with a 5 ms fade;
+leaving the app lets go of them as a finger would, so a filter glides open and
+the echoes die away.
 
 Measured on the board (block of 64 frames, 1451 us; 12 pads at 25 hits/s, the
 node's mean / worst block): no effect 273 / 571 us, low pass 365 / 660, high pass

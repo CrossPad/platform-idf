@@ -1211,10 +1211,25 @@ CP_COLD static void release_engine(void)
     ESP_LOGI(TAG, "released");
 }
 
+/* The effect pads' memory back to the heap. Without it the chain's delay and
+ * tape stop do nothing; the wait is for a block that is in them right now. */
+CP_COLD static void drop_fx_memory(void)
+{
+    float* mem = s_node.fx.detach();
+    while (s_node.fx.inUse()) vTaskDelay(1);
+    psram_free(mem, nullptr);
+}
+
 extern "C" CP_COLD void native_sampler_release(void)
 {
     LoaderLock lk;
+    /* The kit's effects go with the kit: whoever has the engine let go (a
+     * song without kit tracks, an instrument's bank) wants the PSRAM, and the
+     * kit comes back through its load, which takes the memory again. */
+    s_node.fx.kill();
+    for (int i = 0; i < 6 && native_sampler_active() && s_node.fx.busy(); ++i) vTaskDelay(pdMS_TO_TICKS(5));
     release_engine();
+    drop_fx_memory();
     open_notes();
 }
 
@@ -1806,7 +1821,8 @@ extern "C" void native_sampler_note_off(uint8_t pad, uint8_t key)
 
 /* Effect pads (crosspad::PadFxChain, in the node's mix()). The delay's and the
  * tape's memory, ~635 kB of PSRAM, is there only while a kit that has such pads
- * is loaded: taken and given back on the kit load's worker, never cleared. */
+ * is loaded: taken on the kit load's worker, given back there or when the
+ * engine lets the kit go (native_sampler_release()), never cleared. */
 void native_sampler_set_fx(const PadFx& fx, bool on) { s_node.fx.set(fx, on); }
 
 void native_sampler_clear_fx(bool now)
@@ -1822,16 +1838,19 @@ CP_COLD void native_sampler_prepare_fx(bool wanted)
     if (wanted) {
         const uint32_t rate = s_engineRate.load(std::memory_order_relaxed);
         const uint32_t floats = PadFxChain::floatsFor(rate ? rate : 44100);
-        auto* mem = static_cast<float*>(psram_alloc(floats * sizeof(float), nullptr));
+        const size_t bytes = floats * sizeof(float);
+        /* From the general heap, not the arena, whose resets free every block
+         * it gave -- but like the arena never out of what is kept for the UI:
+         * the outgoing kit may still hold its samples. */
+        auto* mem = bytes <= engine_arena_largest_free() ? static_cast<float*>(psram_alloc(bytes, nullptr)) : nullptr;
         if (mem) fx.attach(mem, floats);
-        else     ESP_LOGW(TAG, "no memory for the delay and tape stop pads");
+        else     ESP_LOGW(TAG, "no memory for the delay and tape stop pads: %u kB wanted, %u kB above the UI's floor",
+                          (unsigned)(bytes / 1024), (unsigned)(engine_arena_largest_free() / 1024));
         return;
     }
     /* The kill the load asked for needs a few blocks -- unless no engine runs. */
     for (int i = 0; i < 6 && fx.busy(); ++i) vTaskDelay(pdMS_TO_TICKS(5));
-    float* mem = fx.detach();
-    while (fx.inUse()) vTaskDelay(1);
-    psram_free(mem, nullptr);
+    drop_fx_memory();
 }
 
 extern "C" void native_sampler_all_notes_off(void)
