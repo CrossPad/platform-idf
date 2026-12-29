@@ -118,8 +118,10 @@ of it, so a repeat holds what was there at the press. All release SNAP
 | PAN CHOP | SLICE | WIDTH |
 
 SLICE and LEN are note values with SYNC, milliseconds without (125 .. 15 ms,
-60 ms .. 2.5 s). TIME and RATE are note values with SYNC (1/32 .. 1/2, the transport's tempo,
-TAP or a host's MIDI clock), milliseconds without. Delays, reverbs and freeze
+60 ms .. 2 s; a synced LEN is cut at 2.5 s, a bar below 96 BPM). TIME and RATE
+are note values with SYNC (TIME six, 1/32 .. 1/2; RATE five, 1/32 .. 1/4; both
+with a dotted 1/8; the transport's tempo, TAP or a host's MIDI clock),
+milliseconds without (TIME 20 ms .. 1.5 s, RATE 30 .. 500 ms). Delays, reverbs and freeze
 **add** their wet signal to the dry; filters, modulation, distortion, gate and
 roll **blend** it in place of the dry by WET. THRU off: the sources are heard
 only through an effect (a blend effect on them is all wet, an added one leaves
@@ -136,10 +138,11 @@ X/Y finite and bounded, tails end, THRU, two at once):
 - X, Y and WET follow over ~30 ms, a gate closing over ~10 ms, SNAP fades in
   ~30 ms, all ramped a sample at a time within the block.
 - A tail ends after 0.4 s under -74 dBFS, or after 15 s whatever it is.
-- ROLL listens all the time (a 2 s ring), so its loop is what came before the
-  press; the ring stops while it loops.
+- ROLL keeps no buffer of its own: its loop is the last RATE of the shared
+  tape, so it is what came before the press, and the tape stops while it
+  loops.
 - The reverbs run at half rate (a 2:1 decimation into power-of-two rings).
-- Memory: ~4 MB of PSRAM (three 2 s stereo delays, the roll ring, four small
+- Memory: ~4 MB of PSRAM (three 2 s stereo delays, three small
   reverbs, the tape), taken once when the processor is attached.
 
 Measured (`RT_PROF`, 1451 us block, radio off): idle 194 us average / 489

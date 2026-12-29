@@ -52,6 +52,8 @@
 #endif
 #if CROSSPAD_HAS_SONG_ENGINE
 #include "SongEnginePort.hpp"
+#endif
+#if CONFIG_IDF_TARGET_ESP32S3
 #include "SampleToolsPort.hpp"
 #include "InputGainPort.hpp"
 #include "OutputLevelsPort.hpp"
@@ -507,10 +509,12 @@ CP_COLD void CrosspadPlatform_Init(CrosspadSettings* settings, CrosspadStatus* s
     /* Presets on the card, not in NVS: a desk is ~2 kB and NVS is 24 kB. */
     crosspad::getMixerPresets().setDir("/sdcard/crosspad/mixer");
 
-#if CROSSPAD_HAS_SONG_ENGINE
     /* Before the saved desk is applied, so the "Song" and "Preview" strips
      * get their levels back like every other. */
+#if CROSSPAD_HAS_SONG_ENGINE
     song_engine_init(mixerEngine, chSampler, chSampler2, chPitched);
+#endif
+#if CONFIG_IDF_TARGET_ESP32S3
     sample_tools_init(mixerEngine);
     input_pairs_init();
     input_gain_init();
@@ -564,7 +568,9 @@ CP_COLD void CrosspadPlatform_Init(CrosspadSettings* settings, CrosspadStatus* s
     /* The sampler engines and the pitched one: whichever holds the kit is
      * what a bounce and a PADS take have to hear. */
     audioModule.setPadChannels(chSampler, chPitched, chSampler2);
+#if CROSSPAD_HAS_SONG_ENGINE
     song_engine_set_pads_tap(audioModule, chSampler, chPitched, chSampler2);
+#endif
     audioModule.setClockChannel(chClick);
     audioModule.setMixerEngine(&mixerEngine);
     ESP_LOGI(TAG, "Audio pipeline: mixer mode (Sampler+Pitched→all outs, IN1/IN2 muted)");

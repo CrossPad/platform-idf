@@ -38,6 +38,8 @@ public:
     /// at most 100 a second under play.
     uint32_t getRefreshes() const { return refreshes_; }
     uint16_t getPixelCount() const override;
+    /// The colour last set, by pad. Without the lock: three bytes for a mirror.
+    RgbColor getPixel(uint16_t idx) const override;
     void lock() override;
     void unlock() override;
 
@@ -51,6 +53,8 @@ private:
     bool initialized_ = false;
     uint32_t refreshFailures_ = 0;   ///< transmissions that failed twice
     uint32_t refreshes_ = 0;         ///< under the strip lock
+    static constexpr uint16_t kKept = 16;
+    RgbColor shown_[kKept] = {};
 };
 
 } // namespace crosspad

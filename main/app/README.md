@@ -207,7 +207,7 @@ During CMake configure, you'll see:
 
 ### App compiles but registration function not called
 
-- Check `main/app/app_registry_init.cpp` was regenerated (it's auto-generated into `main/app/` at configure time and committed to git — never edit it manually)
+- Check `build_<rev>/app_registry_init.cpp` was regenerated (it is generated into the build directory at configure time, one per build dir — never edit it)
 - Verify `AppRegistry_InitAll()` is called in `main/gui/gui.cpp:InitializeAppRegistry()`
 - Check device logs for "Initializing app registry" and "App registry initialized"
 

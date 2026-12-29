@@ -111,6 +111,8 @@ idf_component_register(
         "${CMAKE_BINARY_DIR}/generated/twin_source_id.c"
         "audio_route_control.cpp"
         "companion_sysex.cpp"
+        "live_feed.cpp"
+        "card_feed.cpp"
         "crosspad_deps.cpp"
         "lvgl_stats.cpp"
         "file_transfer.cpp"
@@ -188,7 +190,9 @@ idf_component_register(
         "usb_descriptors.c"
         "usb_descriptors_transfer.c"
         "usb_transfer.cpp"
+        "msc_card_io.cpp"
         "net_mode.cpp"
+        "factory_reset.cpp"
         ${APP_SOURCES}
         ${MAIN_S3_SRCS}
         ${MARCEL_SRCS}
@@ -270,6 +274,13 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE
     "-Wl,--wrap=sdmmc_read_sectors"
     "-Wl,--wrap=sdmmc_write_sectors"
     "-Wl,--wrap=sdmmc_card_init"
+    # Every file written, renamed and removed on the card, for a computer that
+    # shows this CrossPad (card_feed.cpp).
+    "-Wl,--wrap=f_open"
+    "-Wl,--wrap=f_close"
+    "-Wl,--wrap=f_rename"
+    "-Wl,--wrap=f_unlink"
+    "-Wl,-u,__wrap_f_open"
     # Which computer the board is plugged into, from the control requests it
     # sends while it enumerates (usb_host_profile.cpp). TinyUSB is scanned
     # after libmain.a, hence the -u.
