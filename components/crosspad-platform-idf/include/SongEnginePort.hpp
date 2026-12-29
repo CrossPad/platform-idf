@@ -9,6 +9,8 @@ namespace crosspad {
 
 class AudioSong;
 
+#if CROSSPAD_HAS_SONG_ENGINE
+
 /// Bring up the audio song engine: register its playback node on the mixer as
 /// "Song" (speakers and phones; a bounce records the pads alone), start
 /// its card worker, and publish it as PlatformServices::songEngine. @p kitA
@@ -47,5 +49,17 @@ bool song_engine_capture_backlogged();
 /// Whether a freeze may run off the clock (default yes); off, it runs in real
 /// time -- ASONG OFFLINE, to hold one against the other.
 void song_engine_set_offline(bool allowed);
+
+#else   // a kit without it ("song_engine": false): nothing to hand over, nothing captured
+
+inline void song_engine_set_open_handler(void (*)(const AudioSong&)) {}
+inline uint32_t song_engine_io_fallbacks() { return 0; }
+inline void song_engine_release_arena() {}
+inline void song_engine_rt_capture(const float*, uint32_t) {}
+inline bool song_engine_capturing() { return false; }
+inline bool song_engine_capture_backlogged() { return false; }
+inline void song_engine_set_offline(bool) {}
+
+#endif
 
 } // namespace crosspad

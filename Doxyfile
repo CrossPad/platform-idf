@@ -8,7 +8,7 @@ OUTPUT_DIRECTORY       = docs/doxygen
 INPUT                  = main/ components/crosspad-platform-idf/
 RECURSIVE              = YES
 FILE_PATTERNS          = *.h *.hpp *.c *.cpp
-EXCLUDE                = main/app/app_registry_init.cpp
+EXCLUDE                =
 EXCLUDE_PATTERNS       = */build/* */managed_components/* */.pio/*
 
 # Parsing

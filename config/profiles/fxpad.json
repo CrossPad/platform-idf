@@ -11,6 +11,6 @@
   "sample_engine": false,
   "radio": false,
   "apps": {
-    "fxpad": { "track": "pinned", "commit": "a0a8da082ec1e0ade0fc6be231c64a8d24aae307" }
+    "fxpad": { "track": "pinned", "commit": "675d2fa1f0a8a1396a80a7e9c4c0c9f4ab2e0138" }
   }
 }

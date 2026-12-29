@@ -505,7 +505,7 @@ static bool verb_is(const char* cmd, const char* verb) {
     return strncmp(cmd, verb, n) == 0 && (cmd[n] == '\0' || cmd[n] == ' ');
 }
 
-/* The companion allowlist is what BLE and SysEx get from a hand-held phone; the
+/* The companion allowlist is what a host on the USB cable gets over SysEx; the
  * internet gets less (spec 3.5: no WiFi changes, no firmware upload, no file
  * writes, no bootloader, no USB drive mode). Of that allowlist only the WIFI_
  * verbs reach a WiFi change (SET, FORGET, FORGET_ALL, ENABLE; UP/DOWN/SCAN/PING
