@@ -618,7 +618,9 @@ with no CDC.
   with the replacement never called: the card back on a command a sector,
   no host detection, the UI on internal RAM, LVGL waiting a tick past every band. A zero here is that. `smoke`
   asserts every count after a boot (the write wrap after one directory made
-  and removed on the card, since a boot only reads it). The list is
+  and removed on the card, since a boot only reads it; FAT's `f_*` wraps
+  after one file put and deleted there). The verb reads counters and never
+  touches the card. The list is
   `WRAP_STATS_LIST` in `main/include/wrap_stats.h`; a `--wrap=` without an
   entry there fails `main/tests/`. Also over the companion SysEx.
 - `UAC_STATS` ends with `asrc_ppm asrc_cyc_max asrc_read asrc_loop`: the
