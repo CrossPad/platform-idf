@@ -43,7 +43,6 @@
 #include "include/audio_route_control.h"
 #include "include/hil_control.h"
 #include "include/kit_home.h"
-#include "BleCompanion.hpp"
 #include "companion_sysex.h"
 #include "host_info.h"
 #include "usb_host_profile.h"
@@ -1072,13 +1071,9 @@ extern "C" void app_main(void)
      * this storage internal, and BLE does. */
     app_queue = xQueueCreateWithCaps(64, sizeof(app_message_t), MALLOC_CAP_SPIRAM);
     assert(app_queue);
-    /* A BLE companion command wakes this loop through the same queue: an
-     * empty message drains as a no-op and hil_control_ble_poll() at the top
-     * of the next pass answers it, instead of after the periodic timeout. */
-    crosspad::bleCompanionSetWake([] {
-        app_message_t wake{};
-        xQueueSend(app_queue, &wake, 0);
-    });
+    /* A companion command wakes this loop through the same queue: an empty
+     * message drains as a no-op and the polls at the top of the next pass
+     * answer it, instead of after the periodic timeout. */
     companion_sysex_set_wake([] {
         app_message_t wake{};
         xQueueSend(app_queue, &wake, 0);
@@ -1466,7 +1461,6 @@ extern "C" void app_main(void)
      * Anything that can block belongs on another task: this loop is what
      * answers every off-device query. */
     while (1) {
-        hil_control_ble_poll();
         companion_sysex_poll();
         cp_remote_poll();
 // One-shot: bring BLE MIDI up, per the persisted setting, once the
@@ -1582,7 +1576,7 @@ extern "C" void app_main(void)
 
         /* Stream stall checks run on their own timestamps every pass, not only
          * on a receive timeout: companion wakes (SysEx HOST_INFO from the
-         * MIDI hub every 2 s, BLE, remote) post empty messages to app_queue,
+         * MIDI hub every 2 s, remote) post empty messages to app_queue,
          * so with a host attached the receive never timed out and a broken-off
          * FS_PUT/OTA held the CDC port in stream mode until a reset. Skipped
          * while data is still queued: that is the stream, not a stall. */

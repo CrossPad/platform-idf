@@ -9,7 +9,10 @@ same seed):
            (PITCHTRACK), an audio track (IMPORT); DELTRACK
   takes    REC and DUB on an armed seq track, and PUNCH in and out of a
            playing song, played as chords -- 3 to 10 pads struck in one
-           write, so they land together
+           write, so they land together; a take that was let in and left
+           the track without a note fails
+  seqs     the SEQS pads as a finger works them: a sequence made, launched,
+           one held and another pressed (copied over it)
   storms   chord storms while the song plays, STM_VPAD bursts from the STM
   blocks   DUP, DELBLOCK, MOVE, CUT, DUPREGION, PASTE
   renders  FREEZE, ARM moving on (Arrange's auto-freeze), BOUNCESEQ
@@ -20,6 +23,12 @@ same seed):
   song     closed (another song opened) and opened again: its tracks and
            blocks must come back as they were, and song.json on the card
            must be the song in memory before it closes (--evidence keeps it)
+
+Arrange opens on its songs and SEQS, where the pads are buttons (they make,
+launch and copy sequences) and play nothing. Before every action the tool is
+in the lanes of a sequence, got to as a player gets there: the song picked
+from the songs, a sequence made with its pad, OPEN tapped. Only the seqs
+action goes back up to SEQS.
 
 After every action: no reset and no core dump since the start, the board
 answering. Every --check-every actions: HEAP_CHECK, no unpaced render pass,
@@ -63,6 +72,9 @@ INSTRUMENTS = ["BASS_Reese", "LEAD_Bright", "808_Bright", "BELL_Magic", "BASS_Mo
 WAVS = ["/sdcard/crosspad/recordings/loop_006.wav", "/sdcard/crosspad/recordings/rec_064.wav",
         "/sdcard/crosspad/recordings/rec_061.wav", "/sdcard/crosspad/recordings/rec_062.wav"]
 MAX_LEN = 32           # bars: no DUPREGION/PASTE past it
+SEQS_LOGIC = "ArrangeSeqs"   # the pad logic of Arrange's SEQS screens: pads are buttons there
+GATE_LOGIC = "ArrangeArmGate"   # up while the track ARM left freezes: pads do nothing
+SEQ_SLOTS = 4          # the seqs action stays on the bottom row: 4 sequences of 8 bars are MAX_LEN
 TOOLS = Path(__file__).resolve().parent
 
 
@@ -187,7 +199,86 @@ class Torture:
                 self.fail(f"{k} +{d[k]}")
         self.base.update({k: c[k] for k in ("eng_under", "song_under", "norings")})
 
+    # ── the screen ──────────────────────────────────────────────────────────
+
+    def pad_logic(self) -> str:
+        return fields(self.b.cmd("TOPBAR", "TOPBAR:")).get("pads", "")
+
+    def widgets(self) -> list[dict[str, str]]:
+        """UI_TREE's rows under the top bar, text and all."""
+        out = []
+        for r in self.rows("UI_TREE", "UITREE: end", 4.0):
+            if not r.startswith("UITREE: i="):
+                continue
+            head, _, text = r.partition(" text=")
+            w = fields(head)
+            w["text"] = text.strip()
+            if int(num(w.get("y"))) >= 40:
+                out.append(w)
+        return out
+
+    def tap(self, match, settle_s: float = 0.8) -> bool:
+        """A finger on the smallest widget it can reach whose text @p match
+        accepts: a row and its label carry the same text."""
+        hit = [w for w in self.widgets() if w.get("hit") == "1" and match(w["text"])]
+        if not hit:
+            return False
+        w = min(hit, key=lambda w: num(w.get("w")) * num(w.get("h")))
+        x = int(num(w.get("x")) + num(w.get("w")) / 2)
+        y = int(num(w.get("y")) + num(w.get("h")) / 2)
+        self.b.cmd(f"TOUCH_TAP {x} {y}", "OK")
+        time.sleep(settle_s)
+        return True
+
+    def used_seqs(self) -> list[int]:
+        rows = [fields(r) for r in self.rows("ASEQS", "SEQS: mode=") if r.startswith("SEQS: slot=")]
+        return [int(r["slot"]) for r in rows if num(r.get("bars")) > 0]
+
+    def finger(self, pad: int, hold_s: float = 0.15) -> None:
+        self.burst([f"PAD_PRESS {pad} 100"])
+        time.sleep(hold_s)
+        self.burst([f"PAD_RELEASE {pad}"])
+
+    def lanes(self) -> str:
+        """Out of the songs and SEQS into the lanes of a sequence, where the
+        pads play the kit. Returns the sequence opened, "" when already there."""
+        if self.pad_logic() != SEQS_LOGIC:
+            return ""
+        self.b.cmd("ASONG STOP", "ASONG:")
+        self.b.cmd("ASEQS CANCEL", "")
+        if any("SONGS" in w["text"] for w in self.widgets() if w.get("hit") == "1"):
+            if not self.tap(lambda s: s == SONG, 1.5):       # the songs list opens on the open song
+                raise BenchError(f"{SONG} is not on the songs list Arrange shows")
+        used = self.used_seqs()
+        if used:
+            k = self.rng.choice(used)
+            if not self.tap(lambda s: s == str(k + 1) or s.startswith(f"{k + 1} ")):   # its cell: picked, not launched
+                raise BenchError(f"sequence {k + 1} has no cell on SEQS")
+        else:
+            k = 0
+            self.finger(k)                                    # an empty slot's pad makes the sequence
+            time.sleep(1.0)
+        self.b.cmd("ASONG STOP", "ASONG:")
+        self.tap(lambda s: s.startswith("OPEN"), 0.5)
+        end = time.time() + 5
+        while time.time() < end:
+            if self.pad_logic() != SEQS_LOGIC:
+                return f"seq {k + 1}"
+            time.sleep(0.3)
+        raise BenchError(f"Arrange stayed on SEQS after OPEN of sequence {k + 1}: the pads would play nothing")
+
     # ── waiting ─────────────────────────────────────────────────────────────
+
+    def wait_gate(self, timeout_s: float) -> float:
+        """ARM's gate gone: while the track ARM left freezes, the pads do
+        nothing and a player waits for the screen. Seconds waited, -1 when
+        it is still up."""
+        start = time.time()
+        while self.pad_logic() == GATE_LOGIC:
+            if time.time() - start > timeout_s:
+                return -1
+            time.sleep(0.5)
+        return time.time() - start
 
     def wait_edit(self, what: str, timeout_s: float = 120.0) -> bool:
         end = time.time() + timeout_s
@@ -321,6 +412,10 @@ class Torture:
         t = self.rng.choice(seq)
         self.b.cmd("ASONG STOP", "ASONG:")             # REC and DUB start the song; PUNCH is for a playing one
         self.b.cmd(f"ASONG ARM {t}", "ASONG:")
+        time.sleep(0.5)
+        gate = self.wait_gate(90)
+        if gate < 0:
+            return f"skip: track {t + 1} armed, ARM's gate still up after 90 s"
         bar = self.rng.randint(0, max(0, self.song_len() - 2))
         ok = fields(self.b.cmd(f"ASONG {kind} {bar} 0", "ASONG:")).get("ok")
         end = time.time() + 10
@@ -330,7 +425,12 @@ class Torture:
         self.b.cmd("ASONG STOP", "ASONG:")
         time.sleep(1.0)
         rows = [l for l in self.rows(f"ASONG_SEQ {t}", "ASEQ: track=") if "bar=" in l]
-        return f"track {t + 1} from bar {bar + 1} ok={ok}: {len(rows)} blocks"
+        notes = sum(int(num(fields(r).get("notes"))) for r in rows)
+        if ok == "1" and not notes:
+            self.fail(f"{kind} on track {t + 1} from bar {bar + 1}: chords played for the whole take, "
+                      f"no note on the track (pads: {self.pad_logic()})")
+        waited = f", {gate:.0f} s behind ARM's gate" if gate >= 1 else ""
+        return f"track {t + 1} from bar {bar + 1} ok={ok}: {len(rows)} blocks, {notes} notes{waited}"
 
     def a_rec(self) -> str:
         return self.take("REC")
@@ -348,6 +448,8 @@ class Torture:
             self.b.cmd(f"ASONG PLAY {self.rng.randint(0, max(0, self.song_len() - 1))}", "ASONG:")
             time.sleep(1.0)
         mode = self.rng.choice("RD")
+        if self.wait_gate(30) < 0:
+            return f"skip: track {t + 1} armed, ARM's gate still up after 30 s"
         ok = fields(self.b.cmd(f"ASONG PUNCH {mode}", "ASONG:")).get("ok")
         self.play_chords(self.rng.uniform(2.0, 5.0))
         out = fields(self.b.cmd("ASONG PUNCH N", "ASONG:")).get("ok")
@@ -373,6 +475,44 @@ class Torture:
         time.sleep(0.5)
         self.stm_base = self.stm()             # the STM's hits count as struck pads
         return f"{rate} Hz x {count}: sent={vp.get('sent')} short_esp={vp.get('short_esp')} esp_busy={vp.get('esp_busy')}"
+
+    def a_seqs(self) -> str:
+        """Up to SEQS and the pads as buttons: an empty slot's pad makes a
+        sequence, a used one's launches it, one held and another pressed
+        copies it over (a used target asks for the press again)."""
+        if not self.tap(lambda s: s == "SEQS", 1.0):
+            # No sequence in the lanes (the song was made under the screen) or
+            # a block holds the foot: back goes up, a level a click.
+            for _ in range(3):
+                if self.pad_logic() == SEQS_LOGIC:
+                    break
+                self.b.cmd("PWR_GESTURE CLICK", "")
+                time.sleep(1.0)
+        if self.pad_logic() != SEQS_LOGIC:
+            return f"skip: SEQS not reached (pads: {self.pad_logic()})"
+        did = []
+        for _ in range(self.rng.randint(1, 4)):
+            used = [k for k in self.used_seqs() if k < SEQ_SLOTS]
+            k = self.rng.randrange(SEQ_SLOTS)
+            if used and self.rng.random() < 0.3:
+                a = self.rng.choice(used)
+                k = self.rng.choice([s for s in range(SEQ_SLOTS) if s != a])
+                self.burst([f"PAD_PRESS {a} 100"])
+                time.sleep(0.2)
+                for _ in range(2 if k in used else 1):
+                    self.finger(k)
+                    time.sleep(0.3)
+                self.burst([f"PAD_RELEASE {a}"])
+                did.append(f"{a + 1}->{k + 1}")
+            else:
+                self.finger(k)
+                did.append(f"{'go' if k in used else 'new'} {k + 1}")
+            time.sleep(self.rng.uniform(0.3, 2.5))
+        st = fields(([r for r in self.rows("ASEQS", "SEQS: mode=") if r.startswith("SEQS: mode=")] or [""])[-1])
+        self.b.cmd("ASEQS CANCEL", "")
+        self.b.cmd("ASONG STOP", "ASONG:")
+        self.wait_edit("SEQS pads")
+        return f"{' '.join(did)}; {len(self.used_seqs())} sequences, mode={st.get('mode')} slot={st.get('slot')}"
 
     def pick_block(self) -> tuple[int, int, int]:
         trk = [t for t in self.tracks()[0] if int(num(t.get("blocks"))) > 0]
@@ -596,7 +736,7 @@ class Torture:
 
     ACTIONS = {
         "add_kit": 5, "add_kit2": 3, "add_pitch": 3, "add_audio": 5, "rec": 8, "dub": 5, "punch": 4, "storm": 6,
-        "vpad": 2,
+        "vpad": 2, "seqs": 3,
         "dup": 9, "delblock": 4, "move": 4, "cut": 4, "dupregion": 2, "paste": 2, "deltrack": 2, "freeze": 4,
         "arm": 4, "bounce": 3, "fx": 4, "kit_swap": 4, "trackkit": 3, "play": 5, "tempo": 2, "mix": 3, "reopen": 1,
     }
@@ -608,6 +748,9 @@ class Torture:
         while self.step < self.args.actions and time.time() - t_start < self.args.minutes * 60:
             self.step += 1
             self.guard()
+            opened = self.lanes()
+            if opened:
+                print(f"     (out of SEQS: {opened} in the lanes)", flush=True)
             name = "add_kit" if self.step == 1 else self.rng.choices(names, weights)[0]
             t0 = time.time()
             result = getattr(self, "a_" + name)()

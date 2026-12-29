@@ -64,8 +64,8 @@
 #include "include/lv_async_safe.h"
 #include "crosspad-gui/components/settings_ui.h"
 #include "include/power_button.h"
-#include "include/twin_mirror.h"
-#include "include/twin_state.h"
+#include "crosspad-gui/twin/twin_mirror.h"
+#include "crosspad-gui/twin/twin_state.h"
 #include "crosspad/settings/ISettingsUI.hpp"
 #include "crosspad-gui/platform/IGuiPlatform.h"
 #include "include/host_info.h"
@@ -143,7 +143,6 @@ extern "C" void     audio_mixer_prof_enable(bool on, void *mixer);
 extern "C" void     audio_mixer_prof_read(void *mixer, char *out, uint32_t cap);
 #include "indev/encoder_hil.h"
 #include "EspBleMidi.hpp"
-#include "BleCompanion.hpp"
 #include "processMIDI.hpp"
 #include "esp_heap_caps.h"
 #include "performance_monitor.h"
@@ -553,7 +552,7 @@ static void handle_settings_reset(void)
 
 /* USB transfer mode: the SD card as a USB drive. Entering and leaving are both
  * reboots (usb_transfer.h), so the reply goes out first and the restart waits
- * for it. Deliberately CDC-only — there is no SysEx or BLE way in, because
+ * for it. Deliberately CDC-only — there is no SysEx way in, because
  * handing a host the storage must need the user at the device. */
 static const char *usb_msc_state_name(usb_transfer_state_t state)
 {
@@ -601,7 +600,7 @@ static void handle_usb_msc(const char *args)
 
 /* Network mode (net_mode.h): entering and leaving are both restarts, so the
  * reply goes out first and the restart waits for it. CDC-only like USB_MSC —
- * the companion allow-list has no NET_ entry, so there is no SysEx or BLE way
+ * the companion allow-list has no NET_ entry, so there is no SysEx way
  * in. From transfer mode it is refused: the host may still be writing. */
 static constexpr const char *kNetModeUsage = "ERR NET_MODE 0|1 [TAB=wifi|store|updates]\r\n";
 
@@ -1651,7 +1650,7 @@ static void handle_ble_devices(void)
 /* ── Heavy verbs, off the CDC task ────────────────────────────────────
  *
  * The CDC drain loop (main task, 5 kB stack) is also where the WiFi remote,
- * BLE companion and SysEx companion commands run. It validates, hands work
+ * and SysEx companion commands run. It validates, hands work
  * to the owner and answers; it does not do the work. A verb whose result
  * takes longer than a few ms either answers at once and leaves the result to
  * a status verb, or -- where the reply *is* the result and a host already
@@ -1943,7 +1942,7 @@ static bool twin_verb(const char *cmd)
      * what the screen is built from (twin_state.h kProtocol, tools/twin_source_id.cmake). */
     if (strcmp(cmd, "TWIN_HELLO") == 0) {
         char reply[160];
-        snprintf(reply, sizeof reply, "TWIN_HELLO proto=%d src=%s ver=%s\r\n", twin_state::kProtocol, twin_source_id,
+        snprintf(reply, sizeof reply, "TWIN_HELLO proto=%d src=%s ver=%s caps=state,files,input\r\n", twin_state::kProtocol, twin_source_id,
                  esp_app_get_description()->version);
         cdc_reply(reply);
         return true;
@@ -1957,66 +1956,20 @@ static bool twin_verb(const char *cmd)
         if (!job) { cdc_reply("ERR TWIN_STATE no_mem\r\n"); return true; }
         lv_async_call_locked([](void *arg) {
             auto *j = static_cast<StateJob *>(arg);
-            char (&s_state)[470] = j->text;
-            auto *running = crosspad_gui::AppOrchestrator::getInstance().getRunningApp();
-            if (running && !running->isStarted()) running = nullptr;
-            /* The settings the screen is drawn from: launcher style, theme
-             * colour, the drawer, the status bar's perf column. */
-            auto *cfg = crosspad::CrosspadSettings::getInstance();
-            const int n = snprintf(s_state, sizeof s_state, "TWIN_STATE tick=%lu app=%s cfg=L%uT%uQ%uP%u ",
-                                   (unsigned long)lv_tick_get(), running ? running->getName() : "-",
-                                   cfg ? (unsigned)cfg->launcherStyle : 0u, cfg ? (unsigned)cfg->themeColorIndex : 0u,
-                                   cfg && cfg->quickSettingsEnabled ? 1u : 0u, cfg ? (unsigned)cfg->perfStatsFlags : 0u);
-            const size_t m = n + twin_state::describe(s_state + n, sizeof s_state - n - 2, app_c,
-                                 crosspad_gui::getOverlayParent(),
-                                 indev_encoderTop ? lv_indev_get_group(indev_encoderTop) : nullptr);
-            /* What the status bar and the drawer show that no input decides:
-             * levels the drawer's sliders hold, and the board's telemetry. */
-            const crosspad_gui::HeapStats h = crosspad_gui::getGuiPlatform().getHeapStats();
-            snprintf(s_state + m, sizeof s_state - m - 2,
-                     " lvl=V%uR%uB%u st=b%dc%ds%dh%du%da%dn%dw%dm%up%u",
-                     cfg ? (unsigned)cfg->masterFX.outVolumeCodec[0][0] : 0u, cfg ? (unsigned)cfg->RGBbrightness : 0u,
-                     cfg ? (unsigned)cfg->LCDbrightness : 0u, (int)status.batteryPct,
-                     status.stm32.chargingStatus ? 1 : 0, status.stm32.sdDetected ? 1 : 0,
-                     status.hostAlive(crosspad::getClock().getTimeUs()) ? 1 : 0, status.fwUpdateAvailable ? 1 : 0,
-                     status.bluetoothActive ? 1 : 0, status.bluetoothConnected ? 1 : 0, status.wifiConnected ? 1 : 0,
-                     h.sram_total ? (unsigned)((h.sram_total - h.sram_free) * 100 / h.sram_total) : 0u,
-                     h.psram_total ? (unsigned)((h.psram_total - h.psram_free) * 100 / h.psram_total) : 0u);
-            /* What apps read from the platform rather than from an input: the
-             * audio routing, whether the STM takes pad config, the host the hub
-             * reported, the song project open on the card (spaces as %20). */
-            auto &gp = crosspad_gui::getGuiPlatform();
-            crosspad_gui::AudioRouteState ar{};
-            const bool haveAr = gp.getAudioRoute(ar);
-            char song[40] = "-";
-            if (auto *se = crosspad::getPlatformServices().songEngine) {
-                std::lock_guard<std::recursive_mutex> g(se->songMutex());
-                size_t o = 0;
-                for (char c : se->song().name) {
-                    if (o + 4 >= sizeof song) break;
-                    if (c == ' ' || c == '%') o += (size_t)snprintf(song + o, sizeof song - o, "%%%02X", (unsigned)(uint8_t)c);
-                    else song[o++] = c;
-                }
-                song[o ? o : 1] = 0;
+            char ble[48] = "-,-";
+            if (crosspad::EspBleMidi::isSupported()) {
+                auto &b = crosspad::getEspBleMidi();
+                const std::string peer = b.getConnectedDevice().address;
+                snprintf(ble, sizeof ble, "%s,%s", b.getStateName(), peer.empty() ? "-" : peer.c_str());
             }
-            const size_t k = strlen(s_state);
-            snprintf(s_state + k, sizeof s_state - k - 2,
-                     " ar=%d,%u,%u,%u,%u,%u,%u,%u,%u sc=%d host=%u,%lu,%lu,%u,%u fwl=%s song=%s set=%08lx"
-                     " ble=%s,%s imu=%lu",
-                     haveAr ? 1 : 0, ar.captureCodec, ar.adcInput[0], ar.adcInput[1], ar.dacOutput[0], ar.dacOutput[1],
-                     ar.mute[0], ar.mute[1], ar.preset, gp.hasStmConfigWrite() ? 1 : 0,
-                     (unsigned)status.hostCpuPct, (unsigned long)status.hostRamUsedMb, (unsigned long)status.hostRamTotalMb,
-                     (unsigned)status.hostDawsInstalled, (unsigned)status.hostDawsRunning,
-                     status.fwLatest[0] ? status.fwLatest : "-", song,
-                     cfg ? (unsigned long)twin_state::settings_hash(*cfg) : 0ul,
-                     crosspad::EspBleMidi::isSupported() ? crosspad::getEspBleMidi().getStateName() : "-",
-                     crosspad::EspBleMidi::isSupported() && !crosspad::getEspBleMidi().getConnectedDevice().address.empty()
-                         ? crosspad::getEspBleMidi().getConnectedDevice().address.c_str() : "-",
-                     (unsigned long)imu_midi_sent());
-            /* A line that filled the buffer lost its tail fields (snprintf cut it): the
-             * twin then compares less than it thinks. docs/subsystems/twin-protocol.md. */
-            if (strlen(s_state) >= sizeof s_state - 3) ESP_LOGW(TAG, "TWIN_STATE cut at %u bytes: fields lost", (unsigned)strlen(s_state));
-            strcat(s_state, "\r\n");
+            const size_t cap = sizeof j->text - 2;   // the line end below
+            const size_t n = twin_state::state_line(j->text, cap, lv_tick_get(), app_c,
+                                                    indev_encoderTop ? lv_indev_get_group(indev_encoderTop) : nullptr,
+                                                    ble, (unsigned long)imu_midi_sent());
+            /* A line that filled the buffer lost its tail fields: the twin then
+             * compares less than it thinks. docs/subsystems/twin-protocol.md. */
+            if (n >= cap - 1) ESP_LOGW(TAG, "TWIN_STATE cut at %u bytes: fields lost", (unsigned)n);
+            strcat(j->text, "\r\n");
             if (j->state.exchange(JOB_DONE) == JOB_ABANDONED) delete j;
         }, job);
         if (!job_wait(job->state, 1000)) { cdc_reply("ERR TWIN_STATE busy\r\n"); return true; }
@@ -2594,6 +2547,10 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         /* Calls since boot of every linker wrap (wrap_stats.h): a zero after
          * a normal boot is a wrap an IDF, TinyUSB or LVGL update took out of
          * the path. A snapshot first: the counts move while the line is built. */
+        /* A boot that renames and deletes nothing says nothing about these
+         * two: asked for a file that is not there, they write nothing. */
+        if (!g_wrap_calls[WRAP_f_rename]) rename("/sdcard/.none", "/sdcard/.none2");
+        if (!g_wrap_calls[WRAP_f_unlink]) unlink("/sdcard/.none");
         uint32_t calls[WRAP_STATS_COUNT];
         memcpy(calls, g_wrap_calls, sizeof(calls));
         char out[kHilWrapLineChars];
@@ -3828,8 +3785,8 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
          * counts since boot, nothing set or cleared. */
         strcmp(command, "WRAP_STATS") == 0 ||
         /* Per-channel peaks, routes and mutes: which channel carries what is
-         * on an output, in the USB audio profile (over the WiFi remote or
-         * BLE -- the listing is longer than a SysEx reply). Read-only. */
+         * on an output, in the USB audio profile (over the WiFi
+         * remote -- the listing is longer than a SysEx reply). Read-only. */
         strcmp(command, "MIX_LVL") == 0 ||
         /* The same argument, for the three the first pass left out. A report
          * of "everything stutters in the audio profile" cannot be chased with
@@ -3862,7 +3819,7 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
         strcmp(command, "APP_SHA") == 0 || strcmp(command, "APP_VERSIONS") == 0 ||
         /* The read-only forms only, matched whole: `RT_PROF 1` starts the
          * render profiler and `SMPL_POLY n` changes the engine's voice caps,
-         * and a prefix match let both through from BLE, SysEx and the WiFi
+         * and a prefix match let both through from SysEx and the WiFi
          * remote. */
         strcmp(command, "RT_PROF") == 0 || strcmp(command, "SMPL_POLY") == 0 ||
         /* Settings -> Audio -> Buffer, read or chosen: the latency a DAW on
@@ -3879,7 +3836,7 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
         strncmp(command, "HOST_INFO", 9) == 0 || strncmp(command, "FW_LATEST", 9) == 0 ||
         strcmp(command, "FW_UPD_STATUS") == 0 || strcmp(command, "FW_CATALOG") == 0 ||
         /* Start a catalog check: answers OK at once and leases WiFi on the job
-         * task, so it is safe from SysEx/BLE/the WiFi remote. Exact
+         * task, so it is safe from SysEx and the WiFi remote. Exact
          * match: it takes no arguments. FW_DOWNLOAD stays CDC-only. */
         strcmp(command, "FW_CHECK") == 0 ||
         strncmp(command, "FW_CATALOG ", 11) == 0 || strcmp(command, "ACCT_STATUS") == 0 ||
@@ -3891,10 +3848,9 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
     if (!allowed) { snprintf(reply, capacity, "ERR unsupported_companion_command\r\n"); return; }
     /* WiFi verbs CDC serves alone. SCAN and PING answer from a task of their
      * own, and the companion mailbox is filled before this handler returns.
-     * UP and DOWN are the host's lease: over BLE the radio stops BLE right
-     * after the reply, so the peer could never send the DOWN, and the radio
-     * would stay up with BLE off until a reboot. Matched by verb name, the
-     * way wifi_verbs_handle() reads it, so arguments do not slip past. */
+     * UP and DOWN are a host's lease, and a host that leaves without the DOWN
+     * keeps the radio up and BLE off until a reboot. Matched by verb name,
+     * the way wifi_verbs_handle() reads it, so arguments do not slip past. */
     static const char *const kCdcOnlyWifi[] = {"WIFI_SCAN", "WIFI_PING", "WIFI_UP", "WIFI_DOWN"};
     for (const char *verb : kCdcOnlyWifi) {
         const size_t n = strlen(verb);
@@ -3915,18 +3871,4 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
     companionReplyTask.store(nullptr);
     companionReplyBuffer = nullptr;
     if (!handled || !reply[0]) snprintf(reply, capacity, "ERR unsupported_companion_command\r\n");
-}
-
-/* The browser twin mirrors touch and pads to whoever asked, so it is a USB
- * host's to start: BLE peers get no TWIN verbs. The motion stream goes out on
- * USB MIDI only, so a BLE peer has nothing to keep alive. */
-static void ble_companion_handle(const char *command, char *reply, size_t capacity) {
-    if (strncmp(command, "TWIN", 4) == 0 || strncmp(command, "MOTION ", 7) == 0) {
-        snprintf(reply, capacity, "ERR twin_usb_only\r\n"); return;
-    }
-    hil_control_companion_handle(command, reply, capacity);
-}
-
-void hil_control_ble_poll(void) {
-    crosspad::bleCompanionPoll(ble_companion_handle);
 }

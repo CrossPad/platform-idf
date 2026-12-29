@@ -8,24 +8,9 @@
 #include "esp_timer.h"
 #include "esp_lvgl_port.h"
 
-#include "crosspad-gui/theme/crosspad_theme.h"
+#include "crosspad-gui/twin/twin_mirror.h"
 
 static const char *TAG = "touch_trace";
-
-/* The gui has no "is a prompt open" call, so this looks for the prompt's
- * keyboard among the overlay layer's children and grandchildren. */
-bool touch_trace_text_entry_open(void)
-{
-    lv_obj_t *layer = crosspad_gui::getOverlayParent();
-    if (!layer) return false;
-    for (uint32_t i = 0, n = lv_obj_get_child_count(layer); i < n; ++i) {
-        lv_obj_t *c = lv_obj_get_child(layer, (int32_t)i);
-        if (lv_obj_check_type(c, &lv_keyboard_class)) return true;
-        for (uint32_t j = 0, m = lv_obj_get_child_count(c); j < m; ++j)
-            if (lv_obj_check_type(lv_obj_get_child(c, (int32_t)j), &lv_keyboard_class)) return true;
-    }
-    return false;
-}
 
 namespace {
 
@@ -176,7 +161,7 @@ void trace_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
 
     {
         const bool down = data->state == LV_INDEV_STATE_PRESSED;
-        if (down && !s_liveDown) s_liveBlocked = touch_trace_text_entry_open();
+        if (down && !s_liveDown) s_liveBlocked = twin_mirror_text_entry_open();
         if ((down || s_liveDown) && !s_liveBlocked) publish(data->point.x, data->point.y, down);
         s_liveDown = down;
     }

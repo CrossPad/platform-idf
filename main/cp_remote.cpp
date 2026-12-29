@@ -28,6 +28,8 @@
 #include "hil_control.h"
 #include "wifi_link.h"
 
+extern std::atomic<bool> g_sd_probed;   // main.cpp: the card was looked for at least once
+
 #if !defined(CONFIG_MQTT_EVENT_QUEUE_SIZE) || CONFIG_MQTT_EVENT_QUEUE_SIZE < 2
 #error "cp_remote needs CONFIG_MQTT_USE_CUSTOM_CONFIG=y and CONFIG_MQTT_EVENT_QUEUE_SIZE>=2 (esp-mqtt events raised by the sender task's publish while its own task posts)"
 #endif
@@ -412,6 +414,18 @@ static uint32_t supervise(void*) {
         teardown(St::Off);
         return 0;
     }
+    /* A walk of the card's kit files -- the boot scan, or the rescan of a card
+     * mounted later -- never runs beside the radio: newlib aborted on a FILE lock
+     * it could not allocate. The rescan waits for the radio to stop, and this
+     * lease alone never would: a card that came up late listed no kit for as long
+     * as the board stayed paired. Give the radio up until the list is read. */
+    if (!g_kit_scan_done.load() || !g_sd_probed.load()) {
+        s_reason = "kits";
+        s_retryAt = 0;
+        if (s_lease) teardown(St::Off);
+        else s_state = St::Off;
+        return 0;
+    }
     if (!s_lease) {
         if (now < s_retryAt) return 0;
         if (!wifi_link_acquire(kLease)) {
@@ -491,7 +505,7 @@ static bool verb_is(const char* cmd, const char* verb) {
     return strncmp(cmd, verb, n) == 0 && (cmd[n] == '\0' || cmd[n] == ' ');
 }
 
-/* The companion allowlist is what BLE and SysEx get from a hand-held phone; the
+/* The companion allowlist is what a host on the USB cable gets over SysEx; the
  * internet gets less (spec 3.5: no WiFi changes, no firmware upload, no file
  * writes, no bootloader, no USB drive mode). Of that allowlist only the WIFI_
  * verbs reach a WiFi change (SET, FORGET, FORGET_ALL, ENABLE; UP/DOWN/SCAN/PING

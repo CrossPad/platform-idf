@@ -16,6 +16,9 @@
 /// from now on is followed, and the one open now is the first.
 void song_sounds_start();
 
+/// Any task: the open song's kit or instrument is still to be loaded.
+bool song_sounds_pending();
+
 /// LVGL thread, from the kit load's finish: the open song takes the kit.
 void song_sounds_kit_loaded();
 

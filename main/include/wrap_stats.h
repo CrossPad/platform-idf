@@ -5,7 +5,7 @@
  * @file wrap_stats.h
  * @brief How often each linker wrap has been entered since boot (WRAP_STATS).
  *
- * The firmware replaces eight functions of IDF, TinyUSB and LVGL at link time
+ * The firmware replaces twelve functions of IDF, TinyUSB and LVGL at link time
  * (-Wl,--wrap in main/CMakeLists.txt). A wrap reaches only the callers the
  * linker sees: when an update of one of those libraries renames the function,
  * inlines it or moves its caller to another entry point, the build still
@@ -23,6 +23,10 @@
 
 #define WRAP_STATS_LIST(X)   \
     X(dcd_event_handler)     \
+    X(f_close)               \
+    X(f_open)                \
+    X(f_rename)              \
+    X(f_unlink)              \
     X(lv_malloc_core)        \
     X(lv_realloc_core)       \
     X(lv_free_core)          \

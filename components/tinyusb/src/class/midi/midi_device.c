@@ -27,6 +27,11 @@ TU_ATTR_WEAK void tud_midi_rx_cb(uint8_t itf) {
 //--------------------------------------------------------------------+
 // MACRO CONSTANT TYPEDEF
 //--------------------------------------------------------------------+
+/* CrossPad: 64 bytes, one packet, is what esp_tinyusb's tusb_config.h gives it.
+ * Files for a computer that follows (main/card_feed.cpp) need more, see README.md. */
+#undef CFG_TUD_MIDI_TX_BUFSIZE
+#define CFG_TUD_MIDI_TX_BUFSIZE 1024
+
 typedef struct {
   uint8_t rhport;
   uint8_t itf_num;
@@ -373,6 +378,11 @@ bool tud_midi_n_packet_write (uint8_t itf, const uint8_t packet[4]) {
   (void)tu_edpt_stream_write_xfer(ep_str);
 
   return true;
+}
+
+// CrossPad: room in the FIFO, in bytes
+uint32_t tud_midi_n_write_available(uint8_t itf) {
+  return tu_edpt_stream_write_available(&_midid_itf[itf].ep_stream.tx);
 }
 
 uint32_t tud_midi_n_packet_write_n(uint8_t itf, const uint8_t packets[], uint32_t n_packets) {
