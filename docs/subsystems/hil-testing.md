@@ -466,6 +466,14 @@ lost command is indistinguishable from a handler that ignored it.
   and invalidated pixels since the last read — two calls around an encoder
   burst price the redraw (kit selector, 2026-09-02: ~95 ms of software
   rendering per detent for ~30 k pixels, ~11 ms of flush wait).
+  `inv_px` counts every request to redraw, so an object told to redraw three
+  times before a frame counts three times; `flush_px` is what was drawn.
+- **`LVGL_SLOW` says why a frame was long**: one row per frame over 80 ms since
+  the last read (the last 24), `at_ms us cpu_us layout_us px areas full`. A
+  `cpu_us` close to `us` is drawing: look at `px` and `areas` (an area costs
+  1-2 ms before its first pixel), then at `LVGL_INV` for who asked. A `cpu_us`
+  far below `us` is a task above LVGL (priority 4) on core 0. `full=1`: more
+  than 32 changed areas in one frame, and LVGL redrew the whole screen.
 - **Every verb shares the main task's stack** (5 kB of internal RAM, under
   `hil_control_handle_cdc()`'s 1.2 kB frame, and a `snprintf()` is ~1 kB more).
   Over the edge is a panic, `task=main cause=65` (the stack-end watchpoint).

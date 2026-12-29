@@ -115,6 +115,15 @@ Each bullet is a decision with the measurement that forced it. The rule that fol
   ~3.8 ms each 30-row band takes over the SPI, and a screen redrawn whole every
   frame leaves nothing below it on core 0 any time -- a CDC verb took
   1.4 s. A tick's sleep a poll costs ~0.5 ms a band.
+- **LVGL keeps 32 changed areas a frame (`LV_INV_BUF_SIZE`); one more and it
+  redraws the whole screen**, 140-150 ms with the Sampler up. A widget made of
+  many small objects asks for one redraw around those it changed (crosspad-gui
+  `segment_meter.cpp`: a hit after silence lit more than 32 of its segments,
+  and every such hit was a full-screen frame; 142 -> 39 ms). And setting a
+  style or a text to the value it has redraws the object all the same: a
+  screen that repaints itself from its state compares first (crosspad-arrange
+  `arrange_seqs.cpp`, 250 -> 130 ms at worst with pads launching sequences).
+  `LVGL_SLOW` names both ([hil-testing](hil-testing.md)).
 - **Nothing slow on the LVGL thread.** `KitOrchestrator::changeKit()` parses the
   kit off the SD card — inline in the selector's event handler that is
   seconds of frozen UI and a task watchdog — so it runs inside

@@ -2718,6 +2718,11 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         }
         return true;
     }
+    if (strncmp(cmd, "LVGL_SLOW", 9) == 0) {
+        /* The frames over 80 ms, and what each spent its time on. */
+        lvgl_stats_slow_dump([](const char* l) { cdc_reply(l); });
+        return true;
+    }
     if (strncmp(cmd, "LVGL_STATS", 10) == 0) {
         /* Read-and-cleared like CDC_STATS: bracket a window with two reads. */
         char reply[240];
