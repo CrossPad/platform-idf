@@ -4,7 +4,7 @@
 #   ctest --test-dir main/tests/build --output-on-failure
 
 cmake_minimum_required(VERSION 3.14)
-project(crosspad-hil-text-tests CXX)
+project(crosspad-hil-text-tests C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -58,6 +58,32 @@ target_link_libraries(lv_async_safe_tests PRIVATE Catch2::Catch2WithMain)
 add_executable(midi_parser_tests test_midi_parser.cpp)
 target_include_directories(midi_parser_tests SYSTEM PRIVATE ${MAIN_DIR}/../components/arduino_midi_library/src)
 target_link_libraries(midi_parser_tests PRIVATE Catch2::Catch2WithMain)
+
+# USB MIDI out (components/midi_esp_tinyusb_transport) over the MIDI class of
+# the vendored TinyUSB, with a task switch at every memory access of that class.
+set(USB_MIDI_DIR ${MAIN_DIR}/../components/midi_esp_tinyusb_transport)
+set(TINYUSB_DIR ${MAIN_DIR}/../components/tinyusb/src)
+if(NOT MSVC)
+    add_executable(usb_midi_wedge_tests
+        test_usb_midi_wedge.cpp
+        ${USB_MIDI_DIR}/midi_esp_tinyusb_transport.cpp
+        ${TINYUSB_DIR}/class/midi/midi_device.c
+        ${TINYUSB_DIR}/common/tusb_fifo.c
+        ${TINYUSB_DIR}/tusb.c
+        fakes/fake_idf.cpp
+    )
+    # The sanitizer's calls, not its runtime: the test defines them.
+    set_source_files_properties(${TINYUSB_DIR}/class/midi/midi_device.c PROPERTIES
+        COMPILE_OPTIONS "-fsanitize=thread")
+    target_include_directories(usb_midi_wedge_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/tinyusb
+        ${TINYUSB_DIR}
+        ${CMAKE_CURRENT_SOURCE_DIR}/fakes
+        ${USB_MIDI_DIR}/include
+    )
+    target_include_directories(usb_midi_wedge_tests SYSTEM PRIVATE ${MAIN_DIR}/../components/arduino_midi_library/src)
+    target_link_libraries(usb_midi_wedge_tests PRIVATE Catch2::Catch2WithMain)
+endif()
 
 # The CDC line assembler (main/include/cdc_line.h), header-only.
 add_executable(cdc_line_tests test_cdc_line.cpp)
@@ -150,6 +176,9 @@ include(Catch)
 catch_discover_tests(hil_text_tests)
 catch_discover_tests(lv_async_safe_tests)
 catch_discover_tests(midi_parser_tests)
+if(NOT MSVC)
+    catch_discover_tests(usb_midi_wedge_tests)
+endif()
 catch_discover_tests(cdc_line_tests)
 catch_discover_tests(kit_pc_tests)
 catch_discover_tests(host_midi_tests)

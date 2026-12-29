@@ -8,6 +8,7 @@
 #include "midi_Namespace.h"
 #include "EspTinyUsbMidiPlatform.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 
 BEGIN_MIDI_NAMESPACE
 

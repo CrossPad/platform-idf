@@ -7,6 +7,8 @@
 #include "esp_check.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
 
 static const char* TAG = "ESP_TINYUSB_MIDI";
 /* USB MIDI packets that reached the TinyUSB FIFO whole vs. were dropped
@@ -16,6 +18,17 @@ std::atomic<uint32_t> g_usb_midi_tx_fail{0};
 /* Set when a send gave up on a full FIFO, cleared by the next one that fits:
  * the host is not reading MIDI IN, so do not wait for it. */
 static std::atomic<bool> s_host_deaf{false};
+
+/* TinyUSB's stream writer keeps one half-built event packet for all its
+ * callers and no lock around it. A task switch between reading and storing its
+ * index left the index past the packet's end, and from then on it took every
+ * byte, reported it written and sent nothing until the next enumeration. */
+static SemaphoreHandle_t stream_mutex()
+{
+    static StaticSemaphore_t buf;
+    static SemaphoreHandle_t m = xSemaphoreCreateMutexStatic(&buf);
+    return m;
+}
 
 BEGIN_MIDI_NAMESPACE
 
@@ -31,7 +44,10 @@ static bool device_packet_read(uint8_t packet[4])
 
 static uint32_t device_stream_write(const uint8_t *data, uint32_t length)
 {
-    return tud_midi_stream_write(0, data, length);
+    xSemaphoreTake(stream_mutex(), portMAX_DELAY);
+    const uint32_t n = tud_midi_stream_write(0, data, length);
+    xSemaphoreGive(stream_mutex());
+    return n;
 }
 
 static const EspTinyUsbMidiTransport::Backend s_device_backend = {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Host stand-in for the FreeRTOS subset main/lv_async_safe.cpp uses.
+// Host stand-in for the FreeRTOS subset the host tests' sources use.
 #pragma once
 #include <cstdint>
 

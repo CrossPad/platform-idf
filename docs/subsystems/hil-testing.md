@@ -324,7 +324,10 @@ MIDI_TRS [TYPE A|B|SKEW n|FLIP seg N|RESET|ROUTE r0 r1|ROUTE SAVED]
             # counters (docs/subsystems/trs-midi.md); scenario midi_trs_loop
 MIDI_LOOP [CAPTURE 0|1|SEND count rate|STOP]
             # the ESP's end of the loop test: numbered note-ons sent / counted in order
-PAD_STATS   # + stm= (presses parsed) at= (pressure samples) rxmsg= uart_ovf= sbuf_drop= usb_tx= usb_drop=
+PAD_STATS   # + stm= (presses parsed) at= (pressure samples) rxmsg= uart_ovf= sbuf_drop= usb_tx= usb_drop= usb_sent=
+            #   usb_tx= went into TinyUSB's FIFO, usb_sent= bytes the host took out of it. Both grow and a
+            #   program hears nothing: the host lost its input, not the board. usb_tx= alone grows with usb_drop=0
+            #   for longer than the FIFO holds (256 notes): the board
 SMPL_PEAK   # + rt_max_us= (longest render call) noblock= underrun= (engine error reports)
             #   rt_busy_max_us= (whole pass, I2S waits excluded; read-and-clear, its own copy) overruns=
 SMPL_LAST   # + opens/reads/closes per task, defer= (RT hand-offs), evict=, lat_us pad→engine last/avg/max

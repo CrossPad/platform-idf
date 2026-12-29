@@ -5,3 +5,4 @@
 typedef void (*TaskFunction_t)(void *);
 typedef void *TaskHandle_t;
 TickType_t xTaskGetTickCount(void);
+void vTaskDelay(TickType_t ticks);

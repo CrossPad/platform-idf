@@ -57,6 +57,9 @@ typedef struct {
 
 static midid_interface_t _midid_itf[CFG_TUD_MIDI];
 
+// CrossPad: bytes of event packets the host took, over every enumeration since boot
+static volatile uint32_t _midid_sent_bytes[CFG_TUD_MIDI];
+
   #if CFG_TUD_EDPT_DEDICATED_HWFIFO == 0
 // Endpoint Transfer buffer: not used if dedicated hw FIFO is available
 typedef struct {
@@ -385,6 +388,11 @@ uint32_t tud_midi_n_write_available(uint8_t itf) {
   return tu_edpt_stream_write_available(&_midid_itf[itf].ep_stream.tx);
 }
 
+// CrossPad: what the host took, in bytes
+uint32_t tud_midi_n_sent_bytes(uint8_t itf) {
+  return _midid_sent_bytes[itf];
+}
+
 uint32_t tud_midi_n_packet_write_n(uint8_t itf, const uint8_t packets[], uint32_t n_packets) {
   midid_interface_t *p_midi = &_midid_itf[itf];
   tu_edpt_stream_t  *ep_str = &p_midi->ep_stream.tx;
@@ -558,6 +566,7 @@ bool midid_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint32
     }
     tu_edpt_stream_read_xfer(ep_st_rx);         // prepare for next data
   } else if (ep_addr == ep_st_tx->ep_addr && result == XFER_RESULT_SUCCESS) {
+    _midid_sent_bytes[idx] += xferred_bytes; // CrossPad
     // sent complete: try to send more if possible
     if (0 == tu_edpt_stream_write_xfer(ep_st_tx)) {
       // If there is no data left, a ZLP should be sent if needed

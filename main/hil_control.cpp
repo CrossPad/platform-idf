@@ -161,6 +161,7 @@ extern std::atomic<uint32_t> g_stm_uart_ovf;      /* stm32_uart.cpp */
 extern std::atomic<uint32_t> g_stm_sbuf_drop;     /* EspStm32MidiTransport.cpp */
 extern std::atomic<uint32_t> g_usb_midi_tx_ok;    /* midi_esp_tinyusb_transport.cpp */
 extern std::atomic<uint32_t> g_usb_midi_tx_fail;
+static uint32_t s_usb_midi_sent_base;             /* tud_midi_n_sent_bytes() at PAD_STATS_RESET */
 
 /* Serialises cdc_reply(). Two tasks write the same FIFO: the CDC drain loop
  * and PITCHED_BENCH's own task, which emits a row per measurement while the
@@ -1268,10 +1269,10 @@ static void handle_pad_stats(void)
 {
     /* Every stage a pad hit crosses here, so a missing burst can be placed:
      * STM link → parsed presses → sampler → USB MIDI. */
-    char reply[200];
+    char reply[256];
     snprintf(reply, sizeof(reply),
              "PADSTATS: press=%u release=%u inj_drop=%u played=%u last=%u:%u freeslots=%d stm=%u at=%u rxmsg=%u "
-             "uart_ovf=%u sbuf_drop=%u usb_tx=%u usb_drop=%u\r\n",
+             "uart_ovf=%u sbuf_drop=%u usb_tx=%u usb_drop=%u usb_sent=%u\r\n",
              (unsigned)g_hil_pad_press_count.load(),
              (unsigned)g_hil_pad_release_count.load(),
              (unsigned)g_hil_pad_inject_drop.load(),
@@ -1284,7 +1285,8 @@ static void handle_pad_stats(void)
              (unsigned)g_stm_uart_ovf.load(),
              (unsigned)g_stm_sbuf_drop.load(),
              (unsigned)g_usb_midi_tx_ok.load(),
-             (unsigned)g_usb_midi_tx_fail.load());
+             (unsigned)g_usb_midi_tx_fail.load(),
+             (unsigned)(tud_midi_n_sent_bytes(0) - s_usb_midi_sent_base));
     cdc_reply(reply);
 }
 
@@ -2971,6 +2973,7 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         g_stm_sbuf_drop = 0;
         g_usb_midi_tx_ok = 0;
         g_usb_midi_tx_fail = 0;
+        s_usb_midi_sent_base = tud_midi_n_sent_bytes(0);
         stm32_get_rx_msg_count(true);
         g_note_lat_last_us = 0; g_note_lat_max_us = 0; g_note_lat_count = 0; g_note_lat_sum_us = 0;
         cdc_reply("OK\r\n");
