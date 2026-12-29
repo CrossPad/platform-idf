@@ -76,6 +76,9 @@ struct Target {
     const char* blocker;   ///< then: the kit to be started once first, it is in the other slot; null: no slot can be written
 };
 Target installTarget(const crosspad::FwSlotInfo slots[2], uint8_t lastGood, const char* kit);
+/// Where a download from "Get more apps" goes: an empty slot, so that a press
+/// starts it; 0: it stays on the card, and what waits in a slot is left there.
+char downloadSlot(const crosspad::FwSlotInfo slots[2], uint8_t lastGood, const char* kit);
 /// The same rules for a slot somebody named.
 bool mayInstall(const crosspad::FwSlotInfo slots[2], uint8_t lastGood, const char* kit, char slot);
 

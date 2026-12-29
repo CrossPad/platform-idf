@@ -100,7 +100,9 @@ firmware is answered in `launcher/main/hosts.cpp` (`net_host`, `fw_host`), as `m
 - One row for each kit, and a row starts what it shows, by the countdown too. A version that was rolled back is
   offered on the options page only. A firmware on the card is installed first, then started.
 - An install goes to a slot that is not `last_good`. A game is refused one that holds the only main firmware
-  (`fw_main_kit.h`): with a game as `last_good`, that firmware has to be started once first. The Store downloads to the card and touches no slot; the Updates page installs.
+  (`fw_main_kit.h`): with a game as `last_good`, that firmware has to be started once first.
+  "Get more apps" downloads into an empty slot, where a press starts it; with none it stays on the card and a press
+  installs and starts it (`downloadSlot()`). The Updates page installs.
 - A firmware that came over USB has no state in the registry; `holdsImage()` goes by what is in the slot.
 - **A firmware without the mark takes the board for good, so only a press starts it** (`wayBack()` in `home_model.cpp`).
   There is no question: the page shows how to come back for 1.5 s (`kNoteMs`), then it starts:

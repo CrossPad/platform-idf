@@ -327,6 +327,18 @@ TEST_CASE("where a package is written") {
         const FwSlotInfo d[2] = {slot('A', FwSlotState::Confirmed, "launcher", "0.1"), doom};
         CHECK(installTarget(d, kNoSlot, "reps").slot == 'A');
     }
+    SECTION("a download: an empty slot only, what waits in one stays") {
+        const FwSlotInfo first[2] = {studio, empty('B')};
+        CHECK(downloadSlot(first, 0, "pong") == 'B');
+        const FwSlotInfo waits[2] = {studio, slot('B', FwSlotState::Installed, "pong", "1.0.0")};
+        CHECK(downloadSlot(waits, 0, "doom") == 0);
+        const FwSlotInfo used[2] = {studio, doom};
+        CHECK(downloadSlot(used, 0, "pong") == 0);
+        const FwSlotInfo usb[2] = {studio, slot('B', FwSlotState::Empty, "minimal", "1.0.0")};
+        CHECK(downloadSlot(usb, 0, "pong") == 0);   // came over USB: no state, but it is there
+        const FwSlotInfo gameLast[2] = {doom, empty('B')};
+        CHECK(downloadSlot(gameLast, 1, "pong") == 0);   // B is the one to fall back to
+    }
     SECTION("not the slot that runs") {
         FwSlotInfo s[2] = {studio, doom};
         s[1].running = true;

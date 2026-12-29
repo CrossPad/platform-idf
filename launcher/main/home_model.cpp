@@ -279,6 +279,11 @@ Target installTarget(const FwSlotInfo slots[2], uint8_t lastGood, const char* ki
     return best;
 }
 
+char downloadSlot(const FwSlotInfo slots[2], uint8_t lastGood, const char* kit) {
+    const char slot = installTarget(slots, lastGood, kit).slot;   // an empty one before any other
+    return slot && !holdsImage(slots[slot - 'A']) ? slot : 0;
+}
+
 size_t storeRows(const crosspad::FwStore& store, const LauncherFw* fw, size_t count, crosspad::FwKitIsBeta isBeta,
                  StoreRow* out, size_t cap) {
     uint8_t order[crosspad::kFwCatalogKits];

@@ -14,6 +14,7 @@
 #include "lvgl.h"
 
 #include "NvsSettingsStore.hpp"
+#include "crosspad-gui/fw/fw_views_common.h"
 #include "crosspad-gui/launcher/launcher_download.h"
 #include "crosspad-gui/launcher/launcher_home.h"
 #include "crosspad-gui/launcher/launcher_net.h"
@@ -109,7 +110,11 @@ struct Ui {
     uint32_t startAt = 0;
 
     Option options[kOptionsMax];
-    struct { char kit[crosspad::kFwKitMax], version[crosspad::kFwPkgVersionMax]; } store[crosspad::kFwCatalogKits];   ///< the page's rows
+    struct {
+        char kit[crosspad::kFwKitMax], version[crosspad::kFwPkgVersionMax];
+        char sub[64];
+        LauncherFw icon;
+    } store[crosspad::kFwCatalogKits];   ///< the rows of "Get more apps"
 
     LauncherUpdateInfo info;     ///< as the page has it
     char infoChecked[32] = "", infoNote[64] = "";
@@ -649,8 +654,7 @@ void store_pressed(void *user)
     copy(fw.id, row.kit);
     launcher_pages_close();   // it ends on the home, not on a list that still offers it
     fw_slots_get(s->slots);
-    // Into the slot at once, so that a press starts it; without one that may be written it waits on the card.
-    download(fw, row.version, launcher::installTarget(s->slots, s->lastGood, fw.id).slot != 0, false);
+    download(fw, row.version, launcher::downloadSlot(s->slots, s->lastGood, fw.id) != 0, false);
 }
 
 void on_store(void *)
@@ -659,15 +663,30 @@ void on_store(void *)
     launcher::StoreRow found[crosspad::kFwCatalogKits];
     const size_t n = store ? launcher::storeRows(*store, s->fw, s->count, is_beta, found, crosspad::kFwCatalogKits) : 0;
     LauncherRow rows[crosspad::kFwCatalogKits];
+    bool community = false;
     for (size_t i = 0; i < n; ++i) {
         const crosspad::FwStoreKit &k = store->kits[found[i].kit];
+        const crosspad::FwStoreVersion &v = k.versions[found[i].version];
+        auto &row = s->store[i];
+        copy(row.kit, k.kit);
+        copy(row.version, v.version);
+        row.icon = made_up(k.displayName);
+        copy(row.icon.id, k.kit);            // of the icons a check left on the card
+        copy(row.icon.version, v.version);
+        char size[16];
+        fw_format_mb(v.bytes, size, sizeof(size));
+        const bool theirs = k.tier == crosspad::FwTier::Community;   // they come last, and say whose they are
+        if (theirs && k.author[0]) snprintf(row.sub, sizeof(row.sub), "%s  -  %s", k.author, size);
+        else copy(row.sub, size);
         rows[i].text = k.displayName;
-        rows[i].value = k.versions[found[i].version].version;
-        rows[i].sub = k.tier == crosspad::FwTier::Community ? "Community" : k.author;
+        rows[i].value = row.version;
+        rows[i].sub = row.sub;
+        rows[i].icon = &row.icon;
+        rows[i].hint = "Press: download";
+        if (!i || theirs != community) rows[i].heading = theirs ? "From the community" : "From CrossPad";
+        community = theirs;
         rows[i].pressed = store_pressed;
         rows[i].user = (void *)(uintptr_t)i;
-        copy(s->store[i].kit, k.kit);
-        copy(s->store[i].version, k.versions[found[i].version].version);
     }
     const LauncherFw title = made_up("Get more apps");
     if (n) return launcher_options_open(title, rows, n);

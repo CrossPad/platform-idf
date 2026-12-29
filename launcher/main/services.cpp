@@ -42,7 +42,7 @@ static uint32_t card_job(void *)
 {
     static uint32_t wait = 1000;
     if (bsp_sdcard_mount() != ESP_OK) return wait = wait < 15000 ? wait * 2 : 30000;
-    ESP_LOGI(TAG, "the card is there now");
+    ESP_LOGW(TAG, "the card is there now");   // W: the launcher is built without I
     status.sdCardDetected = true;   // the home reads the library again
     bsp_worker_remove(s_cardJob);
     return 0;
