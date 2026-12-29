@@ -453,6 +453,37 @@ def device() -> dict | None:
     return devices[0] if devices else None
 
 
+def lease_report(status: dict | None, device_id: str | None,
+                 holder: str | None) -> tuple[bool | None, str, str]:
+    """`crosspad-hil --json bench status` as one check line: which lease table
+    this session reads and who holds the board. (ok, detail, fix)."""
+    if not status:
+        return None, "crosspad-hil gave no bench status", ""
+    err = status.get("error")
+    if err:
+        return False, f"{err.get('code')}: {err.get('message')}", err.get("hint") or ""
+    path = status.get("path", "?")
+    shared = status.get("shared")
+    kind = "" if shared is None else (" (shared)" if shared else " (this user's own)")
+    table = f"table {path}{kind}"
+    claim = "tools/bench.py hil bench claim \"<what, how long>\" --holder <session>, then " \
+            "export CROSSPAD_BENCH_HOLDER=<session>"
+    for lease in (status.get("other_table") or {}).get("leases") or []:
+        if lease.get("device") == device_id and lease.get("holder") != holder:
+            return (False, f"{table}; claimed by {lease.get('holder')} to "
+                    f"{lease.get('expires_at')} in {status['other_table'].get('path')}",
+                    "a session that does not use the shared table holds the board: wait for "
+                    "it or restart it; board commands are refused meanwhile")
+    dev = next((d for d in status.get("devices") or [] if d.get("device") == device_id), {})
+    lease = dev.get("lease")
+    if lease is None:
+        return True, f"{table}; free", ""
+    if lease.get("holder") == holder:
+        return True, f"{table}; held by you ({holder}) to {lease.get('expires_at')}", ""
+    return (False, f"{table}; claimed by {lease.get('holder')} ({lease.get('purpose', '')}) "
+            f"to {lease.get('expires_at')}", claim)
+
+
 def tty_state(path: str) -> dict | None:
     """The port's saved VMIN and PARMRK, read with DTR/RTS held low so the peek
     itself cannot reset the board. None where it cannot be read (not Linux, no tty)."""
@@ -562,6 +593,14 @@ def cmd_check(_args) -> int:
     dev = device()
     if dev is None:
         say(False, "device", "no CrossPad on USB", "check the cable / power the board")
+        return EXIT_BENCH
+    # Before any verb: a board somebody else holds, or a lease table this
+    # session cannot read, answers every check below as "no reply".
+    _, _, status = hil("bench", "status", "--history", "0", json_out=True)
+    ok, detail, fix = lease_report(status, dev.get("id"),
+                                   os.environ.get("CROSSPAD_BENCH_HOLDER") or None)
+    say(ok, "bench lease", detail, fix)
+    if ok is False:
         return EXIT_BENCH
     mode = dev.get("usb_mode")
     in_audio = mode == "audio"

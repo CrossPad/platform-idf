@@ -143,7 +143,6 @@ extern "C" void     audio_mixer_prof_enable(bool on, void *mixer);
 extern "C" void     audio_mixer_prof_read(void *mixer, char *out, uint32_t cap);
 #include "indev/encoder_hil.h"
 #include "EspBleMidi.hpp"
-#include "BleCompanion.hpp"
 #include "processMIDI.hpp"
 #include "esp_heap_caps.h"
 #include "performance_monitor.h"
@@ -553,7 +552,7 @@ static void handle_settings_reset(void)
 
 /* USB transfer mode: the SD card as a USB drive. Entering and leaving are both
  * reboots (usb_transfer.h), so the reply goes out first and the restart waits
- * for it. Deliberately CDC-only — there is no SysEx or BLE way in, because
+ * for it. Deliberately CDC-only — there is no SysEx way in, because
  * handing a host the storage must need the user at the device. */
 static const char *usb_msc_state_name(usb_transfer_state_t state)
 {
@@ -601,7 +600,7 @@ static void handle_usb_msc(const char *args)
 
 /* Network mode (net_mode.h): entering and leaving are both restarts, so the
  * reply goes out first and the restart waits for it. CDC-only like USB_MSC —
- * the companion allow-list has no NET_ entry, so there is no SysEx or BLE way
+ * the companion allow-list has no NET_ entry, so there is no SysEx way
  * in. From transfer mode it is refused: the host may still be writing. */
 static constexpr const char *kNetModeUsage = "ERR NET_MODE 0|1 [TAB=wifi|store|updates]\r\n";
 
@@ -1651,7 +1650,7 @@ static void handle_ble_devices(void)
 /* ── Heavy verbs, off the CDC task ────────────────────────────────────
  *
  * The CDC drain loop (main task, 5 kB stack) is also where the WiFi remote,
- * BLE companion and SysEx companion commands run. It validates, hands work
+ * and SysEx companion commands run. It validates, hands work
  * to the owner and answers; it does not do the work. A verb whose result
  * takes longer than a few ms either answers at once and leaves the result to
  * a status verb, or -- where the reply *is* the result and a host already
@@ -3787,8 +3786,8 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
          * counts since boot, nothing set or cleared. */
         strcmp(command, "WRAP_STATS") == 0 ||
         /* Per-channel peaks, routes and mutes: which channel carries what is
-         * on an output, in the USB audio profile (over the WiFi remote or
-         * BLE -- the listing is longer than a SysEx reply). Read-only. */
+         * on an output, in the USB audio profile (over the WiFi
+         * remote -- the listing is longer than a SysEx reply). Read-only. */
         strcmp(command, "MIX_LVL") == 0 ||
         /* The same argument, for the three the first pass left out. A report
          * of "everything stutters in the audio profile" cannot be chased with
@@ -3821,7 +3820,7 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
         strcmp(command, "APP_SHA") == 0 || strcmp(command, "APP_VERSIONS") == 0 ||
         /* The read-only forms only, matched whole: `RT_PROF 1` starts the
          * render profiler and `SMPL_POLY n` changes the engine's voice caps,
-         * and a prefix match let both through from BLE, SysEx and the WiFi
+         * and a prefix match let both through from SysEx and the WiFi
          * remote. */
         strcmp(command, "RT_PROF") == 0 || strcmp(command, "SMPL_POLY") == 0 ||
         /* Settings -> Audio -> Buffer, read or chosen: the latency a DAW on
@@ -3838,7 +3837,7 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
         strncmp(command, "HOST_INFO", 9) == 0 || strncmp(command, "FW_LATEST", 9) == 0 ||
         strcmp(command, "FW_UPD_STATUS") == 0 || strcmp(command, "FW_CATALOG") == 0 ||
         /* Start a catalog check: answers OK at once and leases WiFi on the job
-         * task, so it is safe from SysEx/BLE/the WiFi remote. Exact
+         * task, so it is safe from SysEx and the WiFi remote. Exact
          * match: it takes no arguments. FW_DOWNLOAD stays CDC-only. */
         strcmp(command, "FW_CHECK") == 0 ||
         strncmp(command, "FW_CATALOG ", 11) == 0 || strcmp(command, "ACCT_STATUS") == 0 ||
@@ -3850,10 +3849,9 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
     if (!allowed) { snprintf(reply, capacity, "ERR unsupported_companion_command\r\n"); return; }
     /* WiFi verbs CDC serves alone. SCAN and PING answer from a task of their
      * own, and the companion mailbox is filled before this handler returns.
-     * UP and DOWN are the host's lease: over BLE the radio stops BLE right
-     * after the reply, so the peer could never send the DOWN, and the radio
-     * would stay up with BLE off until a reboot. Matched by verb name, the
-     * way wifi_verbs_handle() reads it, so arguments do not slip past. */
+     * UP and DOWN are a host's lease, and a host that leaves without the DOWN
+     * keeps the radio up and BLE off until a reboot. Matched by verb name,
+     * the way wifi_verbs_handle() reads it, so arguments do not slip past. */
     static const char *const kCdcOnlyWifi[] = {"WIFI_SCAN", "WIFI_PING", "WIFI_UP", "WIFI_DOWN"};
     for (const char *verb : kCdcOnlyWifi) {
         const size_t n = strlen(verb);
@@ -3874,18 +3872,4 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
     companionReplyTask.store(nullptr);
     companionReplyBuffer = nullptr;
     if (!handled || !reply[0]) snprintf(reply, capacity, "ERR unsupported_companion_command\r\n");
-}
-
-/* The browser twin mirrors touch and pads to whoever asked, so it is a USB
- * host's to start: BLE peers get no TWIN verbs. The motion stream goes out on
- * USB MIDI only, so a BLE peer has nothing to keep alive. */
-static void ble_companion_handle(const char *command, char *reply, size_t capacity) {
-    if (strncmp(command, "TWIN", 4) == 0 || strncmp(command, "MOTION ", 7) == 0) {
-        snprintf(reply, capacity, "ERR twin_usb_only\r\n"); return;
-    }
-    hil_control_companion_handle(command, reply, capacity);
-}
-
-void hil_control_ble_poll(void) {
-    crosspad::bleCompanionPoll(ble_companion_handle);
 }
