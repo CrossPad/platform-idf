@@ -602,6 +602,15 @@ shows them by those names: Settings -> Audio, the first rows of the Mixer's OUT
 drawer (crosspad-gui 2.11.5). `IGuiPlatform::setSpeakerVolume` /
 `setHeadphoneVolume` are the Speakers and Line out levels (IdfGuiPlatform).
 
+**On battery the speakers stop at 94.** Their amp and the pad LEDs run straight
+from the battery rail, so without a charger (`REG_CHG_FLAG_PG`, read once a
+second) `output_levels_on_battery()` gives the codec at most
+`kBatterySpeakerMax` (`BatteryLimits.hpp`): two codec steps, about 3 dB, under
+the top. The kept level and every control keep their number, the jacks are not
+limited, and the charger brings the full level back. `OUTVOL 2` writes past
+the limit until the next change. The pads' share is in
+[display-brightness.md](display-brightness.md#the-pads-on-battery).
+
 The Founders firmware (tag `first-release-2026-10-31`) gave the codec Line
 out's level x 56 / 100; from 52177eb it gets it 1:1. On the first boot after
 an update from that firmware (the other OTA slot holds its image),
