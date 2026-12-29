@@ -138,8 +138,8 @@ def stream(ser, data, label, final_ok, final_err):
             return resp
         # anything else is noise from the console or a stale line
 
-    # Everything is on the device; the commit (CRC check, flash erase+write and
-    # read-back verify, or the file rename) still has to finish.
+    # Everything is on the device; the commit (CRC check, the first page and
+    # the read-back verify, or the file rename) still has to finish.
     print()
     ser.timeout = 180
     while True:
@@ -177,7 +177,7 @@ def cmd_assets(ser, args):
     if resp != 'ASSETS_READY':
         raise DeviceError(resp)
 
-    print("Device ready. Streaming (nothing is erased until the CRC matches)...")
+    print("Device ready. Streaming (the old assets are erased now; keep the cable in)...")
     stream(ser, image, 'Assets', 'ASSETS_OK', 'ASSETS_ERROR')
     print("Assets written and verified. The device is restarting.")
     return EXIT_OK

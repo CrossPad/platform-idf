@@ -50,9 +50,34 @@ Master's driver was rewritten, holds both directions, and ships `audio_host`
   44.1 lost its low values, the host kept the last high one and sent 44160
   frames a second to a device measuring 44100, whose ring overflowed.
 
+- **The MIDI device's TX FIFO** (`src/class/midi/midi_device.c`): 1024 bytes
+  instead of the 64 that `esp_tinyusb`'s `tusb_config.h` hard-codes, and
+  `tud_midi_n_write_available()` says how much of it is free. The card channel
+  (`main/card_feed.cpp`) fills it with ready USB packets: 418 kB/s, 49 with 64
+  bytes. 4096 was no faster and delayed the notes behind it.
+
+- **The progress of a READ10/WRITE10** (`src/class/msc/msc_device.c`,
+  `tud_msc_rdwr10_progress()`): the callbacks get one piece at a time and not
+  the length of the command it belongs to. `main/msc_card_io.cpp` needs it to
+  answer the host only once the card has taken the last piece.
+
+- **The buffer of a READ10/WRITE10** (same file, `tud_msc_set_rdwr10_buffer()`):
+  `CFG_TUD_MSC_EP_BUFSIZE` is static and costs its size in every profile, and
+  the next piece could not be received while the card wrote this one out of it.
+  Transfer mode gives the data stage a buffer of its own for every piece.
+  Commands, replies and status stay in the driver's buffer.
+
+- **DMA transfers longer than the packet counter**
+  (`src/portable/synopsys/dwc2/dcd_dwc2.c`, `dma_next_chunk()`): the S3's core
+  counts a transfer's packets in 7 bits (GHWCFG3), 127 packets or 8128 bytes at
+  full speed. Upstream arms a longer transfer whole: it ends early on the wire,
+  is reported complete, and the host waits for the rest. The patch splits it and
+  arms the next chunk from the interrupt that ends the one before. Disabling or
+  closing the endpoint drops the chunks left (`dma_drop_chunks()`).
+
 ## Moving the pin
 
-1. Copy upstream `src/` over `src/`, prune it as above, re-apply the four patches.
+1. Copy upstream `src/` over `src/`, prune it as above, re-apply the patches.
 2. Update the commit here and the source list in `CMakeLists.txt`.
 3. Prove the device profiles again on Linux, macOS and Windows (smoke,
    `usb_mode_cycle`, `audio_loopback`, `latency`, a long UAC stream), and the

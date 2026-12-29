@@ -7,7 +7,6 @@ if(IDF_TARGET STREQUAL "esp32s3")
         "UsbAudioPort.cpp"
         "PitchedKitPort.cpp"    # reads the SD card through the BSP mount
         "SamplerEnginePort.cpp" # the native streaming sampler: arena pages, card reads, the node
-        "SongEnginePort.cpp"    # audio song: bounce to the card, clips from it
         "SampleToolsPort.cpp"   # recorder and slicer: takes, audition, kits from a loop
         "SamplerPlatformPort.cpp" # the sampler app's callbacks: playback, pad reloads, waveforms
         "InputGainPort.cpp"     # the inputs' preamp: MicAmp PGA, then digital
@@ -23,9 +22,15 @@ if(IDF_TARGET STREQUAL "esp32s3")
     # resolved before Kconfig is, so the require itself stays unconditional.
     set(PLATFORM_BSP_REQUIRES crosspad stm32_hal ml_sample_stream_player_lib espressif__esp-dsp)
     set(PLATFORM_P4_REQUIRES "")
-    set(PLATFORM_HAS_SONG_ENGINE 1)
-    # Live's empty Set, 9 kB gzipped, that a song export is built from
-    set(PLATFORM_S3_EMBED "../crosspad-core/data/live12_set.xml.gz")
+    if(DEFINED CROSSPAD_FW_SONG_ENGINE AND NOT CROSSPAD_FW_SONG_ENGINE)   # a kit without Arrange ("song_engine": false)
+        set(PLATFORM_HAS_SONG_ENGINE 0)
+        set(PLATFORM_S3_EMBED "")
+    else()
+        set(PLATFORM_HAS_SONG_ENGINE 1)
+        list(APPEND PLATFORM_S3_SRCS "SongEnginePort.cpp")   # audio song: bounce to the card, clips from it
+        # Live's empty Set, 9 kB gzipped, that a song export is built from
+        set(PLATFORM_S3_EMBED "../crosspad-core/data/live12_set.xml.gz")
+    endif()
 else()
     set(PLATFORM_S3_SRCS "")
     set(PLATFORM_S3_EMBED "")
@@ -73,4 +78,4 @@ idf_component_register(
 
 # The song engine is built only where the SD card and PSRAM rings are (the
 # S3 list above); the render calls into it only there.
-target_compile_definitions(${COMPONENT_LIB} PRIVATE CROSSPAD_HAS_SONG_ENGINE=${PLATFORM_HAS_SONG_ENGINE})
+target_compile_definitions(${COMPONENT_LIB} PUBLIC CROSSPAD_HAS_SONG_ENGINE=${PLATFORM_HAS_SONG_ENGINE})
