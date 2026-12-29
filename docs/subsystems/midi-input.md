@@ -268,8 +268,8 @@ Over CDC they are 0..255.
   profile, which has no CDC, the LED side still works (SysEx `0x1D 0x0D-0x0F`)
   and the shipped CC defaults still ride levels, but the map itself cannot be
   pointed at a different target there. Adding `MIDI_CC` and `LED_HOST` to the
-  companion allowlist (`main/companion_sysex.cpp`, over SysEx `0x1F` on USB MIDI
-  or BLE) is the next step, and `MIDI_CC STATUS`/`LEDHOST:` print `job=` and
+  companion allowlist (`main/companion_sysex.cpp`, over SysEx `0x1F` on USB
+  MIDI) is the next step, and `MIDI_CC STATUS`/`LEDHOST:` print `job=` and
   `mixer=` so a missing verb or a missing job is visible rather than silent.
 - **The echo is a second transmitter on the same wire.** A host that learns by
   ear, or a DAW template that maps a CC to a fader *and* keeps its own value, can be
