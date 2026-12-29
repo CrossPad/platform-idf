@@ -11,7 +11,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "sdmmc_cmd.h"
+#include "include/msc_card_io.h"
 #include "tusb.h"
 
 static const char *TAG = "usb_transfer";
@@ -86,6 +86,7 @@ esp_err_t usb_transfer_storage_attach(void)
 
     ESP_LOGI(TAG, "SD card exposed over USB: %llu MB",
              (unsigned long long)((uint64_t)s_card->csd.capacity * sector_size() >> 20));
+    msc_card_io_start(s_card, tud_msc_set_rdwr10_buffer);
     return ESP_OK;
 }
 
@@ -131,8 +132,8 @@ void usb_transfer_get_status(usb_transfer_status_t *out)
  * drops tusb_msc_storage.c from the build and these strong definitions
  * override the weak defaults instead.
  *
- * All of them run on the TinyUSB task. The card I/O is synchronous: this is
- * the only task touching the card for the whole of a transfer boot. */
+ * All of them run on the TinyUSB task. The card itself is worked by the task
+ * in msc_card_io.cpp, and by nothing else for the whole of a transfer boot. */
 extern "C" {
 
 void tud_msc_inquiry_cb(uint8_t lun, uint8_t vendor_id[8], uint8_t product_id[16], uint8_t product_rev[4])
@@ -173,10 +174,12 @@ int32_t tud_msc_read10_cb(uint8_t lun, uint32_t lba, uint32_t offset, void *buff
 {
     (void)lun;
     const uint32_t sec = sector_size();
-    /* CFG_TUD_MSC_EP_BUFSIZE is a whole number of sectors, so the class driver
+    /* The transfer buffer is a whole number of sectors, so the class driver
      * never splits one: an offset here would mean a configuration change. */
     if (!s_card || offset != 0 || sec == 0 || bufsize % sec != 0) return -1;
-    if (sdmmc_read_sectors(s_card, buffer, lba, bufsize / sec) != ESP_OK) return -1;
+    uint32_t done, total;
+    tud_msc_rdwr10_progress(&done, &total);
+    if (msc_card_io_read(lba, buffer, bufsize / sec, done, total) != ESP_OK) return -1;
     s_readSectors.fetch_add(bufsize / sec, std::memory_order_relaxed);
     return (int32_t)bufsize;
 }
@@ -186,7 +189,9 @@ int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, uint8_t *
     (void)lun;
     const uint32_t sec = sector_size();
     if (!s_card || offset != 0 || sec == 0 || bufsize % sec != 0) return -1;
-    if (sdmmc_write_sectors(s_card, buffer, lba, bufsize / sec) != ESP_OK) return -1;
+    uint32_t done, total;
+    tud_msc_rdwr10_progress(&done, &total);
+    if (msc_card_io_write(lba, buffer, bufsize / sec, done, total) != ESP_OK) return -1;
     s_writeSectors.fetch_add(bufsize / sec, std::memory_order_relaxed);
     s_lastWriteUs.store(esp_timer_get_time(), std::memory_order_relaxed);
     s_ejected.store(false, std::memory_order_relaxed);

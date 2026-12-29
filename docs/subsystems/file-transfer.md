@@ -7,8 +7,10 @@
 Device `main/file_transfer.cpp`, host `tools/fs_transfer.py`
 (`assets | roots | ls | push | pull | rm | mkdir`), mounts `/assets`, `/spiflash`,
 `/sdcard` only. Framing is a mode switch for an announced byte count, decided in
-`cdc_dispatch_lines()` beside OTA. The assets image is staged whole in PSRAM and
-CRC-checked before the erase. All filesystem work runs on `fx_worker` (5 kB
+`cdc_dispatch_lines()` beside OTA. The assets image is streamed straight into
+flash: the partition is erased when the first chunk arrives and the CRC is
+checked after the last, so a failed stream leaves `/assets` empty until the
+next good one. All filesystem work runs on `fx_worker` (5 kB
 **internal** stack — under BLE it cannot be created and verbs answer
 `FS_ERR no_worker …`; `BLE_STOP` first). Chunk size 4096 on both ends, fixed.
 Test: `crosspad-hil run fs_transfer [--assets build_v2/assets.bin]`.
@@ -84,22 +86,37 @@ answers. `FS_PUT` flips the framing *synchronously* and posts the open, so the
 framing never depends on when the worker gets scheduled; a failed open puts it
 back and answers `FS_ERR open_<errno>`.
 
-**The assets image is staged whole in PSRAM and CRC-checked before anything is
-erased**, then written, then read back and CRC-checked again. A stream that
-dies halfway costs nothing at all; only a power loss inside the erase+write
-window (~10 s) can damage the partition. The image must also carry the
-LittleFS superblock magic unless `FORCE` is given — that is what stops a
-firmware binary handed to the wrong subcommand. On success the device restarts
-(the launcher and LVGL hold icon state that a remount would not refresh).
+**The assets image is streamed into flash, not staged.** The partition is
+1 MiB and the board runs with ~600 kB of PSRAM free, so a staged copy does not
+fit once anything else is loaded. `ASSETS_BEGIN` itself erases nothing (it
+checks the size, the worker, the trial state and takes its buffers); the first
+4096-byte chunk unmounts LittleFS and erases the whole partition
+(`assets_write_slot()`) — **that is the point of no return for the old
+contents**. Every chunk after it goes straight to flash, except the first
+4096 bytes of the image, which are held back in RAM. Only when the last byte
+is in does the device judge the stream: the rolling CRC against the announced
+one, then the LittleFS superblock magic in that held-back first page unless
+`FORCE` is given, then it writes the page, reads the whole partition back and
+checks the CRC again. On success the device restarts (the launcher and LVGL
+hold icon state that a remount would not refresh).
 
-**If it does fail mid-write**, the assets partition is not needed to boot:
+**A stream that fails costs the old assets.** A lost link (`ASSETS_ERROR
+timeout`, `stall`), a CRC mismatch (`crc_<got>`), a firmware binary handed to
+the wrong subcommand (`not_littlefs`) or a power loss: each is found only after
+the erase, so the old image is gone in all of them (a stream that dies before
+its first full chunk is the one exception). What the held-back first page buys
+is a clean failure: the partition is left without a superblock instead of
+holding a mix of two images. `/assets` stays unmounted until the restart;
 `esp_vfs_littlefs_register()` in `app_main` has `format_if_mount_failed`, so
-the board comes up with blank tiles and a missing bundled STM image and every
-CDC verb still answers — including this one, so the recovery is to run
-`fs_transfer.py assets` again. UART (`idf.py flash`, which writes
+the next boot makes an empty partition.
+
+**The assets partition is not needed to boot.** After a failed stream the board
+runs on (and comes back up) with blank tiles and a missing bundled STM image
+and every CDC verb still answers — including this one, so the recovery is to
+run `fs_transfer.py assets` again, over a link that holds. UART (`idf.py flash`, which writes
 `0x720000 build_<rev>/assets.bin`) is the fallback, not the requirement.
 
-A file `push` needs no staging: it streams straight to `<path>.part` and is
+A file `push` is safe where `assets` is not: it streams straight to `<path>.part` and is
 renamed onto the target only once the CRC matches, so a target file is never
 half-replaced. `pull` sends its CRC in the *trailer* (`FS_OK <crc32hex>`), not
 the header — a header CRC would mean reading a 4 MB WAV twice. CRC32 is
@@ -146,7 +163,7 @@ waiting. A stream that stalls for 15 s is abandoned with `FS_ERR timeout`
 (`fx_abort_timeout()`; OTA: 10 s, `OTA_ERROR timeout`, `ota_poll_timeout()`).
 The drain loop runs both checks on their own timestamps on every pass with
 `app_queue` empty, not only when its receive times out: companion wakes
-(the crosspad-hil MIDI hub's HOST_INFO SysEx every 2 s, BLE, remote) post
+(the crosspad-hil MIDI hub's HOST_INFO SysEx every 2 s, remote) post
 empty messages, and before this a broken-off stream with a host attached
 never timed out.
 

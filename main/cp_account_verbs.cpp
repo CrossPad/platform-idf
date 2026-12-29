@@ -5,7 +5,7 @@
  * Run on the CDC drain loop and, for ACCT_STATUS, on the companion's main
  * task: nothing here waits for the network -- pairing runs on its own task and
  * is read back with ACCT_STATUS. No reply carries the device token. The
- * pairing code is masked in ACCT_STATUS, which also answers over BLE, where
+ * pairing code is masked in ACCT_STATUS, which the companion fronts answer too:
  * whoever reads the code could claim the board; ACCT_CODE answers it in clear
  * on CDC alone (the companion allow-list names ACCT_STATUS only), to a host
  * that can already OTA any image. Neither verb logs it.
