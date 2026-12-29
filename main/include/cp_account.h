@@ -35,7 +35,7 @@ void        cp_account_pair_code(char *out, size_t n);    /* "" unless CPA_CODE 
 uint32_t    cp_account_pair_left_s(void);
 void        cp_account_pair_error(char *out, size_t n);   /* "" or a token: "no_network", "http", "parse", "network" */
 bool        cp_account_unlink(void);                      /* false: not linked */
-bool        cp_account_forget(void);                      /* factory reset: RAM now, NVS on the one-shot task */
+bool        cp_account_forget(void);                      /* SETTINGS_RESET: RAM now, NVS on the one-shot task */
 uint32_t    cp_account_stack_free(void);                  /* the last pairing task's unused stack, bytes */
 bool        cp_account_handle(const char *cmd, void (*reply)(const char *text));   /* ACCT_* */
 

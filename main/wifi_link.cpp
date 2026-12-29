@@ -33,10 +33,6 @@ static constexpr uint32_t kLingerMs = 30000;
 static constexpr uint32_t kConnectTimeoutMs = 15000;
 static constexpr uint32_t kRetryDelaysMs[] = {1000, 3000, 10000};
 static constexpr uint32_t kRssiPollMs = 5000;
-/* A verb that arrived over the BLE companion has its reply in the mailbox only
- * after the handler returns, and this task (higher priority) preempts the main
- * task the moment the verb posts; stopping BLE at once would drop that reply. */
-static constexpr uint32_t kBleStopDelayMs = 200;
 /* The deepest call is esp_wifi_init(): 2928 B used of 4096 (1168 B left);
  * the BLE handover before it takes 2608 B, and the connect, a TLS ping, a
  * scan, the stop and the BLE restart all stay above that peak (2026-10-04, v2,
@@ -503,7 +499,7 @@ static bool radio_init() {
 
     /* Held from here until the radio is off: a start asked for meanwhile
      * waits for after_radio_stopped(). */
-    s_bleWasRunning = bleMidi_wifi_hold(kBleStopDelayMs);
+    s_bleWasRunning = bleMidi_wifi_hold();
     s_bleHeld = true;
     /* After BLE has handed its memory back: each init - low is then the
      * radio's own cost, which is what the gates below must cover. */
@@ -1144,24 +1140,4 @@ const char* wifi_link_auth_name(uint8_t auth) {
         case WIFI_AUTH_OWE:             return "owe";
         default:                        return "other";
     }
-}
-
-/* An NVS erase: internal stack, as wifi_creds.h asks. */
-static constexpr uint32_t kResetTaskStack = 4096;
-static constexpr UBaseType_t kResetTaskPrio = 2;
-static constexpr BaseType_t kResetTaskCore = 1;
-
-static void factory_reset_task(void*) {
-    wifi_creds_clear();   // logs a failure itself
-    wifi_link_enable_changed();
-    ESP_LOGW(TAG, "factory reset: saved networks forgotten");
-    vTaskDelete(nullptr);
-}
-
-bool wifi_factory_reset(void) {
-    if (xTaskCreatePinnedToCore(factory_reset_task, "wifi_reset", kResetTaskStack, nullptr,
-                                kResetTaskPrio, nullptr, kResetTaskCore) == pdPASS)
-        return true;
-    ESP_LOGE(TAG, "factory reset: no task, %u B internal free", (unsigned)internal_free());
-    return false;
 }
