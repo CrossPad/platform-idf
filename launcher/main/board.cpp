@@ -67,6 +67,7 @@ const char *board_console_line()
             if (len == 0) continue;
             line[len] = '\0';
             len = 0;
+            stm32_i2c_write_u8(REG_CMD_USER_ACTIVITY, 1);
             return line;
         }
         if (len < sizeof(line) - 1) line[len++] = (char)c;

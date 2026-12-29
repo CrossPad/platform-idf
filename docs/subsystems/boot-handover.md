@@ -87,7 +87,8 @@ firmware is answered in `launcher/main/hosts.cpp` (`net_host`, `fw_host`), as `m
   `home_model.cpp` (rows, pads, the slot to install into, progress), `nets.cpp` (networks, a join that is under
   way), `encoder_frames.hpp`.
 - Console, a line each: `stay`, `start A|B`, `check`, `catalog`, `install <kit> <version> A|B`, `status`, `off`,
-  `restart`. Any line stops the countdown. A board whose display does not start has the console alone, countdown
+  `restart`. Any line stops the countdown, and to the STM's idle timer it is a touch: the board stays on, and a
+  dimmed one lights up. A board whose display does not start has the console alone, countdown
   included, and such a launcher does not install itself.
 - `sdkconfig.defaults` is the only configuration kept; each build directory has its own `sdkconfig`. Board, flash,
   PSRAM, FatFs, NVS and pixel format follow `sdkconfig.v2`.

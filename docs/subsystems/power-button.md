@@ -82,6 +82,14 @@ ESP's `REG_CMD_USER_ACTIVITY` kick (`kLightCancelWindowMs`, 2.5 s,
 `main/power_button.cpp`) cancels that a beat later; against 1.4 the kick is a
 no-op. Auto-dim by idle timeout is a different path (`inactivity.c`).
 
+**A CDC command counts as use of the board**, like a touch: it restarts the
+STM's idle timer and wakes a dimmed board (`cdc_dispatch_one()` in
+`main/main.cpp`). `STM_REG` and `LED_STATE` do not, since they report the power
+state, nor does a line no handler knows. Companion commands over SysEx and WiFi
+do not either: a twin page left open asks every few seconds and would keep the
+board on for good. A board already in soft-off answers no command; the power
+button or a charger wakes it.
+
 The soft-off threshold is `REG_CTL_LONG_PRESS`, which the ESP pushes from
 `Stm32Settings::longPressMs` on every `pushAll()` — the STM's own compile-time
 default never survives an attached ESP. With STM 1.16 (core 2.44.2, gui

@@ -556,6 +556,14 @@ void check_usb_bootloader_request(const char* buff, size_t len) {
     }
 }
 
+/* A command is somebody using the board, like a touch: it holds off the idle
+ * timer and wakes a dimmed board. Not the two reads that tell whether it is
+ * dimmed: they would change what they report. */
+static bool cdc_is_user_activity(const char *line)
+{
+    return strncmp(line, "STM_REG ", 8) != 0 && strncmp(line, "LED_STATE", 9) != 0;
+}
+
 /* Run the CDC handler chain over one complete command. */
 static void cdc_dispatch_one(const char *line, size_t len, uint8_t itf)
 {
@@ -569,6 +577,7 @@ static void cdc_dispatch_one(const char *line, size_t len, uint8_t itf)
     if (!handled) handled = fx_handle_cdc(line, len);
     if (!handled) handled = audio_route_control_handle_cdc(line, len);
     if (!handled) handled = hil_control_handle_cdc(line, len);
+    if (handled && cdc_is_user_activity(line)) crosspad::getStm32Manager().notifyUserActivity();
     if (!handled) {
         check_usb_bootloader_request(line, len);
         check_usb_mode_command(line, len);

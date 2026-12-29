@@ -20,5 +20,5 @@ struct Inputs {
     void read();
 };
 
-/** A line typed on the console, null when there is none. */
+/** A line typed on the console, null when there is none. To the STM's idle timer a line is a touch. */
 const char *board_console_line();
