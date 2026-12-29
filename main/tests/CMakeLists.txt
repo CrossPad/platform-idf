@@ -112,6 +112,12 @@ if(NOT MSVC)
     target_link_options(nvs_write_queue_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
+# What the pads and the speakers may take on battery
+# (crosspad-platform-idf/include/BatteryLimits.hpp), header-only.
+add_executable(battery_limits_tests test_battery_limits.cpp)
+target_include_directories(battery_limits_tests PRIVATE ${PLATFORM_DIR}/include)
+target_link_libraries(battery_limits_tests PRIVATE Catch2::Catch2WithMain)
+
 # What a firmware download shows before its own first byte
 # (main/include/fw_dl_progress.h), header-only for exactly this test.
 add_executable(fw_dl_progress_tests test_fw_dl_progress.cpp)
@@ -155,6 +161,7 @@ catch_discover_tests(kit_pc_tests)
 catch_discover_tests(host_midi_tests)
 catch_discover_tests(surface_map_tests)
 catch_discover_tests(nvs_write_queue_tests)
+catch_discover_tests(battery_limits_tests)
 catch_discover_tests(fw_dl_progress_tests)
 catch_discover_tests(msc_card_io_s3_tests TEST_PREFIX "S3: ")
 catch_discover_tests(msc_card_io_p4_tests TEST_PREFIX "P4: ")

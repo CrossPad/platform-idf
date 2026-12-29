@@ -92,6 +92,7 @@ static stm32_fw_update_status_t s_stm_fw_status;
 #include "CrossPad.h"
 #include "crosspad/app/AppRegistrar.hpp"
 #include "CrosspadPlatform.hpp"
+#include "BatteryLimits.hpp"
 #include "crosspad/event/IEventBus.hpp"
 #include "crosspad/pad/PadManager.hpp"
 #include "crosspad/pad/PadLedController.hpp"
@@ -788,6 +789,7 @@ static uint32_t pad_anim_job(void *)
             const bool pg = (bt.flags & REG_CHG_FLAG_PG) != 0;
             if (pg && !s_prev_pg && status.isGuiInitialised) charge_overlay_peek();
             s_prev_pg = pg;
+            battery_limits_set(!pg);
         }
     }
     const int64_t t3 = esp_timer_get_time();

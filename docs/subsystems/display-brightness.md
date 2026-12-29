@@ -100,3 +100,15 @@ which is why clamping the store and clamping this function do not fight them.
   0..255.
 - Pad levels have no floor question: pads at 0 are a legitimate request (and the idle-dim
   question is a different one -- see `docs/design/2026-11-26-idle-power-ladder-design.md`).
+
+## The pads on battery
+
+While no charger feeds the board, `EspLedStrip::refresh()` adds up the
+frame and, over `kBatteryPadsMa` (300 mA, `BatteryLimits.hpp`), dims all pads by one
+factor, so colours keep their hue. All pads white at the default brightness (100 of 255)
+and all pads in one full primary colour are inside the budget and are not touched; all
+pads white at 255 are shown at about half. The setting keeps its value, and
+`getPixel()` answers the colour that was asked for. The screen is not limited: it has to
+stay readable in sunlight.
+
+A v1 board does not report its power source over I2C and has no limits.
