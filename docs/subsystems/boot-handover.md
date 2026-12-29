@@ -102,14 +102,14 @@ firmware is answered in `launcher/main/hosts.cpp` (`net_host`, `fw_host`), as `m
 - An install goes to a slot that is not `last_good`. A game is refused one that holds the only main firmware
   (`fw_main_kit.h`): with a game as `last_good`, that firmware has to be started once first. The Store downloads to the card and touches no slot; the Updates page installs.
 - A firmware that came over USB has no state in the registry; `holdsImage()` goes by what is in the slot.
-- **A firmware without the mark takes the board for good, so a person decides** (`wayBack()` in `home_model.cpp`).
-  The question comes before an install from the card, or after it when the image had to be downloaded:
+- **A firmware without the mark takes the board for good, so only a press starts it** (`wayBack()` in `home_model.cpp`).
+  There is no question: the page shows how to come back for 1.5 s (`kNoteMs`), then it starts:
 
   | It is | The other slot holds | The launcher |
   |---|---|---|
   | marked | anything | starts it |
-  | a main firmware (`fw_main_kit.h`) | anything | asks: its own Firmware app installs a newer one |
-  | another kit | a main firmware that was not rolled back | asks: pad 16 held at power-up goes back to that one (`fw_recovery_switch()`) |
+  | a main firmware (`fw_main_kit.h`) | anything | starts it, "To return: use its Firmware app" |
+  | another kit | a main firmware that was not rolled back | starts it, "To return: hold pad 16 at power-on": that goes back to that one (`fw_recovery_switch()`) |
   | another kit | a main firmware that came over USB and has not run since | refuses until that one was started once: the recovery finds "other slot is empty" |
   | another kit, or an image without a kit | anything else | refuses |
 
