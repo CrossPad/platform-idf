@@ -1141,23 +1141,3 @@ const char* wifi_link_auth_name(uint8_t auth) {
         default:                        return "other";
     }
 }
-
-/* An NVS erase: internal stack, as wifi_creds.h asks. */
-static constexpr uint32_t kResetTaskStack = 4096;
-static constexpr UBaseType_t kResetTaskPrio = 2;
-static constexpr BaseType_t kResetTaskCore = 1;
-
-static void factory_reset_task(void*) {
-    wifi_creds_clear();   // logs a failure itself
-    wifi_link_enable_changed();
-    ESP_LOGW(TAG, "factory reset: saved networks forgotten");
-    vTaskDelete(nullptr);
-}
-
-bool wifi_factory_reset(void) {
-    if (xTaskCreatePinnedToCore(factory_reset_task, "wifi_reset", kResetTaskStack, nullptr,
-                                kResetTaskPrio, nullptr, kResetTaskCore) == pdPASS)
-        return true;
-    ESP_LOGE(TAG, "factory reset: no task, %u B internal free", (unsigned)internal_free());
-    return false;
-}
