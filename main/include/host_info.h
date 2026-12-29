@@ -2,7 +2,7 @@
  * @file host_info.h
  * @brief What a host companion tells the board: HOST_INFO and FW_LATEST.
  *
- * Two companion verbs (CDC, BLE and SysEx 0x1F alike), pushed by a host-side
+ * Two companion verbs (CDC and SysEx 0x1F alike), pushed by a host-side
  * worker such as the FL Studio script's:
  *   HOST_INFO cpu=<pct> ram=<used_mb>/<total_mb> time=<unix_s> tz=<min_east>
  *             [daws=<installed>/<running>]

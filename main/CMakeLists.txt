@@ -190,7 +190,9 @@ idf_component_register(
         "usb_descriptors.c"
         "usb_descriptors_transfer.c"
         "usb_transfer.cpp"
+        "msc_card_io.cpp"
         "net_mode.cpp"
+        "factory_reset.cpp"
         ${APP_SOURCES}
         ${MAIN_S3_SRCS}
         ${MARCEL_SRCS}

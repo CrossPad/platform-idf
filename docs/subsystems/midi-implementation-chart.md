@@ -76,7 +76,7 @@ is the code's copy of the numbers. Foreign-manufacturer SysEx is ignored unless
 |---|---|---|
 | `F0 7D 1D <sub> … F7` (audio route) | host → board, replies on the same id | subs 0x01 ADC input, 0x02 mic source, 0x03 DAC output, 0x04 volume, 0x05 mute, 0x06 task override (HIL), 0x07/0x08 pad press/release (HIL), 0x09 echo, 0x0A preview pad, 0x0B kit load, 0x0C bounce scene/track, **0x0D pad LED (`pad r g b`)**, **0x0E pad LED grid (16 × `r g b`)**, **0x0F give the pads back**, 0x10 query, **0x11 address block write, 0x12 pad colour direct, 0x13 palette load, 0x14 give a range back if it is still ours, 0x15 status reply** ([surface-sysex.md](surface-sysex.md)). Colours are **7-bit** and doubled by the board, the DAW protocol's convention ([DawProtocol.cpp:89-91](../../components/crosspad-dawcontrol/src/DawProtocol.cpp)) |
 | `F0 7D 1E <sub> … F7` (DAW Control) | host ↔ board | 0x01 hello, 0x02 `led`, 0x03 `led_all`, 0x04 text rows, 0x05 beat, 0x06 transport, 0x07 mode, 0x08 config, 0x09/0x0B pad state up, 0x0A ping, 0x7F bye. **Reaches the DAW Control app only** — the app owns the pads while it runs; that is what 0x1D 0x0D-0x0F is for, when some other app is running |
-| `F0 7D 1F …` (companion) | host ↔ board | the verb set over MIDI/BLE for the profiles with no CDC: `0x01 <ASCII verb>`, replies chunked `0x02`/`0x03`, notify `0x04`. Allowlist in `main/companion_sysex.cpp`; `MIDI_CC` and `LED_HOST` are CDC-only for now |
+| `F0 7D 1F …` (companion) | host ↔ board | the verb set over USB MIDI for the profile with no CDC: `0x01 <ASCII verb>`, replies chunked `0x02`/`0x03`, notify `0x04`. Allowlist in `main/companion_sysex.cpp`; `MIDI_CC` and `LED_HOST` are CDC-only for now |
 | `F0 7D 15/1B/19/1C …` | host → board | power off, USB profile request (confirmed on the device unless `USB_GUARD 0`), DFU request, STM version reply |
 
 ## 5 · System real-time and common
@@ -143,7 +143,7 @@ that it behaves the way the chart says:
 | Change levels | §3's map (mixer channel / bus / codec output / one pad's live level). Pad *mix* over MIDI is live only: it does not mark kit.json modified, unlike `PAD_MIX` ([audio-song.md](audio-song.md), Pad Mixer) |
 | Paint pads | §6 |
 | Press a pad | SysEx 0x1D 0x07/0x08 (the HIL path, same as a physical touch), or notes (§1) |
-| Ask the board's state | `MIDI_CC`, `LEDHOST:`… over CDC; the companion verbs over MIDI/BLE; `MIX_LVL`, `OUTVOL`, `LED_STATE`, `KIT_STATUS`, `CLOCK_STATUS`, `SMPL_ENGINE`, `MEM` |
+| Ask the board's state | `MIDI_CC`, `LEDHOST:`… over CDC; the companion verbs over USB MIDI; `MIX_LVL`, `OUTVOL`, `LED_STATE`, `KIT_STATUS`, `CLOCK_STATUS`, `SMPL_ENGINE`, `MEM` |
 | Rename/delete a kit, edit samples, files, OTA | not over MIDI — those stay on CDC, and BLE/files/OTA are excluded by design ([ble-midi.md](ble-midi.md), [file-transfer.md](file-transfer.md)) |
 | Local control off (`Bn 122`), omni/omni-monopoly switching (`Fc`-`Ff`) | **no** — there is no local-control switch; the pads' transmission is Settings and routing, and a DAW that assumes one will not find it here |
 
