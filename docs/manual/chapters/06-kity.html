@@ -1,45 +1,52 @@
 <section class="chapter">
 <h1 id="kity">Kity i przeglądarka kitów</h1>
-<p><b>Kit</b> to 16 dźwięków, po jednym na pad, z ustawieniami każdego padu (głośność, panorama, strojenie, filtry, przycięcie). Kity leżą na karcie microSD. Przeglądarkę otwierasz z <b>MODE → pad 13 „Kits”</b>, stuknięciem nazwy kitu w Samplerze, a przy starcie Samplera albo Sequencera otwiera się sama, jeśli żaden kit nie jest wczytany.</p>
+<p><b>Kit</b> to zestaw 16 dźwięków, po jednym na pad, razem z ustawieniami każdego padu. Kity leżą na karcie microSD. Przeglądarkę otwierasz przez <b>MODE → pad 13 „Kits”</b> albo stuknięciem nazwy kitu w Samplerze. Gdy żaden kit nie jest wczytany, Sampler i Sequencer otwierają ją same.</p>
 
 <h2>Ekran</h2>
 <figure class="shot"><img src="img/kitselector.png" alt=""><figcaption>Przeglądarka kitów: listy po lewej, kity po prawej</figcaption></figure>
-
 <ul>
-  <li>U góry: informacje o zaznaczonym kicie, np. <span class="lbl">PADS 12  BPM 120  BY …</span>, z dopiskiem <span class="lbl">LOADED</span> przy kicie, który już gra. Kit z listy SLICE pokazuje <span class="lbl">SLICES n</span>, a kit melodyczny <span class="lbl">PITCHED</span>.</li>
-  <li>Po lewej listy, po prawej pięć wierszy wybranej listy. Zielona belka przy wierszu oznacza element wczytany; taka sama belka przy nazwie listy po lewej pokazuje, w której liście on jest.</li>
-  <li>Na dole <span class="lbl">LOAD</span> i <span class="lbl">EDIT</span>. Napis na LOAD mówi, co się stanie: <span class="lbl">LOADING n%</span>, <span class="lbl">+ MAKE</span>, <span class="lbl">OPEN</span>, <span class="lbl">SLICE</span>, <span class="lbl">PICK</span>. LOAD na kicie wczytuje go i otwiera Sampler, na instrumencie otwiera Pitch Play.</li>
+  <li><b>U góry</b> widać, co jest zaznaczone: ile padów ma dźwięk (<span class="lbl">PADS</span>), tempo i autora (<span class="lbl">BY</span>). Napis <span class="lbl">LOADED</span> znaczy, że ten kit jest już wczytany.</li>
+  <li><b>Po lewej</b> są listy, <b>po prawej</b> ich zawartość. Zielona kreska oznacza to, co jest wczytane: przy kicie i przy liście, w której on leży.</li>
+  <li><b>Na dole</b> są dwa przyciski. Pierwszy wczytuje, a jego napis mówi, co się stanie, np. <span class="lbl">LOAD</span> (wczytaj), <span class="lbl">+ MAKE</span> (utwórz), <span class="lbl">OPEN</span> (otwórz). <span class="lbl">EDIT</span> pokazuje kartę kitu.</li>
 </ul>
 
 <table>
 <tr><th style="width:16%">Lista</th><th>Co zawiera</th></tr>
-<tr><td><span class="lbl">PERF</span></td><td>Kity do grania (folder <span class="lbl">/crosspad/kits</span>). Na początku <span class="lbl">+ NEW KIT</span>.</td></tr>
-<tr><td><span class="lbl">DRUMS</span></td><td>Zestawy perkusyjne (<span class="lbl">/crosspad/drums</span>). Na początku <span class="lbl">+ NEW DRUMS</span>. Kit perkusyjny gra do 12 głosów naraz.</td></tr>
-<tr><td><span class="lbl">SLICE</span></td><td>Kity zrobione w Slicerze jako Slice kit (<span class="lbl">/crosspad/slicer</span>): jedna pętla, każdy pad gra jej fragment.</td></tr>
-<tr><td><span class="lbl">PITCH</span></td><td>Instrumenty zapisane w Pitch Play (w grupach) i kity melodyczne.</td></tr>
-<tr><td><span class="lbl">SONGS</span></td><td>Utwory z Arrange: <span class="lbl">LOAD</span> otwiera utwór i przechodzi do Arrange, na listę utworów z tym utworem zaznaczonym; kliknięcie go pokazuje jego sekwencje (rozdział <a href="#song">Song</a>). Jeśli z Arrange wyszedłeś wcześniej do innej aplikacji, wracasz na ekran, który tam zostawiłeś.</td></tr>
-<tr><td><span class="lbl">USER</span></td><td>Starsze kity własne i nagrania z Recordera (te ostatnie <span class="lbl">LOAD</span> otwiera w Slicerze).</td></tr>
+<tr><td><span class="lbl">PERF</span></td><td>Kity do grania: krótkie i długie sample. Na początku <span class="lbl">+ NEW KIT</span>, czyli nowy, pusty kit.</td></tr>
+<tr><td><span class="lbl">DRUMS</span></td><td>Zestawy perkusyjne: krótkie uderzenia. Na początku <span class="lbl">+ NEW DRUMS</span>.</td></tr>
+<tr><td><span class="lbl">SLICE</span></td><td>Jedno nagranie pocięte na pady w <a href="#slicer">Slicerze</a>.</td></tr>
+<tr><td><span class="lbl">PITCH</span></td><td>Instrumenty z <a href="#pitchplay">Pitch Play</a>, ułożone w grupy, i kity melodyczne.</td></tr>
+<tr><td><span class="lbl">SONGS</span></td><td>Twoje utwory. Wczytany utwór otwiera się w <a href="#arrange">Arrange</a>, na liście utworów: kliknij go tam jeszcze raz, żeby zobaczyć jego części.</td></tr>
+<tr><td><span class="lbl">USER</span></td><td>Nagrania z Recordera (otwierają się w Slicerze) i starsze kity własne.</td></tr>
 </table>
 
-<h2>Sterowanie</h2>
+<h2>Słuchanie i wczytywanie</h2>
 <ul>
-  <li><b>Enkoder:</b> obrót przewija listę, kliknięcie wczytuje (<span class="lbl">LOAD</span>).</li>
-  <li><b>Przytrzymanie enkodera</b> przenosi wybór na listy po lewej, na tę, którą widać. Obrót zmienia listę, a prawa strona od razu ją pokazuje. Kliknięcie wraca do przewijania prawej listy, w tym samym miejscu.</li>
-  <li><b>Dotyk:</b> przeciągnięcie przewija, stuknięcie zaznacza wiersz, stuknięcie zaznaczonego wiersza go wczytuje. Stuknięcie nazwy listy po lewej przełącza listę.</li>
-  <li><b>Pady</b> grają zaznaczony kit, zanim go wczytasz, i świecą w jego kolorach.</li>
-  <li><b>Przycisk zasilania</b> cofa: zamyka kartę albo klawiaturę, wychodzi z grupy instrumentów, na końcu zamyka przeglądarkę.</li>
+  <li><b>Pady grają zaznaczony kit</b>, zanim go wczytasz. Gdy zatrzymasz się na kicie na chwilę, jego pierwszy dźwięk zagra sam.</li>
+  <li><b>Palcem:</b> stuknij kit, żeby go zaznaczyć, i drugi raz, żeby go wczytać. Listę po lewej zmieniasz stuknięciem.</li>
+  <li><b>Enkoderem:</b> kręć po kitach, kliknij, żeby wczytać. <b>Przytrzymaj</b>, żeby przejść do list po lewej: obrót zmienia listę, a za ostatnią są przyciski na dole. Kliknięcie na liście wraca do kitów.</li>
+  <li>Po wczytaniu trafiasz do Samplera, a instrument otwiera Pitch Play. Jeśli przeglądarka otworzyła się w drodze do innej aplikacji, np. Sequencera, wracasz do niej.</li>
 </ul>
 
 <h2>Własny kit od zera</h2>
 <ol class="steps">
-  <li>W liście <span class="lbl">PERF</span> (albo <span class="lbl">DRUMS</span>) wybierz <span class="lbl">+ NEW KIT</span> (<span class="lbl">+ NEW DRUMS</span>). Powstaje pusty kit „NEW KIT” („NEW DRUMS”) z 16 kolorowymi padami.</li>
-  <li><span class="lbl">EDIT</span> → <span class="lbl">NAME</span>: nadaj mu nazwę.</li>
-  <li><span class="lbl">LOAD</span>, a potem w Samplerze przypisz sample padom (edytor padu, rozdział <a href="#sampler">Sampler</a>) albo nagraj dźwięk prosto na pad.</li>
+  <li>Na liście <span class="lbl">PERF</span> wybierz <span class="lbl">+ NEW KIT</span> (na liście <span class="lbl">DRUMS</span>: <span class="lbl">+ NEW DRUMS</span>). Powstaje pusty kit.</li>
+  <li>Naciśnij <span class="lbl">EDIT</span>, potem <span class="lbl">NAME</span>, i nadaj mu nazwę. Znak ✓ na klawiaturze ją zapisuje.</li>
+  <li>Naciśnij <span class="lbl">LOAD</span>. W Samplerze uderz pad, naciśnij <span class="lbl">EDIT &gt;</span> i wybierz mu plik albo nagraj na niego dźwięk (rozdział <a href="#sampler">Sampler</a>). Powtórz to dla kolejnych padów.</li>
+  <li>Wyjdź z Samplera przyciskiem zasilania i wybierz <span class="lbl">Save</span>. Bez tego kit zostanie pusty.</li>
 </ol>
 
 <h2>Karta EDIT</h2>
-<p><span class="lbl">EDIT</span> pokazuje, co to jest (<span class="lbl">KIT</span>, <span class="lbl">YOUR KIT</span>, <span class="lbl">DRUM KIT</span>, <span class="lbl">YOUR DRUM KIT</span>, <span class="lbl">SLICE KIT</span>, <span class="lbl">PITCHED KIT</span>, <span class="lbl">INSTRUMENT</span>, <span class="lbl">SONG</span>, <span class="lbl">RECORDING</span>) i gdzie leży. We <b>własnych</b> kitach zmienisz <span class="lbl">NAME</span>, <span class="lbl">BY</span> (autor), <span class="lbl">NOTE</span> (opis) i <span class="lbl">BPM</span>; zmiana zapisuje się od razu. Tam też jest <span class="lbl">delete this kit</span>: kliknij dwa razy, żeby usunąć. Kitu, który właśnie gra, nie da się usunąć.</p>
+<figure class="shot"><img src="img/kit_card.png" alt=""><figcaption>Karta kitu, przewinięta do końca</figcaption></figure>
+<p>Karta pokazuje wszystko o zaznaczonej pozycji:</p>
+<ul>
+  <li><span class="lbl">NAME</span> nazwa, <span class="lbl">BY</span> autor, <span class="lbl">NOTE</span> opis, <span class="lbl">BPM</span> tempo. We własnych kitach stuknij pole, żeby je zmienić; zapisuje się od razu. W kitach fabrycznych pola są tylko do czytania.</li>
+  <li><span class="lbl">PADS</span> ile padów ma dźwięk, <span class="lbl">MADE</span> wersja i data, <span class="lbl">FOLDER</span> miejsce na karcie.</li>
+  <li><span class="lbl">delete this kit</span> usuwa własny kit z karty. Naciśnij dwa razy. Kitu, który właśnie gra, nie da się usunąć.</li>
+  <li>Przycisk na dole wczytuje pozycję albo otwiera ją we właściwej aplikacji, <span class="lbl">DONE</span> zamyka kartę.</li>
+</ul>
+<p>Instrument, utwór i nagranie mają krótsze karty: <span class="lbl">STATE</span> mówi, czy są teraz używane, a nagrania posłuchasz przyciskiem <span class="lbl">PLAY</span>.</p>
 
-<div class="tip"><b>Kity z komputera</b>
-Kit to folder z plikiem <span class="lbl">kit.json</span> i podfolderem <span class="lbl">SAMPLES/</span> z plikami WAV (44,1 kHz, 16 bitów). Wgraj go na kartę do <span class="lbl">/crosspad/kits</span> (PERF) albo <span class="lbl">/crosspad/drums</span> (DRUMS). Kit z samplami 48 kHz CrossPad zaproponuje przekonwertować: <span class="lbl">Convert</span> / <span class="lbl">Not now</span> / <span class="lbl">Never</span>.</div>
+<div class="tip" id="konwersja"><b>Pytanie o przekonwertowanie kitu</b>
+Kit może mieć sample w innej częstotliwości próbkowania niż ta, w której pracuje CrossPad (Settings › Audio › <span class="lbl">Sample Rate</span>). Gra wtedy normalnie, ale po otwarciu go w Samplerze CrossPad pyta, czy przeliczyć jego sample na stałe. <span class="lbl">Convert</span> przelicza (postęp widać na ekranie, <span class="lbl">Stop</span> przerywa), <span class="lbl">Not now</span> odkłada pytanie, <span class="lbl">Never</span> nie pyta już o ten kit.</div>
 </section>
