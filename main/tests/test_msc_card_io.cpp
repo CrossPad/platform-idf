@@ -28,7 +28,7 @@ constexpr uint32_t kRun = SOC_SDMMC_PSRAM_DMA_CAPABLE ? 64 : 32;
 struct Access { bool write; uint32_t lba, sectors; };
 
 std::mutex            g_m;
-// Never destroyed: the card task may still be reading ahead when the process ends.
+// Never destroyed: the card's thread runs until the process is gone.
 std::vector<uint8_t>& g_card = *new std::vector<uint8_t>(kCapacity * kSec);
 std::vector<Access>&  g_log = *new std::vector<Access>;
 uint32_t              g_badSector = UINT32_MAX;
