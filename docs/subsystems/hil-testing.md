@@ -235,7 +235,13 @@ question, none stands in for the others:
 - **`python3 tools/hil_perf_song.py`** -- the render under a song. It builds
   the PERF songs over CDC (A: Drums + Slice kit + audio track, B: Pitch Play +
   audio, C: all four at once), plays them looped and fails on an unpaced or
-  over-block render pass, an underrun, or a voice refused a ring.
+  over-block render pass, an underrun, or a voice refused a ring. Its takes
+  are played in the lanes of a sequence (`lanes()`: Arrange opens on SEQS,
+  where pads are buttons) and a take that leaves no notes stops the run. A
+  kit track ARM has left plays from its freeze, so in C the engine's note
+  count stays 0 and `kit_tracks_frozen` is what says the kits are there.
+  `hil_stress_song.py`, `hil_track_capacity.py`, `hil_track_transitions.py`
+  and `hil_torture_song.py` share these helpers.
 
 ```bash
 crosspad-hil run latency                         # pad and host paths, 60 hits each
@@ -324,7 +330,12 @@ MIDI_TRS [TYPE A|B|SKEW n|FLIP seg N|RESET|ROUTE r0 r1|ROUTE SAVED]
             # counters (docs/subsystems/trs-midi.md); scenario midi_trs_loop
 MIDI_LOOP [CAPTURE 0|1|SEND count rate|STOP]
             # the ESP's end of the loop test: numbered note-ons sent / counted in order
-PAD_STATS   # + stm= (presses parsed) at= (pressure samples) rxmsg= uart_ovf= sbuf_drop= usb_tx= usb_drop=
+PAD_STATS   # + stm= (presses parsed) at= (pressure samples) rxmsg= uart_ovf= sbuf_drop= usb_tx= usb_drop= usb_sent=
+            #   usb_tx= messages (a note, a SysEx frame) that went into TinyUSB's FIFO, usb_drop= those that did
+            #   not fit, usb_sent= bytes the other end took: the host, or the device on the port when the board
+            #   is the host. usb_tx= and usb_sent= both grow and a program hears nothing: the host lost its
+            #   input, not the board. usb_tx= alone grows with usb_drop=0 for longer than the FIFO holds (256
+            #   notes): the board. A message a bus reset cut in the FIFO still counts in usb_tx=
 SMPL_PEAK   # + rt_max_us= (longest render call) noblock= underrun= (engine error reports)
             #   rt_busy_max_us= (whole pass, I2S waits excluded; read-and-clear, its own copy) overruns=
 SMPL_LAST   # + opens/reads/closes per task, defer= (RT hand-offs), evict=, lat_us pad→engine last/avg/max
@@ -466,6 +477,14 @@ lost command is indistinguishable from a handler that ignored it.
   and invalidated pixels since the last read — two calls around an encoder
   burst price the redraw (kit selector, 2026-09-02: ~95 ms of software
   rendering per detent for ~30 k pixels, ~11 ms of flush wait).
+  `inv_px` counts every request to redraw, so an object told to redraw three
+  times before a frame counts three times; `flush_px` is what was drawn.
+- **`LVGL_SLOW` says why a frame was long**: one row per frame over 80 ms since
+  the last read (the last 24), `at_ms us cpu_us layout_us px areas full`. A
+  `cpu_us` close to `us` is drawing: look at `px` and `areas` (an area costs
+  1-2 ms before its first pixel), then at `LVGL_INV` for who asked. A `cpu_us`
+  far below `us` is a task above LVGL (priority 4) on core 0. `full=1`: more
+  than 32 changed areas in one frame, and LVGL redrew the whole screen.
 - **Every verb shares the main task's stack** (5 kB of internal RAM, under
   `hil_control_handle_cdc()`'s 1.2 kB frame, and a `snprintf()` is ~1 kB more).
   Over the edge is a panic, `task=main cause=65` (the stack-end watchpoint).
@@ -618,7 +637,9 @@ with no CDC.
   with the replacement never called: the card back on a command a sector,
   no host detection, the UI on internal RAM, LVGL waiting a tick past every band. A zero here is that. `smoke`
   asserts every count after a boot (the write wrap after one directory made
-  and removed on the card, since a boot only reads it). The list is
+  and removed on the card, since a boot only reads it; FAT's `f_*` wraps
+  after one file put and deleted there). The verb reads counters and never
+  touches the card. The list is
   `WRAP_STATS_LIST` in `main/include/wrap_stats.h`; a `--wrap=` without an
   entry there fails `main/tests/`. Also over the companion SysEx.
 - `UAC_STATS` ends with `asrc_ppm asrc_cyc_max asrc_read asrc_loop`: the

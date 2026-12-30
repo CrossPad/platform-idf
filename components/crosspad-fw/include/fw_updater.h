@@ -50,7 +50,7 @@ bool        fw_updater_channel_beta(const char *kit);
 bool        fw_updater_set_channel(const char *kit, bool beta);   /* persisted; false for an invalid kit */
 void        fw_updater_get_url(char *out, size_t n);  /* effective base URL */
 bool        fw_updater_set_url(const char *url);      /* NULL/"" = https://crosspad.app; http(s):// only; persisted */
-bool        fw_updater_forget(void);                  /* factory reset: RAM and NVS "fwupd" cleared under the lock; false = erase failed */
+bool        fw_updater_forget(void);                  /* SETTINGS_RESET: RAM and NVS "fwupd" cleared under the lock; false = erase failed */
 uint32_t    fw_updater_stack_free(void);              /* the last job's unused stack, bytes */
 uint32_t    fw_updater_inst_stack_free(void);         /* the last install-start task's unused internal stack, bytes; 0 before the first */
 bool        fw_updater_download_start(const char *kit, const char *version, bool install, char slot, char *refusal, size_t n);   /* any catalog version of this revision ("v1.3.0" = "1.3.0"), then the install into `slot` (fw_install_start()) when `install`; on false `refusal` is "bad_args", "blocked", "busy" or "no_mem", for the caller to show -- the state and error stay as they were. The job takes the WiFi lease itself, first for a package this boot's last fetch saw missing from the card, otherwise only to fetch once the card has not verified it; a refused lease is a failed state with err= */

@@ -7,8 +7,10 @@
 Device `main/file_transfer.cpp`, host `tools/fs_transfer.py`
 (`assets | roots | ls | push | pull | rm | mkdir`), mounts `/assets`, `/spiflash`,
 `/sdcard` only. Framing is a mode switch for an announced byte count, decided in
-`cdc_dispatch_lines()` beside OTA. The assets image is staged whole in PSRAM and
-CRC-checked before the erase. All filesystem work runs on `fx_worker` (5 kB
+`cdc_dispatch_lines()` beside OTA. The assets image is streamed straight into
+flash: the partition is erased when the first chunk arrives and the CRC is
+checked after the last, so a failed stream leaves `/assets` empty until the
+next good one. All filesystem work runs on `fx_worker` (5 kB
 **internal** stack — under BLE it cannot be created and verbs answer
 `FS_ERR no_worker …`; `BLE_STOP` first). Chunk size 4096 on both ends, fixed.
 Test: `crosspad-hil run fs_transfer [--assets build_v2/assets.bin]`.
@@ -84,24 +86,45 @@ answers. `FS_PUT` flips the framing *synchronously* and posts the open, so the
 framing never depends on when the worker gets scheduled; a failed open puts it
 back and answers `FS_ERR open_<errno>`.
 
-**The assets image is staged whole in PSRAM and CRC-checked before anything is
-erased**, then written, then read back and CRC-checked again. A stream that
-dies halfway costs nothing at all; only a power loss inside the erase+write
-window (~10 s) can damage the partition. The image must also carry the
-LittleFS superblock magic unless `FORCE` is given — that is what stops a
-firmware binary handed to the wrong subcommand. On success the device restarts
-(the launcher and LVGL hold icon state that a remount would not refresh).
+**The assets image is streamed into flash, not staged.** The partition is
+1 MiB and the board runs with ~600 kB of PSRAM free, so a staged copy does not
+fit once anything else is loaded. `ASSETS_BEGIN` itself erases nothing (it
+checks the size, the worker, the trial state and takes its buffers); the first
+4096-byte chunk unmounts LittleFS and erases the whole partition
+(`assets_write_slot()`) — **that is the point of no return for the old
+contents**. Every chunk after it goes straight to flash, except the first
+4096 bytes of the image, which are held back in RAM. Only when the last byte
+is in does the device judge the stream: the rolling CRC against the announced
+one, then the LittleFS superblock magic in that held-back first page unless
+`FORCE` is given, then it writes the page, reads the whole partition back and
+checks the CRC again. On success the device restarts (the launcher and LVGL
+hold icon state that a remount would not refresh).
 
-**If it does fail mid-write**, the assets partition is not needed to boot:
+**A stream that fails costs the old assets.** A lost link (`ASSETS_ERROR
+timeout`, `stall`), a CRC mismatch (`crc_<got>`), a firmware binary handed to
+the wrong subcommand (`not_littlefs`) or a power loss: each is found only after
+the erase, so the old image is gone in all of them (a stream that dies before
+its first full chunk is the one exception). What the held-back first page buys
+is a clean failure: the partition is left without a superblock instead of
+holding a mix of two images. `/assets` stays unmounted until the restart;
 `esp_vfs_littlefs_register()` in `app_main` has `format_if_mount_failed`, so
-the board comes up with blank tiles and a missing bundled STM image and every
-CDC verb still answers — including this one, so the recovery is to run
-`fs_transfer.py assets` again. UART (`idf.py flash`, which writes
+the next boot makes an empty partition.
+
+**The assets partition is not needed to boot.** After a failed stream the board
+runs on (and comes back up) with blank tiles and a missing bundled STM image
+and every CDC verb still answers — including this one, so the recovery is to
+run `fs_transfer.py assets` again, over a link that holds. UART (`idf.py flash`, which writes
 `0x720000 build_<rev>/assets.bin`) is the fallback, not the requirement.
 
-A file `push` needs no staging: it streams straight to `<path>.part` and is
+A file `push` is safe where `assets` is not: it streams straight to `<path>.part` and is
 renamed onto the target only once the CRC matches, so a target file is never
-half-replaced. `pull` sends its CRC in the *trailer* (`FS_OK <crc32hex>`), not
+half-replaced. Nor is it ever gone: FatFs (`/sdcard`, `/spiflash`) refuses a
+rename onto a name that is taken, so the old file steps aside as `<path>.bak`,
+the new one goes in and the `.bak` is deleted; a rename the card refuses puts the
+old file back. After a power cut between the two the old file is `<path>.bak`,
+the name the kit and song loaders fall back to, and the next `push` of that path
+deletes it only once its own file is in. LittleFS (`/assets`) replaces in one
+step. A `<path>.bak` of your own beside a file you push is deleted. `pull` sends its CRC in the *trailer* (`FS_OK <crc32hex>`), not
 the header — a header CRC would mean reading a 4 MB WAV twice. CRC32 is
 `esp_crc32_le(0, …)`, which is `zlib.crc32`.
 
@@ -110,6 +133,7 @@ the header — a header CRC would mean reading a 4 MB WAV twice. CRC32 is
 | `ASSETS_BEGIN <size> <crc32hex> [FORCE]` | `ASSETS_READY`, then payload, `OK n/size` per 4096 B, then `ASSETS_OK` (reboots) or `ASSETS_ERROR <reason>`; `ASSETS_ERROR trial` at once while the running image has not confirmed itself (the reboot would roll it back) |
 | `FS_PUT <size> <crc32hex> <path>` | `FS_READY`, then payload, `OK n/size` per 4096 B, then `FS_OK <crc32hex>` or `FS_ERR <reason>` |
 | `FS_GET <off> <len> <path>` (`0 0` reads the whole file) | `FS_DATA <len>`, payload, `FS_OK <crc32hex>` (or `FS_TRUNC <got>/<len>`) |
+| `ASSETS_DUMP [<off> <len>]` (none or `0 0` reads the whole partition) | `FS_DATA <len>`, payload, `FS_OK <crc32hex>` (or `FS_TRUNC <got>/<len>`); `<len>` is cut at the end of the partition, `FS_ERR bad_offset` past it |
 | `FS_LIST <dir>` | rows `FS_LIST: F\|D <size> <name>`, then `FS_END` |
 | `FS_STAT <path>` | `FS_STAT <size> F\|D` |
 | `FS_ROOTS` | rows `FS_ROOTS: <root> <total> <used>` (`- -` when unmounted), then `FS_END` |
@@ -149,6 +173,31 @@ The drain loop runs both checks on their own timestamps on every pass with
 (the crosspad-hil MIDI hub's HOST_INFO SysEx every 2 s, remote) post
 empty messages, and before this a broken-off stream with a host attached
 never timed out.
+
+**A refused write ends the transfer for both sides.** When the card is full or
+pulled, `fwrite` (or the `fclose` that flushes the tail) fails on the worker:
+the `.part` file is removed, the host gets `FS_ERR write` once and the pads
+flash the error. The host stops sending at that line, so the announced byte
+count never arrives. The drain loop drops what the host had already sent (up
+to its ack window, one chunk for `fs_transfer.py`): it is never framed, or a
+text file's lines would run as commands. It reads lines again once the host has
+been silent for 250 ms (`FX_FAIL_QUIET_US`, `fx_stream_settle()`, run before
+each received buffer is routed, on the time the buffer reached the board: a
+loop kept waiting by the screen does not take the rest of the file for
+commands) and then sends something that begins like a command, a verb in
+capitals. A host that stalled may still owe a chunk; that is dropped like the
+rest, unless it happens to begin with such a word itself. The state also ends
+when the announced count is complete or when nothing came for 15 s, with no
+`FS_ERR timeout` after it. A host that
+streams must therefore wait 0.3 s after `FS_ERR` in the middle of a file
+before its next command; `fs_transfer.py` does. Up to v1.2.3 the board stayed
+in binary mode after `FS_ERR write`: every later command was stored as file
+data and pushed the 15 s stall timeout back, and a tail refused at close was
+answered `FS_OK` over a short file. Host test:
+`main/tests/test_file_transfer.cpp` (the whole of `file_transfer.cpp` over
+`main/tests/fakes_fx/`, the full card staged with `RLIMIT_FSIZE`). On a
+board: `tools/hil_fs_put_full.py` sends one `FS_PUT` larger than `/spiflash`
+(4 MB, about 30 s) and asks `FS_ROOTS` 0.3 s after the error.
 
 **There is no CDC at all in the USB-audio profile**, so none of this works
 there; `ota_flash.py`'s MIDI fallback (SysEx `F0 7D 1B 01 F7`) switches the

@@ -7,13 +7,16 @@
 #include "esp_timer.h"
 #include "sdkconfig.h"
 
+#include "NvsSettingsStore.hpp"
 #include "cp_account.h"
+#include "crosspad/settings/CrosspadSettings.hpp"
 #include "crosspad/status/CrosspadStatus.hpp"
 #include "crosspad-gui/components/app_orchestrator.h"
 #include "crosspad-sampler/logic/kit_load_task.hpp"
 #include "crosspad-sampler/ui/kit_selector.hpp"
 #include "fw_flow_overlay.h"
 #include "host_info.h"
+#include "kit_home.h"
 #include "net_mode.h"
 #include "song_sounds.h"
 #include "usb_transfer.h"
@@ -146,6 +149,13 @@ static bool kits_settling()
            (CROSSPAD_FW_SAMPLE_ENGINE && song_sounds_pending() && esp_timer_get_time() < kBootSoundsWaitUs);
 }
 
+/* The home screen picked since this boot, for the boot that comes back here. */
+static void note_home()
+{
+    kit_home::beforeSwitch(NvsSettingsStore::getInstance(), kit_home::running(),
+                           (uint8_t)crosspad::CrosspadSettings::getInstance()->launcherStyle);
+}
+
 const FwHost fw_host = {
     .project = "CrossPad",
     .cardYield = sample_player_port_yield_to_streamer,
@@ -162,6 +172,7 @@ const FwHost fw_host = {
     .enginePause = nullptr,
     .engineResume = nullptr,
 #endif
+    .beforeSwitch = note_home,
     .updateKit = nullptr,
     .updateVersion = nullptr,
     .idle = launcher_in_front,

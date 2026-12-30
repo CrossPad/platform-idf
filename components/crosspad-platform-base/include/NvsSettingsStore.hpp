@@ -48,6 +48,10 @@ public:
     /// format is power-fail safe, so a commit cut short costs that key, not the
     /// store. Callers: the soft-off gate and the restart hook.
     static bool queueFlushWait(const char* reason, int maxWaitMs);
+    /// Keep every settings write in RAM until holdWrites(false): a restart in
+    /// between leaves flash as it was. For a firmware on its trial boot, whose
+    /// settings must not outlive it (crosspad-fw/include/switch_settings.h).
+    static void holdWrites(bool on);
     /// One line of counters — what the queue saved the board, for the log and
     /// for a read-out over CDC or the console.
     static void queueStatsText(char* out, size_t len);

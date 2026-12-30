@@ -47,6 +47,7 @@ public:
     crosspad_gui::FwLibrarySnap* library() override { return fw_view_data_library(); }
     uint32_t libraryGen() override { return fw_view_data_library_gen(); }
     bool cardPresent() override { return bsp_sdcard_get_handle() != nullptr; }
+    bool cardUnreadable() override { return bsp_sdcard_unreadable(); }
     void loadStore() override { fw_view_data_load_store(); }
     void dropStore() override { fw_view_data_drop_store(); }
     const crosspad::FwStore* store() override { return fw_view_data_store(); }

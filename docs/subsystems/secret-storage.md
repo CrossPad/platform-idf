@@ -83,6 +83,10 @@ beside its image has no gate and is never flashed.
 - **It is not a boundary against firmware written to get around it.** An own
   firmware has the whole chip, the bootloader's flash included; that is what an
   open device means. Do not put a secret here that must hold against its owner.
+- **Firmware from before this page** knows neither key. On a board with a seal
+  key it finds no network and no account, and what is entered there it saves in
+  clear, as `nets` and `token`. This firmware does not read those records; a
+  factory reset or `SETTINGS_RESET` erases them.
 - Encrypted records say nothing about old plain ones: NVS keeps erased entries in
   flash until it reuses the page. Erase the `nvs` partition when a used board
   gets a seal key.

@@ -357,10 +357,9 @@ already answered `OK`).
   (default on), `url`, `beta_kits` (space-separated kits on the beta channel --
   one key because NVS keys are ≤ 15 characters), `rb_kit` / `rb_version` (what
   the other slot last rolled back from, while that still applies, see above). Both slots share it. Factory
-  reset erases it (`NvsSettingsStore::eraseAll()` lists the namespace,
-  `onFactoryReset()` and `SETTINGS_RESET` call `fw_updater_forget()`, which
-  clears the RAM copies under the updater's lock and makes a running job's
-  result stale).
+  reset erases it with the whole `nvs` partition (`main/factory_reset.cpp`);
+  `SETTINGS_RESET` calls `fw_updater_forget()`, which clears the RAM copies
+  under the updater's lock and makes a running job's result stale.
 - **The board's own check is authoritative.** After every completed check the
   writer hands `latest` to `host_info_set_latest()`, which replaces the known
   version (`""` included, so the glyph also goes out after beta → stable or a

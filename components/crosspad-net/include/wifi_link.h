@@ -42,12 +42,6 @@ void     wifi_link_connect_candidate(const char *ssid, const char *pass);
  * With the radio off already at most a Failed turns into Off. Any task. */
 void     wifi_link_disconnect(void);
 void     wifi_link_enable_changed(void);          /* after enableWiFi changed */
-/* The settings factory reset's share of WiFi: every saved network forgotten
- * (NVS and RAM), then wifi_link_enable_changed(), which stops a running radio
- * once WiFi is no longer allowed. Runs on a one-shot task with an internal
- * stack, so any thread may call it, the LVGL one included. False = that task
- * could not be created. */
-bool     wifi_factory_reset(void);
 
 #define WIFI_LINK_SCAN_MAX 20
 typedef struct { char ssid[33]; int8_t rssi; uint8_t auth; } wifi_ap_t;   /* auth: wifi_auth_mode_t */

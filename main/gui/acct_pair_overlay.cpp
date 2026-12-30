@@ -8,14 +8,12 @@
 #include "esp_attr.h"
 
 #include "cp_account.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/power_gesture.h"
 #include "crosspad-gui/components/ui_toast.h"
 #include "crosspad-gui/theme/crosspad_theme.h"
-#include "crosspad-gui/widgets/gui_helpers.h"
 #include "crosspad/fw/FwAccount.hpp"
 #include "crosspad-gui/fw/fw_updates_view.h"
-
-extern lv_indev_t * indev_encoderTop;
 
 static constexpr uint32_t kRefreshMs = 250;
 static constexpr uint32_t kSecondsPerMinute = 60;
@@ -37,7 +35,6 @@ struct Overlay {
     lv_obj_t * retry;
     lv_obj_t * cancel;
     lv_group_t * group;
-    lv_group_t * prevGroup;
     lv_timer_t * timer;
     uint32_t backToken;
 };
@@ -235,10 +232,8 @@ static void open_async(void *) {
     s_openPending = false;
     if (s.root) acct_pair_overlay_close();
     s = Overlay{};
-    s.prevGroup = lv_indev_get_group(indev_encoderTop);
-    s.group = lv_group_create();
+    s.group = crosspad_gui::nav_group_open();
     build();
-    lv_indev_set_group(indev_encoderTop, s.group);
     lv_group_focus_obj(s.cancel);
     s.backToken = crosspad_gui::ui_back_push(back_cb, nullptr);
     s.timer = lv_timer_create(refresh_cb, kRefreshMs, nullptr);
@@ -257,8 +252,7 @@ void acct_pair_overlay_close(void) {
     if (!s.root) return;
     if (s.timer) lv_timer_delete(s.timer);
     crosspad_gui::ui_back_remove(s.backToken);
-    lv_indev_restore_group(indev_encoderTop, s.prevGroup);
-    lv_group_delete_deferred(s.group);   // closed from its own button: the encoder read may still hold it
+    crosspad_gui::nav_group_close(s.group);
     lv_obj_add_flag(s.root, LV_OBJ_FLAG_HIDDEN);
     lv_obj_delete_async(s.root);
     s = Overlay{};
