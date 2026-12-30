@@ -146,6 +146,10 @@ CP_COLD static void mixer_state_load(AudioMixerEngine& mixer)
 CP_COLD static void mixer_state_save(AudioMixerEngine& mixer)
 {
     const std::string json = mixer.stateJson();
+    if (json.empty()) {   // no memory for all of it: the stored desk stays
+        ESP_LOGW(TAG, "mixer state not saved: no memory");
+        return;
+    }
     nvs_handle_t h;
     if (nvs_open(kMixerNvsNs, NVS_READWRITE, &h) != ESP_OK) return;
     if (mixer_state_read(h) != json) {
