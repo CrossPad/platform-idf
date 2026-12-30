@@ -30,8 +30,9 @@ engine, no radio. Acid and Drift are also single-app kits of their own; what dif
 - A synth takes its memory when it opens and gives it back when it closes: `detach()`, 8 ms for the block that is
   still being rendered, then `unload()`. Their state is in internal RAM (Wire 34 kB, Choir 32 kB, Drift 14 kB);
   two at once do not fit beside the mixer.
-- What the encoder set is kept (NVS `wire`, `choir`, `drift`), written 2 s after the last change and at closing.
-  Acid keeps its patterns on the card (`bank.json`, 10 s after the last change).
+- What the encoder set is kept (NVS `wire`, `choir`, `drift`): handed to the settings queue 2 s after the last
+  change and at closing, written 5 s later, or at once when the board is switched off or restarts itself. Acid keeps its
+  patterns on the card (`bank.json`, 10 s after the last change).
 
 ## Drawing
 
