@@ -1136,6 +1136,7 @@ void sampler_platform_port_init(const crosspad_sampler::KitSelectorAppCallbacks&
     cb.player.engineHandlesFx  = platform_engineHandlesFx;
     cb.player.setPadPitch      = native_sampler_set_pad_pitch;
     cb.audio.reloadPad     = platform_reloadPad;
+    cb.audio.preparePadFx  = native_sampler_prepare_fx;
     cb.audio.reloadPadIfIdle = platform_reloadPadIfIdle;
     cb.audio.engineLoadStats = platform_engineLoadStats;
     cb.audio.padSounding   = platform_padSounding;
@@ -1152,6 +1153,8 @@ void sampler_platform_port_init(const crosspad_sampler::KitSelectorAppCallbacks&
     cb.player.armPad         = platform_armPad;
     cb.player.playPad        = platform_playPad;
     cb.player.disarmPad      = native_sampler_disarm;
+    cb.player.setPadFx       = native_sampler_set_fx;
+    cb.player.clearPadFx     = native_sampler_clear_fx;
     cb.player.previewSample  = platform_previewSample;
     cb.player.getSampleInfo  = platform_getSampleInfo;
     cb.player.setVolume      = platform_setVolume;

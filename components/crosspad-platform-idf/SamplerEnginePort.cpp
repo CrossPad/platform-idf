@@ -385,11 +385,13 @@ public:
     {
         engine.onPrepare(maxFrames, sampleRate);
         scope.setSampleRate(sampleRate);
+        fx.setRate(sampleRate);
         s_engineRate.store(sampleRate, std::memory_order_relaxed);
     }
 
     void onSampleRateChange(uint32_t sampleRate) override
     {
+        fx.setRate(sampleRate);
         scope.setSampleRate(sampleRate);
         s_engineRate.store(sampleRate, std::memory_order_relaxed);
     }
@@ -421,6 +423,14 @@ public:
          * SYSTIMER read and its wait, twice a block. */
         const uint32_t c0 = esp_cpu_get_cycle_count();
         engine.mix(out, frames);
+        silent = engine.lastMixSilent();
+        /* The kit's effect pads, over all this engine plays and nothing else.
+         * Not entered while none is on and no tail rings; an echo or a tape
+         * running down goes on over an engine that has fallen silent. */
+        if (fx.busy()) {
+            fx.process(out, frames);
+            silent = false;
+        }
         const uint32_t dt = (esp_cpu_get_cycle_count() - c0) / static_cast<uint32_t>(esp_rom_get_cpu_ticks_per_us());
         if (dt > rtMaxUs.load(std::memory_order_relaxed)) {
             rtMaxUs.store(dt, std::memory_order_relaxed);
@@ -431,7 +441,6 @@ public:
         /* No voice rendered: the block is the zeros the mixer cleared it to,
          * and nothing below needs a pass over it -- nor does the mixer's own
          * meter (lastMixSilent()). */
-        silent = engine.lastMixSilent();
         if (silent) {
             if (tap) scopeSilence(frames);
             return;
@@ -470,6 +479,7 @@ public:
     }
 
     SamplerEngine engine;
+    PadFxChain fx;
     ScopeTap scope;
     std::atomic<float> meter[2] = {};
     std::atomic<bool> active{false};
@@ -1201,10 +1211,25 @@ CP_COLD static void release_engine(void)
     ESP_LOGI(TAG, "released");
 }
 
+/* The effect pads' memory back to the heap. Without it the chain's delay and
+ * tape stop do nothing; the wait is for a block that is in them right now. */
+CP_COLD static void drop_fx_memory(void)
+{
+    float* mem = s_node.fx.detach();
+    while (s_node.fx.inUse()) vTaskDelay(1);
+    psram_free(mem, nullptr);
+}
+
 extern "C" CP_COLD void native_sampler_release(void)
 {
     LoaderLock lk;
+    /* The kit's effects go with the kit: whoever has the engine let go (a
+     * song without kit tracks, an instrument's bank) wants the PSRAM, and the
+     * kit comes back through its load, which takes the memory again. */
+    s_node.fx.kill();
+    for (int i = 0; i < 6 && native_sampler_active() && s_node.fx.busy(); ++i) vTaskDelay(pdMS_TO_TICKS(5));
     release_engine();
+    drop_fx_memory();
     open_notes();
 }
 
@@ -1792,6 +1817,40 @@ extern "C" void native_sampler_note_off(uint8_t pad, uint8_t key)
 {
     if (!native_sampler_active()) return;
     s_node.engine.noteOff(pad, key);
+}
+
+/* Effect pads (crosspad::PadFxChain, in the node's mix()). The delay's and the
+ * tape's memory, ~635 kB of PSRAM, is there only while a kit that has such pads
+ * is loaded: taken on the kit load's worker, given back there or when the
+ * engine lets the kit go (native_sampler_release()), never cleared. */
+void native_sampler_set_fx(const PadFx& fx, bool on) { s_node.fx.set(fx, on); }
+
+void native_sampler_clear_fx(bool now)
+{
+    if (now) s_node.fx.kill();
+    else     s_node.fx.clear();
+}
+
+CP_COLD void native_sampler_prepare_fx(bool wanted)
+{
+    PadFxChain& fx = s_node.fx;
+    if (wanted == fx.attached()) return;
+    if (wanted) {
+        const uint32_t rate = s_engineRate.load(std::memory_order_relaxed);
+        const uint32_t floats = PadFxChain::floatsFor(rate ? rate : 44100);
+        const size_t bytes = floats * sizeof(float);
+        /* From the general heap, not the arena, whose resets free every block
+         * it gave -- but like the arena never out of what is kept for the UI:
+         * the outgoing kit may still hold its samples. */
+        auto* mem = bytes <= engine_arena_largest_free() ? static_cast<float*>(psram_alloc(bytes, nullptr)) : nullptr;
+        if (mem) fx.attach(mem, floats);
+        else     ESP_LOGW(TAG, "no memory for the delay and tape stop pads: %u kB wanted, %u kB above the UI's floor",
+                          (unsigned)(bytes / 1024), (unsigned)(engine_arena_largest_free() / 1024));
+        return;
+    }
+    /* The kill the load asked for needs a few blocks -- unless no engine runs. */
+    for (int i = 0; i < 6 && fx.busy(); ++i) vTaskDelay(pdMS_TO_TICKS(5));
+    drop_fx_memory();
 }
 
 extern "C" void native_sampler_all_notes_off(void)

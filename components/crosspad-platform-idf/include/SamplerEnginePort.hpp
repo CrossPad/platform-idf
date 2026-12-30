@@ -23,6 +23,7 @@
 namespace crosspad {
 class IAudioNode;
 class SamplerEngine;
+struct PadFx;
 }
 
 #ifdef __cplusplus
@@ -292,6 +293,13 @@ bool native_sampler_level_take(float *left, float *right);
 
 #ifdef __cplusplus
 }
+
+/// A kit's effect pads (crosspad::PadFxChain), over what this engine plays:
+/// one on or off; all off, @p now or the way a finger lets go; and, on the kit
+/// load's worker, the memory the delay and the tape stop need or its return.
+void native_sampler_set_fx(const crosspad::PadFx& fx, bool on);
+void native_sampler_clear_fx(bool now);
+void native_sampler_prepare_fx(bool wanted);
 
 /// Times a span of the caller's for SMPL_STALL (nothing while it is off).
 class NativeStallClock {
