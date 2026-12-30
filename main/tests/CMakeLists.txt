@@ -4,7 +4,7 @@
 #   ctest --test-dir main/tests/build --output-on-failure
 
 cmake_minimum_required(VERSION 3.14)
-project(crosspad-hil-text-tests CXX)
+project(crosspad-hil-text-tests C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -145,6 +145,49 @@ foreach(chip s3 p4)
 endforeach()
 target_compile_definitions(msc_card_io_p4_tests PRIVATE SOC_SDMMC_PSRAM_DMA_CAPABLE=1)
 
+# The firmware's full-screen windows (main/gui) over a headless LVGL and all of
+# crosspad-gui, on the fixture of crosspad-gui's own tests: who has the encoder
+# while they open and close over each other. The rest of the firmware is faked
+# in the test.
+FetchContent_Declare(ArduinoJson GIT_REPOSITORY https://github.com/bblanchon/ArduinoJson.git GIT_TAG v7.3.0)
+# The managed component lvgl/lvgl 9.3.0, configured by crosspad-gui's
+# tests/lv_conf.h: SOURCE_SUBDIR points nowhere so LVGL's own CMake is not used.
+FetchContent_Declare(lvgl GIT_REPOSITORY https://github.com/lvgl/lvgl.git GIT_TAG v9.3.0 SOURCE_SUBDIR no-cmake)
+FetchContent_MakeAvailable(ArduinoJson lvgl)
+set(GUI_DIR ${MAIN_DIR}/../components/crosspad-gui)
+file(GLOB_RECURSE LVGL_SOURCES ${lvgl_SOURCE_DIR}/src/*.c)
+add_library(lvgl_host STATIC ${LVGL_SOURCES})
+target_include_directories(lvgl_host PUBLIC ${lvgl_SOURCE_DIR} ${lvgl_SOURCE_DIR}/src ${GUI_DIR}/tests)
+target_compile_definitions(lvgl_host PUBLIC LV_CONF_INCLUDE_SIMPLE)
+include(${GUI_DIR}/cmake/crosspad_gui_fonts.cmake)
+crosspad_gui_replace_lvgl_fonts(lvgl_host)
+
+file(GLOB_RECURSE CORE_SOURCES ${CORE_DIR}/src/*.cpp)
+list(FILTER CORE_SOURCES EXCLUDE REGEX "/Stm32Manager\\.cpp$")
+file(GLOB_RECURSE GUI_SOURCES ${GUI_DIR}/src/*.cpp ${GUI_DIR}/src/*.c)
+add_library(crosspad_gui_host STATIC ${CORE_SOURCES} ${GUI_SOURCES}
+    ${GUI_DIR}/tests/lvgl_headless.cpp
+    ${GUI_DIR}/tests/gui_test_platform.cpp
+    ${GUI_DIR}/tests/fw_fake_service.cpp
+    ${GUI_DIR}/tests/png_write.cpp
+)
+target_include_directories(crosspad_gui_host PUBLIC ${GUI_DIR}/include ${GUI_DIR}/tests ${CORE_DIR}/include)
+target_compile_definitions(crosspad_gui_host PUBLIC USE_LVGL=1)
+target_link_libraries(crosspad_gui_host PUBLIC lvgl_host ArduinoJson)
+
+add_executable(overlay_encoder_tests
+    test_overlay_encoder.cpp
+    ${MAIN_DIR}/gui/acct_pair_overlay.cpp
+    ${MAIN_DIR}/gui/fw_flow_overlay.cpp
+    ${MAIN_DIR}/gui/wifi_page.cpp
+)
+target_include_directories(overlay_encoder_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/fakes/overlays
+    ${MAIN_DIR}/include
+)
+target_compile_definitions(overlay_encoder_tests PRIVATE CROSSPAD_LINK_PAGE="crosspad.app/link")
+target_link_libraries(overlay_encoder_tests PRIVATE crosspad_gui_host Catch2::Catch2WithMain)
+
 include(CTest)
 include(Catch)
 catch_discover_tests(hil_text_tests)
@@ -156,5 +199,6 @@ catch_discover_tests(host_midi_tests)
 catch_discover_tests(surface_map_tests)
 catch_discover_tests(nvs_write_queue_tests)
 catch_discover_tests(fw_dl_progress_tests)
+catch_discover_tests(overlay_encoder_tests)
 catch_discover_tests(msc_card_io_s3_tests TEST_PREFIX "S3: ")
 catch_discover_tests(msc_card_io_p4_tests TEST_PREFIX "P4: ")
