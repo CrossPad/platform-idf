@@ -4,8 +4,8 @@
   "baseline": {
     "v2": {
       "full": {
-        "pages": 54,
-        "reason": "Sequencer 0.15 concept D (seq_editor 24.7 kB: GRID/STEP editors, its own transport row), Arrange's songs-first flow, Kit/Slicer edit and the live freeze (core 2.58), with Sampler 0.28 on top of its drum-synth 0.27, cross the 41st code page by 16504 B (41 code + 13 constants), local build 2026-12-20. Launcher psram_free not measured yet with it (board in the audio profile); expected ~2.90 MB from the 2.97 MB measured at 53 pages. Before: 53 pages (Sequences, PR #65, 2026-12-13)."
+        "pages": 50,
+        "reason": "Built without C++ exceptions (2026-12-30): their unwind tables were 261 kB of constants, and 84 kB of clean-up code went with them; 55 pages before, 50 after (41 code + 9 constants), local build."
       }
     }
   }
