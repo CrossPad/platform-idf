@@ -244,7 +244,9 @@ TEST_CASE("the next FS_PUT may come while the worker is still ending a refused o
         // On the worker, before it goes on: the host has read the error and the
         // drain loop has taken its next command.
         fake_fx_on_tx = [&](const std::string &reply) {
-            if (reply.find("FS_ERR write") == 0) hostSends(putLine(small, cardPath("b.wav")));
+            if (reply.find("FS_ERR write") != 0) return;
+            while (fx_stream_active()) std::this_thread::yield();   // the last chunk is still coming in
+            hostSends(putLine(small, cardPath("b.wav")));
         };
         hostSends(data.substr(0, kChunk));
         hostSends(data.substr(kChunk));
