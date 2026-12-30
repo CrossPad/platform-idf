@@ -5,7 +5,9 @@
 # clone that has no hooks path of its own (CMakeLists.txt).
 root=$(git rev-parse --show-toplevel) || exit 0
 for py in python3 python; do
-    if command -v "$py" >/dev/null 2>&1; then
+    # Run it, do not only look for it: on Windows python3 can be the Microsoft
+    # Store's placeholder, which is found and only fails.
+    if "$py" -c "" >/dev/null 2>&1; then
         exec "$py" "$root/tools/submodules_pushed.py" pre-push "$@"
     fi
 done
