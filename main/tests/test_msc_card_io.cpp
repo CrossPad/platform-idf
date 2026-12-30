@@ -28,8 +28,9 @@ constexpr uint32_t kRun = SOC_SDMMC_PSRAM_DMA_CAPABLE ? 64 : 32;
 struct Access { bool write; uint32_t lba, sectors; };
 
 std::mutex            g_m;
-std::vector<uint8_t>  g_card(kCapacity * kSec);
-std::vector<Access>   g_log;
+// Never destroyed: the card task may still be reading ahead when the process ends.
+std::vector<uint8_t>& g_card = *new std::vector<uint8_t>(kCapacity * kSec);
+std::vector<Access>&  g_log = *new std::vector<Access>;
 uint32_t              g_badSector = UINT32_MAX;
 int                   g_delayMs = 0;
 std::atomic<bool>     g_hang{false};       // the card keeps the transfer it was given
