@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// FS_PUT (main/file_transfer.cpp) against a card that refuses a write. The
+// FS_PUT (main/file_transfer.cpp) against a card that refuses a write, and
+// ASSETS_BEGIN streams that end badly over a partition in memory. The
 // whole file is built for the host over fakes_fx/; the "card" is a temporary
 // folder, and RLIMIT_FSIZE makes the kernel refuse writes past a size,
 // which is what a full card does to fwrite() and fclose().
@@ -9,9 +10,11 @@
 
 #include "CrosspadPlatform.hpp"
 #include "esp_crc.h"
+#include "esp_partition.h"
 #include "esp_timer.h"
 #include "tusb_cdc_acm.h"
 
+#include <algorithm>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -279,4 +282,81 @@ TEST_CASE("a file whose tail the card refused at close is not reported stored", 
     fake_fx_advance_us(kQuietUs);
     fx_abort_timeout();
     CHECK_FALSE(fx_stream_active());
+}
+
+namespace {
+
+std::string assetsLine(const std::string &image, uint32_t crcFlip = 0) {
+    char line[64];
+    std::snprintf(line, sizeof(line), "ASSETS_BEGIN %u %08x", static_cast<unsigned>(image.size()),
+                  static_cast<unsigned>(crcFlip ^ esp_crc32_le(0, reinterpret_cast<const uint8_t *>(image.data()),
+                                                               static_cast<uint32_t>(image.size()))));
+    return line;
+}
+
+std::string assetsImage(size_t n) {
+    std::string image = payload(n);
+    image.replace(8, 8, "littlefs");
+    return image;
+}
+
+/** The rest of a good upload, from the board's ASSETS_READY on. */
+void uploadArrives(const std::string &image) {
+    for (size_t sent = 0; sent < image.size(); sent += kChunk) hostSends(image.substr(sent, kChunk));
+    const std::string end = replyWith("ASSETS_OK\r\n");
+    CHECK(count(end, "ASSETS_ERROR") == 0);
+    CHECK(count(end, "ASSETS_OK\r\n") == 1);
+    CHECK(std::equal(image.begin(), image.end(), fake_fx_assets.begin(),
+                     [](char a, uint8_t b) { return static_cast<uint8_t>(a) == b; }));
+}
+
+} // namespace
+
+TEST_CASE("ASSETS_BEGIN stores an image", "[file_transfer][assets]") {
+    fake_fx_assets.assign(16 * kChunk, 0);
+    const std::string image = assetsImage(3 * kChunk + 100);
+    REQUIRE(hostSends(assetsLine(image)));
+    REQUIRE(replyWith("ASSETS_") == "ASSETS_READY\r\n");
+    uploadArrives(image);
+}
+
+TEST_CASE("an assets stream given up while the worker erases", "[file_transfer][assets]") {
+    fake_fx_assets.assign(16 * kChunk, 0);
+    const std::string image = assetsImage(3 * kChunk + 100);
+    REQUIRE(hostSends(assetsLine(image)));
+    REQUIRE(replyWith("ASSETS_") == "ASSETS_READY\r\n");
+    // The first chunk waits behind the erase; the host is gone by its end.
+    fake_fx_on_erase = [] {
+        fake_fx_on_erase = nullptr;
+        fake_fx_advance_us(16 * 1000 * 1000);
+        fx_abort_timeout();
+    };
+    hostSends(image.substr(0, kChunk));
+    const std::string seen = replyWith("ASSETS_ERROR") + replyAfterPause();
+    CHECK(count(seen, "ASSETS_ERROR timeout\r\n") == 1);
+    CHECK_FALSE(fx_stream_active());
+
+    REQUIRE(hostSends(assetsLine(image)));
+    REQUIRE(replyWith("ASSETS_READY\r\n") == "ASSETS_READY\r\n");
+    uploadArrives(image);
+}
+
+TEST_CASE("an upload begun on the verdict of a rejected one", "[file_transfer][assets]") {
+    fake_fx_assets.assign(16 * kChunk, 0);
+    const std::string image = assetsImage(3 * kChunk + 100), bad = payload(16);
+    // On the worker, before it goes on: the host has read the verdict and the
+    // drain loop has taken its next command.
+    int again = 3;
+    fake_fx_on_tx = [&](const std::string &reply) {
+        if (reply.find("ASSETS_ERROR crc_") != 0) return;
+        hostSends(--again > 0 ? assetsLine(bad, 1) : assetsLine(image));
+    };
+    REQUIRE(hostSends(assetsLine(bad, 1)));
+    for (int i = 0; i < 3; i++) {
+        REQUIRE(replyWith("ASSETS_READY\r\n").find("ASSETS_READY\r\n") != std::string::npos);
+        hostSends(bad);
+    }
+    REQUIRE(replyWith("ASSETS_READY\r\n").find("ASSETS_READY\r\n") != std::string::npos);
+    fake_fx_on_tx = nullptr;
+    uploadArrives(image);
 }

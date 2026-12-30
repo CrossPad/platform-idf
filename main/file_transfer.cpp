@@ -166,8 +166,8 @@ static void fx_replyf(const char *fmt, ...)
 
 enum : uint8_t {
     OP_ROOTS, OP_LIST, OP_STAT, OP_DELETE, OP_MKDIR, OP_GET,
-    OP_PUT_OPEN, OP_PUT_DATA, OP_PUT_DONE, OP_PUT_ABORT, OP_ASSETS_WRITE,
-    OP_ASSETS_DONE, OP_ASSETS_READ
+    OP_PUT_OPEN, OP_PUT_DATA, OP_PUT_DONE, OP_PUT_ABORT, OP_ASSETS_OPEN,
+    OP_ASSETS_WRITE, OP_ASSETS_DONE, OP_ASSETS_ABORT, OP_ASSETS_READ
 };
 
 typedef struct {
@@ -177,8 +177,6 @@ typedef struct {
     uint8_t  *ptr;      /* staging slot for OP_PUT_DATA   */
     char      path[FX_PATH_MAX];
 } fx_req_t;
-
-static void stream_free(void);   /* frees the assets staging buffer */
 
 static QueueHandle_t     s_req_q  = nullptr;
 static SemaphoreHandle_t s_slots  = nullptr;
@@ -192,7 +190,6 @@ static volatile fx_state_t s_state = FX_IDLE;
 static size_t   s_total   = 0;
 static size_t   s_recv    = 0;
 static uint32_t s_want_crc = 0;
-static bool     s_force   = false;
 static int64_t  s_last_rx_us = 0;
 
 /* The image is streamed into flash, not staged whole: this board runs with
@@ -200,8 +197,13 @@ static int64_t  s_last_rx_us = 0;
  * does not fit once anything else is loaded. Page 0 is held back and written
  * last, the way stm32_fw_update.c does it — an interrupted transfer then
  * leaves no valid superblock, and app_main's format_if_mount_failed makes a
- * fresh empty partition rather than a half-old one. */
+ * fresh empty partition rather than a half-old one.
+ * All of s_a_* is the worker's alone, set up and let go in queue order: the
+ * drain loop ends a stream, and begins the next, while chunks of the old one
+ * are still on their way to flash. */
 static uint8_t *s_a_page0 = nullptr;   /* first FX_CHUNK bytes, written last */
+static uint32_t s_a_total = 0;         /* announced size                     */
+static bool     s_a_force = false;     /* no superblock check                */
 static uint32_t s_a_off = 0;           /* bytes handed to flash so far       */
 static uint32_t s_a_crc = 0;           /* rolling CRC of what arrived        */
 static bool     s_a_erased = false;
@@ -309,6 +311,32 @@ static AssetsVerifyErr assets_verify(const esp_partition_t *part, uint32_t total
     return AssetsVerifyErr::None;
 }
 
+/* Runs on the worker, after the last slot of a stream or when it was given up. */
+static void assets_close(void)
+{
+    free(s_a_page0);
+    s_a_page0 = nullptr;
+}
+
+/* Runs on the worker, behind whatever an earlier stream left in the queue. */
+static void assets_open(uint32_t size, bool force)
+{
+    assets_close();   /* an abort that found the queue full never got here */
+    s_a_page0 = (uint8_t *)heap_caps_malloc(FX_CHUNK, MALLOC_CAP_SPIRAM);
+    if (!s_a_page0) s_a_page0 = (uint8_t *)malloc(FX_CHUNK);
+    if (!s_a_page0) {
+        s_state = FX_IDLE;
+        fx_reply("ASSETS_ERROR nomem_page0\r\n");
+        return;
+    }
+    s_a_total = size;
+    s_a_force = force;
+    s_a_off = 0;
+    s_a_crc = 0;
+    s_a_erased = false;
+    fx_reply("ASSETS_READY\r\n");
+}
+
 /* Runs on the worker. The image arrives in FX_CHUNK slots and goes straight to
  * flash; only page 0 is held back, so an interrupted transfer leaves an
  * unmountable partition that app_main reformats rather than a plausible-looking
@@ -342,8 +370,8 @@ static void assets_write_slot(uint8_t *slot, uint32_t n)
     }
     xSemaphoreGive(s_slots);
 
-    crosspad::getPadAnimator().setProgress((float)s_a_off / (float)s_total);
-    fx_replyf("OK %u/%u\r\n", (unsigned)s_a_off, (unsigned)s_total);
+    crosspad::getPadAnimator().setProgress((float)s_a_off / (float)s_a_total);
+    fx_replyf("OK %u/%u\r\n", (unsigned)s_a_off, (unsigned)s_a_total);
 }
 
 /* Everything received. Judge it, then commit page 0 and read the whole thing
@@ -363,7 +391,7 @@ static void assets_judge(uint32_t want_crc)
         anim.playError();
         return;   /* page 0 stays unwritten: the partition reformats on boot */
     }
-    if (!s_force && !looks_like_littlefs(s_a_page0, FX_CHUNK)) {
+    if (!s_a_force && !looks_like_littlefs(s_a_page0, FX_CHUNK)) {
         fx_reply("ASSETS_ERROR not_littlefs\r\n");
         anim.playError();
         return;
@@ -375,7 +403,7 @@ static void assets_judge(uint32_t want_crc)
     }
 
     uint32_t crc = 0;
-    switch (assets_verify(part, s_total, &crc)) {
+    switch (assets_verify(part, s_a_total, &crc)) {
         case AssetsVerifyErr::NoMem:    fx_reply("ASSETS_ERROR verify_nomem\r\n"); anim.playError(); return;
         case AssetsVerifyErr::ReadFail: fx_reply("ASSETS_ERROR verify_read\r\n");  anim.playError(); return;
         case AssetsVerifyErr::None:     break;
@@ -389,7 +417,7 @@ static void assets_judge(uint32_t want_crc)
     }
 
     ESP_LOGW(TAG, "assets image written (%u bytes, crc %08x) — restarting",
-             (unsigned)s_total, (unsigned)crc);
+             (unsigned)s_a_total, (unsigned)crc);
     anim.playSuccess();
     fx_reply("ASSETS_OK\r\n");
     vTaskDelay(pdMS_TO_TICKS(200));
@@ -402,7 +430,7 @@ static void assets_judge(uint32_t want_crc)
 static void assets_finish(uint32_t want_crc)
 {
     assets_judge(want_crc);
-    stream_free();
+    assets_close();
 }
 
 /* Public: the same erase/write/verify core as the streaming CDC path above,
@@ -723,8 +751,10 @@ static void fx_worker_task(void *)
             case OP_PUT_DATA:  do_put_data(r.ptr, r.a);       break;
             case OP_PUT_DONE:  do_put_done(r.b);              break;
             case OP_PUT_ABORT: put_cleanup(true);             break;
+            case OP_ASSETS_OPEN:  assets_open(r.a, r.b != 0);     break;
             case OP_ASSETS_WRITE: assets_write_slot(r.ptr, r.a); break;
             case OP_ASSETS_DONE:  assets_finish(r.b);             break;
+            case OP_ASSETS_ABORT: assets_close();                 break;
             default: break;
         }
     }
@@ -766,12 +796,7 @@ static bool post(const fx_req_t *r)
     return s_req_q && xQueueSend(s_req_q, r, pdMS_TO_TICKS(1000)) == pdTRUE;
 }
 
-/* ── Stream teardown ─────────────────────────────────────────────────── */
-
-static void stream_free(void)
-{
-    if (s_a_page0) { free(s_a_page0); s_a_page0 = nullptr; }
-}
+/* ── Staging slots ───────────────────────────────────────────────────── */
 
 /* The staging slots are allocated once and kept. Freeing them at the end of a
  * transfer would mean the drain loop releasing a buffer the worker may still
@@ -849,25 +874,24 @@ static bool handle_assets_begin(const char *cmd)
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
         return true;
     }
-    stream_free();   /* a stream whose DONE never reached the worker kept it */
-    s_a_page0 = (uint8_t *)heap_caps_malloc(FX_CHUNK, MALLOC_CAP_SPIRAM);
-    if (!s_a_page0) s_a_page0 = (uint8_t *)malloc(FX_CHUNK);
-    if (!s_a_page0) { fx_reply("ASSETS_ERROR nomem_page0\r\n"); return true; }
     s_slot_fill = 0;
     s_slot_held = false;
-    s_a_off = 0;
-    s_a_crc = 0;
-    s_a_erased = false;
-
     s_total  = size;
     s_recv   = 0;
     s_want_crc = crc;
-    s_force  = (strncmp(flag, "FORCE", 5) == 0);
     s_last_rx_us = esp_timer_get_time();
-    s_state  = FX_RX_ASSETS;
+    s_state  = FX_RX_ASSETS;   /* before the worker answers, as in handle_fs_put() */
+
+    fx_req_t r = {};
+    r.op = OP_ASSETS_OPEN;
+    r.a  = size;
+    r.b  = (strncmp(flag, "FORCE", 5) == 0);
     ESP_LOGW(TAG, "assets stream started, size=%u crc=%08x force=%d",
-             size, crc, (int)s_force);
-    fx_reply("ASSETS_READY\r\n");
+             size, crc, (int)r.b);
+    if (!post(&r)) {
+        s_state = FX_IDLE;
+        fx_reply("ASSETS_ERROR busy\r\n");
+    }
     return true;
 }
 
@@ -1018,12 +1042,9 @@ static void stream_fail(const char *reason)
     const bool assets = (s_state == FX_RX_ASSETS);
     s_state = FX_IDLE;
     if (s_slot_held) { xSemaphoreGive(s_slots); s_slot_held = false; }
-    stream_free();
-    if (!assets) {
-        fx_req_t r = {};
-        r.op = OP_PUT_ABORT;
-        post(&r);
-    }
+    fx_req_t r = {};
+    r.op = assets ? OP_ASSETS_ABORT : OP_PUT_ABORT;
+    post(&r);
     fx_replyf("%s %s\r\n", assets ? "ASSETS_ERROR" : "FS_ERR", reason);
     crosspad::getPadAnimator().playError();
 }
@@ -1093,9 +1114,7 @@ void fx_process_data(const uint8_t *data, size_t len)
     s_state = FX_IDLE;
     if (!post(&r)) fx_reply(assets ? "ASSETS_ERROR busy\r\n" : "FS_ERR busy\r\n");
     /* The slots are still in flight to the worker; it gives the semaphore back
-     * as it consumes them. Freeing them here would pull the buffer out from
-     * under a write in progress, so they are released on the next allocation
-     * instead — slots_alloc() starts from a clean stream_free(). */
+     * as it consumes them. */
 }
 
 void fx_abort_timeout(void)

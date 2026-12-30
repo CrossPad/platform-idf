@@ -4,12 +4,14 @@
 // the forwarder task is there.
 #include "CrosspadPlatform.hpp"
 #include "esp_crc.h"
+#include "esp_partition.h"
 #include "esp_timer.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "tusb_cdc_acm.h"
 
 #include <atomic>
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
@@ -57,6 +59,31 @@ std::string fake_fx_take_tx(void) {
     std::string out;
     out.swap(txText());
     return out;
+}
+
+std::vector<uint8_t> fake_fx_assets;
+std::function<void()> fake_fx_on_erase;
+
+const esp_partition_t *esp_partition_find_first(int, int, const char *) {
+    static esp_partition_t p;
+    p.size = static_cast<uint32_t>(fake_fx_assets.size());
+    return p.size ? &p : nullptr;
+}
+
+esp_err_t esp_partition_erase_range(const esp_partition_t *, size_t off, size_t n) {
+    if (fake_fx_on_erase) fake_fx_on_erase();
+    std::fill_n(fake_fx_assets.begin() + off, n, 0xFF);
+    return ESP_OK;
+}
+
+esp_err_t esp_partition_write(const esp_partition_t *, size_t off, const void *src, size_t n) {
+    std::copy_n(static_cast<const uint8_t *>(src), n, fake_fx_assets.begin() + off);
+    return ESP_OK;
+}
+
+esp_err_t esp_partition_read(const esp_partition_t *, size_t off, void *dst, size_t n) {
+    std::copy_n(fake_fx_assets.begin() + off, n, static_cast<uint8_t *>(dst));
+    return ESP_OK;
 }
 
 SemaphoreHandle_t xSemaphoreCreateCounting(UBaseType_t max, UBaseType_t initial) {
