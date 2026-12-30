@@ -235,7 +235,13 @@ question, none stands in for the others:
 - **`python3 tools/hil_perf_song.py`** -- the render under a song. It builds
   the PERF songs over CDC (A: Drums + Slice kit + audio track, B: Pitch Play +
   audio, C: all four at once), plays them looped and fails on an unpaced or
-  over-block render pass, an underrun, or a voice refused a ring.
+  over-block render pass, an underrun, or a voice refused a ring. Its takes
+  are played in the lanes of a sequence (`lanes()`: Arrange opens on SEQS,
+  where pads are buttons) and a take that leaves no notes stops the run. A
+  kit track ARM has left plays from its freeze, so in C the engine's note
+  count stays 0 and `kit_tracks_frozen` is what says the kits are there.
+  `hil_stress_song.py`, `hil_track_capacity.py`, `hil_track_transitions.py`
+  and `hil_torture_song.py` share these helpers.
 
 ```bash
 crosspad-hil run latency                         # pad and host paths, 60 hits each
@@ -618,7 +624,9 @@ with no CDC.
   with the replacement never called: the card back on a command a sector,
   no host detection, the UI on internal RAM, LVGL waiting a tick past every band. A zero here is that. `smoke`
   asserts every count after a boot (the write wrap after one directory made
-  and removed on the card, since a boot only reads it). The list is
+  and removed on the card, since a boot only reads it; FAT's `f_*` wraps
+  after one file put and deleted there). The verb reads counters and never
+  touches the card. The list is
   `WRAP_STATS_LIST` in `main/include/wrap_stats.h`; a `--wrap=` without an
   entry there fails `main/tests/`. Also over the companion SysEx.
 - `UAC_STATS` ends with `asrc_ppm asrc_cyc_max asrc_read asrc_loop`: the

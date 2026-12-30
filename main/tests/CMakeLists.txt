@@ -54,6 +54,11 @@ target_include_directories(lv_async_safe_tests PRIVATE
 )
 target_link_libraries(lv_async_safe_tests PRIVATE Catch2::Catch2WithMain)
 
+# Motion MIDI's left/right tilt, measured from a board lying face up.
+add_executable(imu_midi_tilt_tests test_imu_midi_tilt.cpp)
+target_include_directories(imu_midi_tilt_tests PRIVATE ${MAIN_DIR}/include)
+target_link_libraries(imu_midi_tilt_tests PRIVATE Catch2::Catch2WithMain)
+
 # The MIDI library's parser as the board has it, header-only.
 add_executable(midi_parser_tests test_midi_parser.cpp)
 target_include_directories(midi_parser_tests SYSTEM PRIVATE ${MAIN_DIR}/../components/arduino_midi_library/src)
@@ -76,6 +81,16 @@ target_link_libraries(kit_pc_tests PRIVATE Catch2::Catch2WithMain)
 if(NOT MSVC)
     target_compile_options(kit_pc_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
     target_link_options(kit_pc_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
+# Whose home screen cfg_display/home_view is across the kits on one board
+# (main/include/kit_home.h), header-only for exactly this test.
+add_executable(kit_home_tests test_kit_home.cpp)
+target_include_directories(kit_home_tests PRIVATE ${MAIN_DIR}/include)
+target_link_libraries(kit_home_tests PRIVATE Catch2::Catch2WithMain)
+if(NOT MSVC)
+    target_compile_options(kit_home_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(kit_home_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
 # What a host's Control Change is worth and what one frame of pad colours is
@@ -112,6 +127,12 @@ if(NOT MSVC)
     target_link_options(nvs_write_queue_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
+# What the pads and the speakers may take on battery
+# (crosspad-platform-idf/include/BatteryLimits.hpp), header-only.
+add_executable(battery_limits_tests test_battery_limits.cpp)
+target_include_directories(battery_limits_tests PRIVATE ${PLATFORM_DIR}/include)
+target_link_libraries(battery_limits_tests PRIVATE Catch2::Catch2WithMain)
+
 # What a firmware download shows before its own first byte
 # (main/include/fw_dl_progress.h), header-only for exactly this test.
 add_executable(fw_dl_progress_tests test_fw_dl_progress.cpp)
@@ -121,6 +142,12 @@ if(NOT MSVC)
     target_compile_options(fw_dl_progress_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
     target_link_options(fw_dl_progress_tests PRIVATE -fsanitize=address,undefined)
 endif()
+
+# What a slot with no record in the registry holds, after a Factory Reset or
+# a flash over a blank NVS (main/include/fw_slot_adopt.h), header-only.
+add_executable(fw_slot_adopt_tests test_fw_slot_adopt.cpp)
+target_include_directories(fw_slot_adopt_tests PRIVATE ${MAIN_DIR}/include ${CORE_DIR}/include)
+target_link_libraries(fw_slot_adopt_tests PRIVATE Catch2::Catch2WithMain)
 
 # The card behind the USB drive (main/msc_card_io.cpp) over a card in memory:
 # what reaches the card, in what lengths, and what the host is told. Once with
@@ -157,11 +184,15 @@ include(Catch)
 catch_discover_tests(hil_text_tests)
 catch_discover_tests(lv_async_safe_tests)
 catch_discover_tests(midi_parser_tests)
+catch_discover_tests(imu_midi_tilt_tests)
 catch_discover_tests(cdc_line_tests)
 catch_discover_tests(kit_pc_tests)
 catch_discover_tests(host_midi_tests)
+catch_discover_tests(kit_home_tests)
 catch_discover_tests(surface_map_tests)
 catch_discover_tests(nvs_write_queue_tests)
+catch_discover_tests(battery_limits_tests)
 catch_discover_tests(fw_dl_progress_tests)
+catch_discover_tests(fw_slot_adopt_tests)
 catch_discover_tests(msc_card_io_s3_tests TEST_PREFIX "S3: ")
 catch_discover_tests(msc_card_io_p4_tests TEST_PREFIX "P4: ")

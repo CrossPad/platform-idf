@@ -28,9 +28,10 @@ import argparse
 import sys
 import time
 
-from hil_perf_song import (DRUMS_PATTERN, PITCH_PATTERN, PITCHED_PATH, SLICE_PATH, SLICE_PATTERN, BenchError,
+from hil_perf_song import (DRUMS_PATTERN, PITCH_PATTERN, PITCHED_PATH, SLICE_KIT, SLICE_PATTERN, BenchError,
                            Board, asong, current_kit, ensure_pitched_kit, ensure_slice_kit, fields, fresh_song, song_name,
-                           import_audio, kit_ids, kit_track, load_kit, num, play_and_measure, record_track)
+                           import_audio, kit_ids, kit_track, load_kit, num, play_and_measure, record_track,
+                           slice_kit_path)
 from hil_stress_song import reset_log_head, wait_inst
 
 BARS = 64
@@ -161,7 +162,7 @@ def main() -> int:
             mem_mark(b, "start")
             print("  drums take")
             record_track(b, DRUMS_PATTERN, 2)
-            kit_track(b, SLICE_PATH)
+            kit_track(b, slice_kit_path(b), kit_ids(b, SLICE_KIT)[SLICE_KIT])
             mem_mark(b, "after drums take")
             print("  slice take")
             record_track(b, SLICE_PATTERN, 1)

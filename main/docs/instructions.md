@@ -23,7 +23,7 @@ Get started
 
 The home screen is the MODE map: one cell per pad, laid out like the pads. Pad 1 is bottom-left, pad 16 top-right. Hit a pad, tap a cell, or turn the encoder to it and press.
 
-- 1 Sampler: play a kit on the pads <!-- kit: sampler -->
+- 1 Perform: play a kit on the pads <!-- kit: sampler -->
 - 2 Seq: Sequencer, record loops <!-- kit: sequencer -->
 - 3 Song: the parts of a song on the pads, and the song planner <!-- kit: sample-engine -->
 - 4 Arrange: eight tracks <!-- kit: arrange -->
@@ -47,7 +47,7 @@ In an app, tap MODE (four small squares, top left) to bring the map back. Tap MO
 
 The home screen is a list of what this firmware has. Turn the encoder to a line and press. On the screen, tap a line to pick it and tap it again to open it.
 
-- Sampler: play a kit on the pads <!-- kit: sampler -->
+- Perform: play a kit on the pads <!-- kit: sampler -->
 - Firmware: install firmware updates, and other firmware from the Store <!-- kit: update -->
 - Load App from SD: start a firmware kept on the microSD card <!-- kit: update -->
 - Instructions: this page <!-- kit: instructions -->
@@ -65,8 +65,8 @@ In an app, tap MODE (four small squares, top left) to come back to the list.
 ## Kits
 
 - Kits live on the microSD card. Keep the card in its slot.
-- No kit is loaded at start-up: the Sampler (pad 1) first opens the kit browser.
-- Kits (pad 13) or a tap on the kit name in the Sampler opens the browser.
+- No kit is loaded at start-up: Perform (pad 1) first opens the kit browser.
+- Kits (pad 13) or a tap on the kit name in Perform opens the browser.
 - The tabs on the left sort what is on the card.
 - PERF: performance kits, long and short samples. + NEW KIT makes an empty one.
 - DRUMS: drum kits, short hits. + NEW DRUMS makes an empty one.
