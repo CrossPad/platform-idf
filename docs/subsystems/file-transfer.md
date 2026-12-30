@@ -183,7 +183,9 @@ in binary mode after `FS_ERR write`: every later command was stored as file
 data and pushed the 15 s stall timeout back, and a tail refused at close was
 answered `FS_OK` over a short file. Host test:
 `main/tests/test_file_transfer.cpp` (the whole of `file_transfer.cpp` over
-`main/tests/fakes_fx/`, the full card staged with `RLIMIT_FSIZE`).
+`main/tests/fakes_fx/`, the full card staged with `RLIMIT_FSIZE`). On a
+board: `tools/hil_fs_put_full.py` sends one `FS_PUT` larger than `/spiflash`
+(4 MB, about 30 s) and asks `FS_ROOTS` 0.3 s after the error.
 
 **There is no CDC at all in the USB-audio profile**, so none of this works
 there; `ota_flash.py`'s MIDI fallback (SysEx `F0 7D 1B 01 F7`) switches the
