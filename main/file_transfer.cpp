@@ -6,6 +6,7 @@
  */
 
 #include "include/file_transfer.h"
+#include "include/fx_range.h"
 
 #include <string.h>
 #include <stdio.h>
@@ -333,7 +334,7 @@ static void assets_write_slot(uint8_t *slot, uint32_t n)
 /* Everything received. Judge it, then commit page 0 and read the whole thing
  * back — a write that reported OK but did not land is exactly the failure this
  * partition cannot absorb silently. */
-static void assets_finish(uint32_t want_crc)
+static void assets_judge(uint32_t want_crc)
 {
     auto &anim = crosspad::getPadAnimator();
     const esp_partition_t *part = assets_partition();
@@ -380,6 +381,15 @@ static void assets_finish(uint32_t want_crc)
     esp_restart();
 }
 
+/* Runs on the worker, after the last slot. Every way out of the verdict that
+ * does not restart the board gives the first-page buffer back: the stream is
+ * over, and the next ASSETS_BEGIN allocates its own. */
+static void assets_finish(uint32_t want_crc)
+{
+    assets_judge(want_crc);
+    stream_free();
+}
+
 /* Public: the same erase/write/verify core as the streaming CDC path above,
  * for a caller that already holds the whole image in one buffer (fw_assets_sync()).
  * No LittleFS unregister/register, no CDC reply, no restart — those are the
@@ -414,8 +424,7 @@ static void do_assets_read(uint32_t off, uint32_t want)
     const esp_partition_t *part = assets_partition();
     if (!part) { fx_reply("FS_ERR no_partition\r\n"); return; }
     if (off >= part->size) { fx_reply("FS_ERR bad_offset\r\n"); return; }
-    uint32_t len = (want == 0) ? part->size - off : want;
-    if (off + len > part->size) len = part->size - off;
+    const uint32_t len = fx_read_len(off, want, part->size);
 
     uint8_t *buf = (uint8_t *)heap_caps_malloc(FX_IO_BUF, MALLOC_CAP_SPIRAM);
     if (!buf) buf = (uint8_t *)malloc(FX_IO_BUF);
@@ -802,6 +811,7 @@ static bool handle_assets_begin(const char *cmd)
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
         return true;
     }
+    stream_free();   /* a stream whose DONE never reached the worker kept it */
     s_a_page0 = (uint8_t *)heap_caps_malloc(FX_CHUNK, MALLOC_CAP_SPIRAM);
     if (!s_a_page0) s_a_page0 = (uint8_t *)malloc(FX_CHUNK);
     if (!s_a_page0) { fx_reply("ASSETS_ERROR nomem_page0\r\n"); return true; }
