@@ -58,4 +58,8 @@ th { background: var(--soft); font-weight: 600; }
 .shots2 .shot { float: none; width: auto; margin: 0; }
 h1, h2 { clear: both; }
 table, .tip, .warn { clear: both; }
+/* a table that stands beside a .shot instead of under it; .tight for long word lists */
+table.beside { clear: none; width: calc(100% - 71mm); }
+.tight { font-size: 9pt; }
+.tight th, .tight td { padding: 0.7mm 2mm; }
 .diagram { width: 100%; height: auto; margin: 1mm 0 4mm; break-inside: avoid; }

@@ -34,8 +34,34 @@ can fail before the edition is complete:
   words (`the <em>Handling</em> chapter`) and leave the link to restore in an
   HTML comment next to it, as `en/02-wstep.html` does.
 - **The version line on the cover and in the tip box**, which is the part of a
-  manual that goes stale first. Both editions say v1.2.0 (20 December 2026).
+  manual that goes stale first. Both editions say v1.2.3 (26 December 2026);
+  the Polish one says it once more under the specification table.
   Bump both at a release, in the same PR as the release notes.
+
+## Each fact has one chapter
+
+A reader who meets the same thing explained three times wonders which one is
+right, and two of them go stale. So a fact is written in the chapter below and
+the others link to it:
+
+| fact | chapter, id |
+|---|---|
+| charging, on and off, which card | `04-start.html`: `ladowanie`, `zasilanie`, `karta` |
+| changing a value, START/END markers, the bar on top, the drawer | `05-obsluga.html`: `wartosci`, `znaczniki`, `szuflada` |
+| converting a kit | `06-kity.html`: `konwersja` |
+| the FX window | `11-recorder.html`: `fx` |
+| the input pair, what the computer records, feedback | `14-mixer.html`: `para`, `route` |
+| USB modes, the "USB serial mode?" question, the card as a USB drive | `16-komputer.html`: `komputer`, `usbdysk` |
+| MIDI clock | `17-midi.html`: `zegar` |
+| Wi-Fi | `18-ustawienia.html`: `wifi` |
+| folders on the card | `19-pliki.html`: `pliki` |
+| slots, More | `20-aktualizacje.html`: `aktualizacje`, `more` |
+
+A term is explained in one clause where it is first met, and once more in the
+glossary (`23-slownik.html`), which only sums up and links.
+
+The manual is for someone who has never held a sampler. CDC verbs, SysEx frames
+and the full MIDI tables belong in `docs/subsystems/`.
 
 ## The words on the screen are checked
 
@@ -53,29 +79,30 @@ and whether a key is where the chapter says, is still read by a person.
 ## What is translated, and what is left
 
 Translated: `en/00-cover.html`, `en/01-toc.html`, `en/02-wstep.html` (the
-welcome chapter, with the reading conventions and the safety list). That is the
-worked example: enough to print a real English PDF and to settle the layout, the
-terminology and the two rules above.
+welcome chapter, with the reading conventions and the safety list) and
+`en/23-slownik.html` (the glossary, which fixes the English terms for the
+chapters to come). That is the worked example: enough to print a real English
+PDF and to settle the layout, the terminology and the two rules above.
 
-The remaining 19 Polish chapters, in the order a reader meets them — each is a
+The remaining 22 Polish files, in the order a reader meets them — each is a
 file in `chapters/`, copy it to `chapters/en/` with the same name prefix and
 translate in place:
 
 | Polish file | chapter |
 |---|---|
 | `02a-skrot.html` | shortcuts (the one-page summary) |
-| `03-budowa.html`, `03a-technologia.html` | what it is, and the technology inside |
+| `03-budowa.html`, `03a-technologia.html` | what is on the case, and how it works inside |
 | `04-start.html` | first steps |
 | `05-obsluga.html` | handling: pads, encoder, touch, the power button |
 | `06-kity.html` | kits and the kit browser |
 | `07-sampler.html` | Sampler: playing a kit |
 | `08-sequencer.html` | Sequencer: rhythms and loops |
-| `09-song.html` | Song: sequences and the song planner |
+| `09-song.html` | Song: the parts of a song on the pads |
 | `10-arrange.html` | Arrange: a piece on tracks |
 | `11-recorder.html` | Recorder: recording |
-| `12-slicer.html` | Slicer: from a kit loop |
-| `13-pitchplay.html` | Pitch Play: an instrument from one sample |
-| `14-mixer.html` | Mixer: inputs, outputs, routing |
+| `12-slicer.html` | Slicer: a kit from one loop |
+| `13-pitchplay.html` | Pitch Play: melodies and chords |
+| `14-mixer.html` | Mixer: what plays, where and how loud |
 | `15-padmix.html` | Pad Mixer and DAW Control |
 | `16-komputer.html` | CrossPad and a computer |
 | `17-midi.html` | MIDI |
