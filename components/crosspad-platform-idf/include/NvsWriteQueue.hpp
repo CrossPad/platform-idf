@@ -136,6 +136,11 @@ public:
     /// Returns how many went to the sink.
     unsigned flushAll();
 
+    /// While held, nothing goes to the sink: values are taken and read back as
+    /// always, and stay pending whatever their age, flushAll() included. No
+    /// write is running once hold(true) returns.
+    void hold(bool on);
+
     /// True when flushDue() would write something now.
     bool hasDue() const;
     /// Values not on flash yet.
@@ -193,6 +198,7 @@ private:
     uint32_t* tags_ = nullptr;
     static uint32_t tagOf(const char* ns, const char* key);
 
+    bool held_ = false;      // guarded by mtx_
     unsigned pending_ = 0;   // entries kDirty or kInFlight; kept as states change
 
     size_t capacity_ = 0;

@@ -28,14 +28,24 @@ namespace {
 
 constexpr char     kRoot[] = "/sdcard";
 constexpr char     kHelp[] = "/assets/docs/instructions.md";
-constexpr size_t   kPackets = (kCardFrame + 2) / 3 * 4;    // a frame as USB MIDI event packets
-constexpr size_t   kForOthers = 128;                       // of the port's FIFO: a note behind a file does not wait
+constexpr size_t   kPackets = (kCardFrame + 2) / 3;        // a frame as USB MIDI event packets
+constexpr size_t   kForOthers = 32;                        // packets of the port's FIFO: a note behind a file does not wait
 constexpr int64_t  kPassUs = 500;                          // of the MIDI task's millisecond
 constexpr uint32_t kStack = 6144;
 
+CardServer &server();
+
+/* The worker waits here for the port to send what it read. A computer that left takes
+ * nothing more: without the stop() that wait has no end, with the file open. */
+void wait_for_port()
+{
+    if (!twin_mirror_active()) server().stop();
+    vTaskDelay(1);
+}
+
 CardServer &server()
 {
-    static CardServer s(kRoot, [] { vTaskDelay(1); }, kHelp);
+    static CardServer s(kRoot, wait_for_port, kHelp);
     return s;
 }
 
@@ -72,22 +82,14 @@ void card_feed_receive(const uint8_t *frame, size_t len)
 
 void card_feed_pump(void)
 {
-    if (!server().on() || !tud_midi_mounted() || MIDI_NAMESPACE::EspTinyUsbMidiTransport::txBlocked()) return;
-    EXT_RAM_BSS_ATTR static uint8_t frame[kCardFrame], packets[kPackets];
+    if (!server().on() || !tud_midi_mounted()) return;
+    EXT_RAM_BSS_ATTR static uint8_t frame[kCardFrame];
     const int64_t begin = esp_timer_get_time();
     do {
-        if (tud_midi_n_write_available(0) < kPackets + kForOthers) return;
+        if (MIDI_NAMESPACE::EspTinyUsbMidiTransport::room() < kPackets + kForOthers) return;
         const size_t n = server().next(frame);
         if (!n) return;
-        size_t at = 0;
-        for (size_t i = 0; i < n; i += 3, at += 4) {
-            const size_t left = n - i;
-            packets[at] = left > 3 ? 0x4 : (uint8_t)(0x4 + left);      // SysEx goes on, or ends with 1..3 bytes
-            packets[at + 1] = frame[i];
-            packets[at + 2] = left > 1 ? frame[i + 1] : 0;
-            packets[at + 3] = left > 2 ? frame[i + 2] : 0;
-        }
-        tud_midi_n_packet_write_n(0, packets, at / 4);
+        MIDI_NAMESPACE::EspTinyUsbMidiTransport::send(frame, n);
     } while (esp_timer_get_time() - begin < kPassUs);
 }
 

@@ -49,6 +49,7 @@ idf_component_register(
         "LatTrace.cpp"
         "CrosspadPlatform.cpp"
         "NvsSettingsStore.cpp"
+        "nothrow_new.cpp"      # new (std::nothrow) without C++ exceptions
         "NvsWriteQueue.cpp"    # the settings write queue: policy only, no ESP, host-tested
         "SamplePlayerAccess.cpp"
         "SequenceStorePort.cpp"
@@ -75,6 +76,10 @@ idf_component_register(
         arduino_midi_library
         bt
 )
+
+if(NOT CONFIG_COMPILER_CXX_EXCEPTIONS)
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-u _ZnwjRKSt9nothrow_t")
+endif()
 
 # The song engine is built only where the SD card and PSRAM rings are (the
 # S3 list above); the render calls into it only there.

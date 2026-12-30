@@ -39,7 +39,8 @@ Everything that is not the CrossPad protocol ends in
 | Song select / position, MMC, MTC | nothing: no callback is registered for them and the library does not deliver them to this code | (absence is the fact to know) |
 
 What the board **sends** is a different switchboard — pad notes, aftertouch, the
-pad-pan CC stream, the encoder's CC 1 and CC 64, the clock it generates, BLE and
+pad-pan CC stream, the encoder's CC 1 and CC 64, Motion MIDI's controllers and
+pitch bend when it is switched on (off by default; chart §3b), the clock it generates, BLE and
 TRS copies — gated by `keypad.send2STM/send2USB/send2BLE`
 (`MidiInputHandler.cpp:92-163`, `docs/subsystems/ble-midi.md`), and described in
 `docs/subsystems/trs-midi.md` for the jacks.
