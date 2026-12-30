@@ -108,7 +108,7 @@ def apply_pins(root: Path, pins: dict[str, str]) -> dict[str, str]:
                 apps[app_id] = want
                 touched = True
         if touched:
-            changed[str(path.relative_to(root))] = dumps_profile(doc)
+            changed[path.relative_to(root).as_posix()] = dumps_profile(doc)
     return changed
 
 
@@ -681,7 +681,7 @@ def cmd_reconcile(repo: str, event: str) -> int:
 
 def _write(root: Path, texts: dict[str, str]) -> None:
     for rel, text in texts.items():
-        (root / rel).write_text(text)
+        (root / rel).write_bytes(text.encode("utf-8"))
         print(f"updated {rel}")
 
 

@@ -27,7 +27,7 @@ import tempfile
 from pathlib import Path
 
 MAX_KEYS = 2
-P256_CURVE_LINE = re.compile(r"^ASN1 OID: prime256v1$", re.M)
+P256_CURVE_LINE = re.compile(r"^ASN1 OID: prime256v1\r?$", re.M)   # openssl on Windows ends lines with CRLF
 BYTES_PER_LINE = 12
 FINGERPRINT_HEX = 16
 

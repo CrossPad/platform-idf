@@ -497,6 +497,13 @@ add_executable(instrument_files_tests test_instrument_files.cpp)
 target_include_directories(instrument_files_tests PRIVATE ${MAIN_DIR}/include)
 target_link_libraries(instrument_files_tests PRIVATE crosspad-core Catch2::Catch2WithMain)
 
+# MSVC has no __attribute__; these two build sources that carry one.
+if(MSVC)
+    foreach(t hil_text_tests midi_parser_tests)
+        target_compile_options(${t} PRIVATE "/FI${CMAKE_CURRENT_SOURCE_DIR}/msvc_gnu_attributes.h")
+    endforeach()
+endif()
+
 include(CTest)
 include(Catch)
 catch_discover_tests(hil_text_tests)
