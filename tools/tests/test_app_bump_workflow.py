@@ -1,6 +1,7 @@
 """app-bump.yml: the token scope fails closed, and the triggers, guards and tokens
 are the ones the spec asks for."""
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,8 @@ def step(job: str, sid: str) -> dict:
 
 
 def run_repos_step(tmp_path, tool: str) -> tuple[int, str]:
+    if sys.platform == "win32":
+        pytest.skip("the step runs on a Linux runner")
     (tmp_path / "tools").mkdir()
     (tmp_path / "tools" / "app_bump.py").write_text(tool)
     out = tmp_path / "out"
