@@ -118,7 +118,13 @@ run `fs_transfer.py assets` again, over a link that holds. UART (`idf.py flash`,
 
 A file `push` is safe where `assets` is not: it streams straight to `<path>.part` and is
 renamed onto the target only once the CRC matches, so a target file is never
-half-replaced. `pull` sends its CRC in the *trailer* (`FS_OK <crc32hex>`), not
+half-replaced. Nor is it ever gone: FatFs (`/sdcard`, `/spiflash`) refuses a
+rename onto a name that is taken, so the old file steps aside as `<path>.bak`,
+the new one goes in and the `.bak` is deleted; a rename the card refuses puts the
+old file back. After a power cut between the two the old file is `<path>.bak`,
+the name the kit and song loaders fall back to, and the next `push` of that path
+deletes it only once its own file is in. LittleFS (`/assets`) replaces in one
+step. A `<path>.bak` of your own beside a file you push is deleted. `pull` sends its CRC in the *trailer* (`FS_OK <crc32hex>`), not
 the header — a header CRC would mean reading a 4 MB WAV twice. CRC32 is
 `esp_crc32_le(0, …)`, which is `zlib.crc32`.
 

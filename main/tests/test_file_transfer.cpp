@@ -14,12 +14,16 @@
 #include "tusb_cdc_acm.h"
 
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iterator>
 #include <string>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -112,13 +116,54 @@ struct OwnFolder {
     ~OwnFolder() { std::error_code e; std::filesystem::remove_all(dir, e); }
 } s_ownFolder;
 
+/** How file_transfer.cpp's rename() answers; touched only while the worker is idle. */
+struct Renames {
+    bool replaces = false;                      // LittleFS; FatFs refuses a name that is taken
+    int done = 0;
+    std::function<bool(int nth)> refuse;        // true: the card fails this one
+    std::function<void()> around;               // before and after each: what a cut there leaves
+} s_renames;
+
 void freshCard() {
     mkdir(FX_ROOT_SDCARD, 0755);
-    for (const char *name : {"a.wav", "a.wav.part", "b.wav", "b.wav.part"}) unlink(cardPath(name).c_str());
+    for (const char *name : {"a.wav", "a.wav.part", "a.wav.bak", "b.wav", "b.wav.part"}) unlink(cardPath(name).c_str());
+    s_renames = {};
     fake_fx_take_tx();
 }
 
+void onCard(const char *name, const std::string &data) { std::ofstream(cardPath(name), std::ios::binary) << data; }
+
+/** What a file on the card holds; "<none>" when it is not there. */
+std::string read(const char *name) {
+    std::ifstream f(cardPath(name), std::ios::binary);
+    if (!f) return "<none>";
+    return {std::istreambuf_iterator<char>(f), {}};
+}
+
+/** One upload of a chunk or less. @return the board's last line. */
+std::string put(const char *name, const std::string &data) {
+    REQUIRE(hostSends(putLine(data, cardPath(name))));
+    REQUIRE(replyWith("FS_READY") == "FS_READY\r\n");
+    hostSends(data);
+    std::string seen = replyWith("FS_");
+    seen += replyAfterPause();
+    return seen.substr(seen.find("FS_"));
+}
+
 } // namespace
+
+extern "C" int fake_fx_rename(const char *from, const char *to) noexcept {
+    const int nth = ++s_renames.done;
+    if (s_renames.around) s_renames.around();
+    int rc = -1;
+    if (s_renames.refuse && s_renames.refuse(nth)) errno = EIO;
+    else if (!s_renames.replaces && exists(to)) errno = EEXIST;
+    else rc = std::rename(from, to);
+    const int e = errno;
+    if (s_renames.around) s_renames.around();
+    errno = e;
+    return rc;
+}
 
 TEST_CASE("FS_PUT stores a file and answers per chunk", "[file_transfer]") {
     freshCard();
@@ -333,4 +378,71 @@ TEST_CASE("a file whose tail the card refused at close is not reported stored", 
     fake_fx_advance_us(kQuietUs);
     fx_abort_timeout();
     CHECK_FALSE(fx_stream_active());
+}
+
+TEST_CASE("replacing a file keeps the old or the new one on the card at every moment", "[file_transfer]") {
+    freshCard();
+    const std::string before = "the old take", after = "the new take, longer";
+    onCard("a.wav", before);
+    int looks = 0, gone = 0;
+    s_renames.around = [&] {
+        const std::string f = read("a.wav"), bak = read("a.wav.bak");
+        looks++;
+        if (f != before && f != after && bak != before) gone++;
+    };
+
+    SECTION("on FatFs, which refuses a name that is taken") {}
+    SECTION("over a .bak from an earlier cut") { onCard("a.wav.bak", "older still"); }
+    SECTION("on LittleFS, in one step") { s_renames.replaces = true; }
+
+    CHECK(put("a.wav", after).find("FS_OK ") == 0);
+    CHECK(looks > 0);
+    CHECK(gone == 0);
+    CHECK(read("a.wav") == after);
+    CHECK_FALSE(exists(cardPath("a.wav.bak")));
+    CHECK_FALSE(exists(cardPath("a.wav.part")));
+    if (s_renames.replaces) CHECK(s_renames.done == 1);
+}
+
+TEST_CASE("an upload the card will not name leaves the old file where it was", "[file_transfer]") {
+    freshCard();
+    onCard("a.wav", "the old take");
+    int from = 1;
+    SECTION("no rename works") {}
+    SECTION("the old file steps aside, the new one does not go in") { from = 3; }
+    // The one that puts the old file back is the fourth, and works.
+    s_renames.refuse = [&](int nth) { return from == 1 || nth == from; };
+
+    CHECK(put("a.wav", "the new take") == "FS_ERR rename_5\r\n");
+    CHECK(read("a.wav") == "the old take");
+    CHECK_FALSE(exists(cardPath("a.wav.bak")));
+    CHECK_FALSE(exists(cardPath("a.wav.part")));
+}
+
+TEST_CASE("the old file a cut left as .bak stays until the next upload is in", "[file_transfer]") {
+    freshCard();
+    onCard("a.wav.bak", "the old take");
+    onCard("a.wav.part", "the new ta");
+
+    SECTION("the next one goes in, and the .bak goes") {
+        CHECK(put("a.wav", "the new take").find("FS_OK ") == 0);
+        CHECK(read("a.wav") == "the new take");
+        CHECK_FALSE(exists(cardPath("a.wav.bak")));
+    }
+    SECTION("the next one fails, and the .bak stays") {
+        s_renames.refuse = [](int) { return true; };
+        CHECK(put("a.wav", "the new take") == "FS_ERR rename_5\r\n");
+        CHECK(read("a.wav.bak") == "the old take");
+    }
+    CHECK_FALSE(exists(cardPath("a.wav.part")));
+}
+
+TEST_CASE("a folder is not replaced by an upload of its name", "[file_transfer]") {
+    freshCard();
+    REQUIRE(mkdir(cardPath("kit").c_str(), 0755) == 0);
+    CHECK(put("kit", "a file") == "FS_ERR rename_21\r\n");
+    CHECK(std::filesystem::is_directory(cardPath("kit")));
+    CHECK_FALSE(exists(cardPath("kit.bak")));
+    CHECK_FALSE(exists(cardPath("kit.part")));
+    rmdir(cardPath("kit").c_str());
 }

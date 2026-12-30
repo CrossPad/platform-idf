@@ -654,6 +654,37 @@ static void do_put_data(uint8_t *slot, uint32_t n)
     fx_replyf("OK %u/%u\r\n", (unsigned)s_put_written, (unsigned)s_total);
 }
 
+/* The whole, closed .part under its real name. On FatFs a rename refuses a
+ * name that is taken, so there the old file steps aside as .bak -- the name
+ * the kit and song loaders fall back to -- and goes only once the new one is
+ * in. A cut in between leaves the old file as .bak; with no file under the
+ * real name that .bak is the file, and stays until the new one is in too.
+ * LittleFS replaces in one step, so the first rename is all /assets needs.
+ * Returns 0 or the errno, and then the old file is where it was. */
+static int put_swap_in(void)
+{
+    char bak[sizeof(s_put_tmp)];
+    snprintf(bak, sizeof(bak), "%s.bak", s_put_final);
+
+    struct stat st = {};
+    const bool had = stat(s_put_final, &st) == 0;
+    if (!had && errno != ENOENT) return errno;
+    if (had && S_ISDIR(st.st_mode)) return EISDIR;
+
+    if (rename(s_put_tmp, s_put_final) != 0) {
+        if (!had) return errno;
+        unlink(bak);
+        if (rename(s_put_final, bak) != 0) return errno;
+        if (rename(s_put_tmp, s_put_final) != 0) {
+            const int e = errno;
+            if (rename(bak, s_put_final) != 0) ESP_LOGE(TAG, "FS_PUT: the old file is %s", bak);
+            return e;
+        }
+    }
+    unlink(bak);
+    return 0;
+}
+
 /* Host -> device completion. The payload was streamed straight to a .part
  * file: a partial file on a filesystem costs one file, unlike a partial
  * partition image, so it does not need staging in RAM — but it is only given
@@ -685,9 +716,7 @@ static void do_put_done(uint32_t wantCrc)
         return;
     }
 
-    unlink(s_put_final);   /* FATFS f_rename refuses an existing destination */
-    if (rename(s_put_tmp, s_put_final) != 0) {
-        const int e = errno;
+    if (const int e = put_swap_in()) {
         put_cleanup(true);
         fx_replyf("FS_ERR rename_%d\r\n", e);
         return;
