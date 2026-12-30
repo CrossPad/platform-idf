@@ -15,12 +15,12 @@ The message <i>BLE starts when WiFi stops</i> means that Bluetooth will start wh
 <ul>
   <li>The pads send <b>notes 36–51 on channel 1</b>, with how hard you hit, over USB and Bluetooth. Pad 1 is note 36. <b>Pad notes do not go to the MIDI OUT socket</b>, only tempo, start and stop.</li>
   <li>A <b>channel</b> is a number from 1 to 16. It tells several instruments on one cable which notes are for them.</li>
-  <li>Notes from the computer play on CrossPad, and so do notes from the MIDI IN socket once <span class="lbl">MIDI -&gt; CrossPad</span> is on.</li>
+  <li>Notes from the computer play CrossPad; notes from MIDI IN do once <span class="lbl">MIDI -&gt; CrossPad</span> is on.</li>
 </ul>
 
 <h2 id="zegar">A shared tempo: MIDI clock</h2>
 <p><b>MIDI clock</b> is a steady tick that one device sends and the others follow. Thanks to it, CrossPad and, say, a drum machine play in time and start and stop together.</p>
-<p>You choose whom CrossPad listens to in Setup › MIDI › <span class="lbl">Clock Source</span> (changing it stops playback):</p>
+<p>Choose what CrossPad follows in Setup › MIDI › <span class="lbl">Clock Source</span> (changing it stops playback):</p>
 <table>
 <tr><th style="width:26%">Choice</th><th>What CrossPad follows</th></tr>
 <tr><td><span class="lbl">Auto</span> (at first)</td><td>The computer, if it sends a clock over USB. If not, CrossPad plays at its own tempo.</td></tr>
@@ -30,9 +30,9 @@ The message <i>BLE starts when WiFi stops</i> means that Bluetooth will start wh
 <tr><td><span class="lbl">BLE</span></td><td>Only a device connected over Bluetooth.</td></tr>
 </table>
 <ul>
-  <li>When someone else gives the tempo, you cannot change it here: <i>Tempo follows the host's MIDI clock</i>.</li>
+  <li>When another device gives the tempo, you cannot change it here: <i>Tempo follows the host's MIDI clock</i>.</li>
   <li>When the outside clock goes quiet, CrossPad waits as long as you set in <span class="lbl">Clock Fallback</span> (1 s at first) and then plays on at the last tempo. <span class="lbl">Never</span> makes it wait for ever.</li>
-  <li>CrossPad sends its own tempo over Bluetooth, the MIDI OUT socket and, on board 2.1, the second USB socket. It does not send it to the computer over USB.</li>
+  <li>CrossPad sends its own tempo over Bluetooth, the MIDI OUT socket and, on board 2.1, the second USB socket. It does not send it to the computer.</li>
 </ul>
 
 <h2>What goes where: Setup › MIDI</h2>
@@ -43,7 +43,7 @@ The message <i>BLE starts when WiFi stops</i> means that Bluetooth will start wh
 <tr><td><span class="lbl">Send CC</span></td><td>Instead of notes, the pads send control values (<b>CC</b>), with which a program can, for example, move a slider.</td><td>off</td></tr>
 <tr><td><span class="lbl">MIDI -&gt; Thru</span></td><td>MIDI IN goes straight to MIDI OUT.</td><td>off</td></tr>
 <tr><td><span class="lbl">MIDI -&gt; USB</span></td><td>MIDI IN goes to the computer.</td><td>on</td></tr>
-<tr><td><span class="lbl">MIDI -&gt; BLE</span></td><td>Tempo, CC values and pad pressure go over Bluetooth. This row does not affect notes.</td><td>on</td></tr>
+<tr><td><span class="lbl">MIDI -&gt; BLE</span></td><td>Also sends over Bluetooth the tempo, pad pressure, and any CC and Program Change that came from the computer or MIDI IN. This row does not affect notes.</td><td>on</td></tr>
 <tr><td><span class="lbl">MIDI -&gt; CrossPad</span></td><td>MIDI IN plays CrossPad.</td><td>off</td></tr>
 <tr><td><span class="lbl">USB -&gt; MIDI</span></td><td>What comes from the computer goes to MIDI OUT.</td><td>off</td></tr>
 <tr><td><span class="lbl">ESP -&gt; MIDI</span></td><td>What CrossPad itself sends, such as tempo, goes to MIDI OUT.</td><td>on</td></tr>

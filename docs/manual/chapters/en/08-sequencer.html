@@ -8,7 +8,7 @@
 <figure class="shot"><span class="pic"><img src="img/sequencer.png" alt=""><i style="left:0;top:8%">1</i><i style="left:0;top:23%">2</i><i style="left:42%;top:31%">3</i><i style="left:16%;top:37%">4</i><i style="left:39%;top:83%">5</i></span><figcaption>GRID view with a rhythm in one bar</figcaption></figure>
 <ul>
   <li><b>1 <a href="#obsluga">Transport bar</a></b>: tempo, REC, DUB, PLAY, metronome.</li>
-  <li><b>2 Green row</b>: the Seq keys (below).</li>
+  <li><b>2 Green row</b>: the Seq buttons (below).</li>
   <li><b>3 Bar strip</b>, the thin one: the scene number on the left (<i>S1</i>), the bars of the loop in the middle, its length on the right. The lighter bar is on screen. Tap a bar to show it, or the end of the strip to open the <a href="#scena">scene window</a>.</li>
   <li><b>4 Ruler</b>: on the left, three icons for the views (GRID, STEP, PAD), then the beats of the bar.</li>
   <li><b>5 Notes</b>: each coloured square is one hit. The brighter, the harder.</li>
@@ -16,8 +16,8 @@
 
 <h3>Green row</h3>
 <table>
-<tr><th style="width:20%">Key</th><th>What it does</th></tr>
-<tr><td><span class="lbl">MODE</span></td><td>Switches the row: <span class="lbl">SEQ</span> for playing or <span class="lbl">EDIT</span> for fixing notes. Not the MODE on the top bar.</td></tr>
+<tr><th style="width:20%">Button</th><th>What it does</th></tr>
+<tr><td><span class="lbl">MODE</span></td><td>Switches the row: <span class="lbl">SEQ</span> for playing or <span class="lbl">EDIT</span> for fixing notes. Not the MODE on the transport bar.</td></tr>
 <tr><td><span class="lbl">LOOP</span></td><td>Loop length, for example <i>4b</i> is 4 bars. Opens the Tempo window. <b>Shortening a loop erases the notes past its new end</b>, and you cannot undo this.</td></tr>
 <tr><td><span class="lbl">GRID</span></td><td>How fine the grid is, from <span class="lbl">1/8</span> to <span class="lbl">1/32</span>. 1/16 is four squares per metronome beat: a good choice to start with. 1/32 is twice as fine. A T after the number means <b>triplets</b>, three notes in the time of two.</td></tr>
 <tr><td><span class="lbl">SWING</span></td><td>Swing: every second note comes a little late, so the rhythm sways. Opens the Swing window.</td></tr>
@@ -46,12 +46,12 @@
 <figure class="shot"><img src="img/sequencer_edit.png" alt=""><figcaption>The green row after switching MODE to EDIT</figcaption></figure>
 <p>Tap <span class="lbl">MODE</span> in the green row until it shows <span class="lbl">EDIT</span>. Changes apply to the bar on screen.</p>
 <table class="beside">
-<tr><th style="width:27%">Key</th><th>What it does</th></tr>
+<tr><th style="width:27%">Button</th><th>What it does</th></tr>
 <tr><td><span class="lbl">SCOPE</span></td><td>What you change: the selected note (<span class="lbl">NOTE</span>), all notes of the pad (<span class="lbl">ROW</span>) or the whole bar (<span class="lbl">BAR</span>). The chosen notes have a lime frame.</td></tr>
 <tr><td><span class="lbl">NUDGE</span> ◀ ▶</td><td>Moves notes a little earlier or later, by half a square at most. In STEP view an amber dot marks a moved note.</td></tr>
 <tr><td><span class="lbl">VEL</span> ◀ ▶</td><td>Strength of the hit, 10 less or more (1–127).</td></tr>
 <tr><td><span class="lbl">LEN</span></td><td>Note length, from 1/32 to 1/2.</td></tr>
-<tr><td><span class="lbl">QNT</span></td><td><b>Quantise</b>: moves notes exactly onto the grid lines. The # sign on the key stands for this grid.</td></tr>
+<tr><td><span class="lbl">QNT</span></td><td><b>Quantise</b>: moves notes exactly onto the grid lines. The # sign on the button stands for this grid.</td></tr>
 <tr><td><span class="lbl">BAR</span></td><td><span class="lbl">COPY</span> copies the bar on screen. Go to another bar and press <span class="lbl">PASTE</span>: the copy replaces its notes.</td></tr>
 </table>
 
@@ -61,7 +61,7 @@
   <li><span class="lbl">BPM</span>: tempo; <span class="lbl">TAP</span> lets you tap it in. <span class="lbl">HOST CLOCK</span> means <a href="#zegar">another device</a> sets the tempo.</li>
   <li><span class="lbl">LOOP</span>: loop length in bars.</li>
   <li><span class="lbl">METRONOME</span>: on/off switch, sound, volume.</li>
-  <li><span class="lbl">COUNT-IN</span>: counting before a recording, also in Arrange. Off at first.</li>
+  <li><span class="lbl">COUNT-IN</span>: clicks before a recording starts, also in Arrange. Off at first.</li>
   <li><span class="lbl">REC QUANT</span>: evens out your hits while you record. Choose <span class="lbl">1/16</span> to start with.</li>
   <li><span class="lbl">STRENGTH</span>: how strongly it evens them out. 100% puts notes exactly on the grid, 50% leaves some looseness.</li>
 </ul>
@@ -77,7 +77,7 @@
 <h2 id="scena">Scene window</h2>
 <p>Open it by tapping the end of the bar strip or by holding <span class="lbl">POS</span>.</p>
 <table>
-<tr><th style="width:24%">Key</th><th>What it does</th></tr>
+<tr><th style="width:24%">Button</th><th>What it does</th></tr>
 <tr><td>◀ <span class="lbl">Seq n/m</span> ▶</td><td>Chooses the scene. While playing, the change waits for the end of the loop, and you see for example “Seq 1&gt;2”.</td></tr>
 <tr><td><span class="lbl">+ ADD</span> · <span class="lbl">− DEL</span></td><td>Adds an empty scene / removes the current one. The last one cannot be removed.</td></tr>
 <tr><td><span class="lbl">x2</span> · <span class="lbl">/2</span></td><td>Doubles the loop, repeating the notes / keeps its first half. Does not work while recording.</td></tr>

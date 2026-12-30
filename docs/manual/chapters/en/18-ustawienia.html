@@ -28,7 +28,7 @@
 <tr><td><span class="lbl">Control from computer</span></td><td>Lets a program on the computer operate CrossPad (on).</td></tr>
 <tr><td><span class="lbl">SD card as USB drive</span></td><td>The card as a <a href="#usbdysk">drive on the computer</a>.</td></tr>
 <tr><td><span class="lbl">DAW Output dB</span></td><td>Makes what the computer records louder, 0–36 dB (0).</td></tr>
-<tr><td><i>Routing (advanced, until restart)</i></td><td>Internal connections of the sound chips, for testing. They bypass the Mixer and go back to normal after a restart.</td></tr>
+<tr><td><i>Routing (advanced, until restart)</i></td><td>Internal connections of the sound chips, for testing. They bypass Mixer and go back to normal after a restart.</td></tr>
 </table>
 
 <h2>Pads, vibration, MIDI</h2>
@@ -59,27 +59,27 @@
   <li>At <span class="lbl">Find networks</span>, press <span class="lbl">Scan</span>, choose a network and type the password.</li>
   <li>Press <span class="lbl">Test</span> to check the connection.</li>
 </ol>
-<p>Wi-Fi turns on only when it is needed, and turns off 30 seconds later. Saved networks are lower in the list, and <b>...</b> next to a name lets you connect or remove it.</p>
+<p>Wi-Fi turns on only when it is needed, and turns off 30 seconds later. Saved networks are lower in the list, and <b>...</b> next to a name connects or removes it.</p>
 <div class="tip"><b>CrossPad suggests a restart</b>
 Wi-Fi does not fit in the memory, usually because a kit is loaded. <span class="lbl">Restart</span> starts network mode, without sound. After an update CrossPad goes back to playing by itself; without one, press <span class="lbl">Exit</span>.</div>
 <table>
 <tr><th style="width:32%">Item</th><th>What it does</th></tr>
 <tr><td><span class="lbl">Link this CrossPad</span></td><td>Links CrossPad to your account on crosspad.app.</td></tr>
 <tr><td><span class="lbl">Remote management</span></td><td>Lets you manage it from your account over the internet (off). Wi-Fi then stays on all the time, and Bluetooth is off.</td></tr>
-<tr><td>Updates</td><td><span class="lbl">Check at startup</span>: looks for a newer version when you switch on (on). <span class="lbl">Channel</span>: Stable is finished versions, Beta is trial ones. <span class="lbl">Check now</span>: looks at once. Nothing installs by itself, see <a href="#aktualizacje">Updates</a>.</td></tr>
+<tr><td>Updates</td><td><span class="lbl">Check at startup</span>: looks for a newer version when you switch on (on). <span class="lbl">Channel</span>: Stable is finished versions, Beta is trial ones. <span class="lbl">Check now</span>: looks at once. Nothing installs by itself, see chapter <a href="#aktualizacje">Update</a>.</td></tr>
 </table>
 
 <h2>Backup, information, system</h2>
 <table>
 <tr><th style="width:32%">Item</th><th>What it does</th></tr>
-<tr id="kopia"><td>Backup (SD)</td><td><span class="lbl">Export</span> saves the settings, or only the pad tuning, to the card; <span class="lbl">Import</span> brings them back (USB mode and Bluetooth only after a restart). <b>The backup does not include</b> Wi-Fi networks, Motion MIDI, mutes from the OUT tab in the Mixer, USB host › Computer or the Updates settings.</td></tr>
+<tr id="kopia"><td>Backup (SD)</td><td><span class="lbl">Export</span> saves the settings, or only the pad tuning, to the card; <span class="lbl">Import</span> brings them back (USB mode and Bluetooth only after a restart). <b>The backup does not include</b> Wi-Fi networks, Motion MIDI, mutes from the OUT tab in Mixer, USB host › Computer or the Updates settings.</td></tr>
 <tr><td>Programming</td><td>The software of the STM32 chip, which runs the pads and the power. <span class="lbl">DFU Mode</span> is a service mode: do not turn it on without a reason.</td></tr>
 <tr><td>Info</td><td>Software versions, battery state, serial number, board version.</td></tr>
 <tr><td>System › <span class="lbl">Auto Sleep</span></td><td>Saves battery (on): dims after <span class="lbl">Dim After</span> (10 min) and switches off after <span class="lbl">Sleep After</span> (30 min). The second time must be longer.</td></tr>
 <tr><td>System › <span class="lbl">STM Keypad Scan</span></td><td>The pads work (on). When off, they stop responding.</td></tr>
 <tr><td>System › <span class="lbl">Power Long-Press</span></td><td>How long to hold the button to switch CrossPad off (2.4 s).</td></tr>
-<tr><td>System › <span class="lbl">USB Suspend Off</span></td><td>How long after the connected computer goes to sleep CrossPad switches off (30 s).</td></tr>
-<tr><td>USB host › <span class="lbl">Computer</span></td><td>Whether Windows, macOS or Linux is at the other end of the cable. CrossPad finds out by itself: leave Auto.</td></tr>
+<tr><td>System › <span class="lbl">USB Suspend Off</span></td><td>How long CrossPad stays on once the computer sleeps (30 s).</td></tr>
+<tr><td>USB host › <span class="lbl">Computer</span></td><td>The system of the connected computer. CrossPad detects it: leave Auto.</td></tr>
 <tr><td>USB power (board 2.1)</td><td>A graph of the current in the second USB socket, and who is powering whom.</td></tr>
 </table>
 <div class="warn"><b>Factory Reset</b>

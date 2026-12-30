@@ -18,7 +18,7 @@
 <p>The program needs a small file to talk to CrossPad. Download it from <b>github.com/CrossPad/crosspad-dawcontrol</b>, from the <b>host</b> folder, and restart the program, as it looks for such files only at start.</p>
 <table>
 <tr><th style="width:18%">Program</th><th>Where to put it and what to set</th></tr>
-<tr><td><b>FL Studio</b></td><td>In the folder <span class="lbl">Dokumenty/Image-Line/FL Studio/Settings/Hardware/</span> (Dokumenty is your Documents folder), make a folder <span class="lbl">CrossPad</span> and put <span class="lbl">device_CrossPad.py</span> in it. FL usually recognises CrossPad by itself. If not: in Options › MIDI Settings, enable CrossPad in the input and output lists, type the same port number for both (FL uses it to link the input to the output) and choose the controller type “CrossPad”.</td></tr>
+<tr><td><b>FL Studio</b></td><td>In the folder <span class="lbl">Documents/Image-Line/FL Studio/Settings/Hardware/</span>, make a folder <span class="lbl">CrossPad</span> and put <span class="lbl">device_CrossPad.py</span> in it. FL usually recognises CrossPad by itself. If not: in Options › MIDI Settings, enable CrossPad in the input and output lists, type the same port number for both (FL uses it to link the input to the output) and choose the controller type “CrossPad”.</td></tr>
 <tr><td><b>Ableton Live</b></td><td>Copy the <span class="lbl">CrossPad</span> folder to <span class="lbl">User Library/Remote Scripts/</span>. In Settings › Link, Tempo &amp; MIDI, choose the Control Surface “CrossPad”, and as Input and Output the port “Crosspad Audio” (in MIDI + Serial mode it is called “Crosspad”). For that port, turn on Track and Remote for the input and Remote for the output.</td></tr>
 <tr><td><b>REAPER</b> (macOS, Windows)</td><td>Put the file <span class="lbl">CrossPad.lua</span> into <span class="lbl">Scripts/CrossPad/</span> in the folder that Options › Show REAPER resource path opens. In Preferences › MIDI Devices, enable CrossPad as input and output. Then Actions › Load ReaScript, choose the file and run it. To have it start by itself, add it to <span class="lbl">__startup.lua</span>.</td></tr>
 </table>
@@ -36,6 +36,6 @@
 
 <h3>Bottom bar: what the computer records</h3>
 <p>These shortcut buttons choose what the computer hears from CrossPad: <span class="lbl">Mics</span> the microphones, <span class="lbl">Line in</span> the line input, <span class="lbl">Mix</span> both, <span class="lbl">Spk bus</span> what plays in the speakers (from <i>speakers</i>), and <span class="lbl">HP bus</span> what plays in the headphones (from <i>headphones</i>). The last two do not work when the <a href="#para">input pair</a> includes Line 3/4. <span class="lbl">USB audio</span> switches the <a href="#komputer">USB mode</a>, and this survives a restart: leave it lit.</p>
-<div class="warn"><b>These buttons bypass the Mixer</b>
+<div class="warn"><b>These buttons bypass Mixer</b>
 After you use them, the <a href="#route">ROUTE</a> settings do not apply to the computer until CrossPad restarts. If you set up recording in Mixer, do not touch them.</div>
 </section>

@@ -8,14 +8,12 @@ the footer).
 
 | language | chapters | command | PDF |
 |---|---|---|---|
-| Polish (the original, what CI builds) | `chapters/*.html` | `python3 docs/manual/build.py` | `CrossPad-instrukcja.pdf` |
-| English (a start, not an edition yet) | `chapters/en/*.html` | `python3 docs/manual/build.py --lang en` | `CrossPad-instructions.pdf` |
+| Polish (the original) | `chapters/*.html` | `python3 docs/manual/build.py` | `CrossPad-instrukcja.pdf` |
+| English (a translation of it) | `chapters/en/*.html` | `python3 docs/manual/build.py --lang en` | `CrossPad-instructions.pdf` |
 
-The Polish build is untouched by the language support: same directory, same
-file list, same output names. `--html-only` stops at the page, which is what to
-run when there is no browser: the browser used to be one hard-coded macOS path,
-and is now looked for per platform (`--chrome PATH`, then `$CROSSPAD_CHROME`,
-then the usual names including `msedge.exe`, which is on every Windows machine).
+`--html-only` stops at the page and needs no browser. The browser is looked for
+per platform: `--chrome PATH`, then `$CROSSPAD_CHROME`, then the usual names,
+`msedge.exe` among them.
 
 ## The rules a translation follows
 
@@ -24,18 +22,18 @@ A translated chapter is a translation, not a rewrite: same `<section>`, same
 that appear on the device's screen, the same images (`src="img/…"`, shared —
 the screenshots show device UI, which today is English anyway).
 
-Two things are deliberately *not* shared, and are the reason the English build
-can fail before the edition is complete:
+Both editions change together: a fact corrected in one is corrected in the
+other in the same pull request. `build.py` stops when a chapter exists only in
+Polish, when an `href="#…"` points at an id no chapter in that language defines
+(the ids are the same in both), and when a picture is missing. It cannot see a
+sentence changed in one language only; `git diff --stat docs/manual/chapters`
+should name each file twice.
 
-- **Links between chapters.** `build.py` exits on an `href="#…"` that points at
-  an id no chapter in that language defines. That is a feature: a partial
-  edition that links to an untranslated chapter would print a broken contents
-  page and nobody would notice. Until the target chapter exists, name it in
-  words (`the <em>Handling</em> chapter`) and leave the link to restore in an
-  HTML comment next to it, as `en/02-wstep.html` does.
+Written in each language by hand:
+
 - **The version line on the cover and in the tip box**, which is the part of a
-  manual that goes stale first. Both editions say v1.2.3 (26 December 2026);
-  the Polish one says it once more under the specification table.
+  manual that goes stale first. Both editions say v1.2.3 (26 December 2026),
+  and once more under the specification table.
   Bump both at a release, in the same PR as the release notes.
 
 ## Each fact has one chapter
@@ -89,45 +87,21 @@ looked up. A name that is not firmware text (a DAW's folder, a script's file
 name) goes in `labels-not-in-code.txt` with the reason. Text outside `lbl`,
 and whether a key is where the chapter says, is still read by a person.
 
-## What is translated, and what is left
+## The words of the English edition
 
-Translated: `en/00-cover.html`, `en/01-toc.html`, `en/02-wstep.html` (the
-welcome chapter, with the reading conventions and the safety list) and
-`en/23-slownik.html` (the glossary, which fixes the English terms for the
-chapters to come). That is the worked example: enough to print a real English
-PDF and to settle the layout, the terminology and the two rules above.
+British spelling, "you", short sentences. The glossary (`en/23-slownik.html`)
+fixes the terms; these are the ones easily written two ways:
 
-The remaining 23 Polish files, in the order a reader meets them — each is a
-file in `chapters/`, copy it to `chapters/en/` with the same name prefix and
-translate in place:
-
-| Polish file | chapter |
+| write | not |
 |---|---|
-| `02a-skrot.html` | shortcuts (the one-page summary) |
-| `03-budowa.html`, `03a-technologia.html` | what is on the case, and how it works inside |
-| `04-start.html` | first steps |
-| `04a-przepisy.html` | three recipes: your voice on a pad, a first beat, a guitar |
-| `05-obsluga.html` | handling: pads, encoder, touch, the power button |
-| `06-kity.html` | kits and the kit browser |
-| `07-sampler.html` | Sampler: playing a kit |
-| `08-sequencer.html` | Seq: rhythms and loops |
-| `09-song.html` | Song: the parts of a song on the pads |
-| `10-arrange.html` | Arrange: a piece on tracks |
-| `11-recorder.html` | Record: recording |
-| `12-slicer.html` | Slicer: a kit from one loop |
-| `13-pitchplay.html` | Pitch: melodies and chords |
-| `14-mixer.html` | Mixer: what plays, where and how loud |
-| `15-padmix.html` | Pad Mix and DAW |
-| `16-komputer.html` | CrossPad and a computer |
-| `17-midi.html` | MIDI |
-| `18-ustawienia.html` | Setup |
-| `19-pliki.html` | the microSD card and files |
-| `20-aktualizacje.html` | updates |
-| `21-problemy.html` | troubleshooting |
-| `22-specyfikacja.html` | specification |
+| transport bar | top bar, bar on top |
+| button (on the screen or the case) | key: that is the musical key in Pitch, and a computer keyboard |
+| part (of a song), the screen says SEQ | section |
+| scene (a loop of Seq) | pattern: that is FL Studio's word |
+| strip (in Mixer, and the bar strip of Seq) | channel, fader |
+| count-in, input pair, Shipping mode | pre-roll, pair of inputs, ship mode |
+| Mixer, Sampler, Slicer (apps, no article) | the Mixer |
+| at first | by default |
 
-A translation of one chapter is a self-contained PR: add the file, and where its
-links were replaced by words in the English text before, put the real
-`href="#…"` back (the ids are the same in both languages). When the last one
-lands, add the English PDF to the docs workflow next to the Polish one — not
-before, because a three-page "manual" on the download page is worse than none.
+After a change, build both PDFs and look at the pages: English runs a little
+longer, and a line too many moves a box or a table row to a page of its own.
