@@ -287,9 +287,12 @@ nothing was imported, else once the import is on flash: a power cut in between
 has the next boot import it again. A write that fails is tried again every
 10 s.
 
-NVS is one for both slots, so a firmware on its **trial boot** writes no
-setting to it, with a `settings.json` or without: a first boot also saves
-settings of its own, such as the home screen of its kit. `fw_slots_init()`
+NVS is one for both slots, so on a firmware's **trial boot** nothing that goes
+through the settings queue is written to it, with a `settings.json` or without:
+a first boot also saves settings of its own, such as the home screen of its kit.
+The mixer desk, the input pair, the current song's name, WiFi networks and the
+account do not go through that queue, and neither does `SETTINGS_RESET`: a
+change to those during a trial stays after a rollback. `fw_slots_init()`
 holds the settings queue (`NvsSettingsStore::holdWrites()`), the firmware runs
 on the values in RAM, and confirming writes them. That goes for every trial, an
 OTA over USB included. A trial that ends in a rollback leaves the other
