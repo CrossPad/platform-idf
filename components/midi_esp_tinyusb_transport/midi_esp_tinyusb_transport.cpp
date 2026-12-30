@@ -11,7 +11,7 @@
 #include "freertos/task.h"
 
 static const char* TAG = "ESP_TINYUSB_MIDI";
-/* USB MIDI packets that reached the TinyUSB FIFO whole vs. were dropped
+/* Messages that went into the port's FIFO whole vs. were dropped whole
  * (PAD_STATS usb_tx / usb_drop). */
 std::atomic<uint32_t> g_usb_midi_tx_ok{0};
 std::atomic<uint32_t> g_usb_midi_tx_fail{0};
@@ -19,15 +19,22 @@ std::atomic<uint32_t> g_usb_midi_tx_fail{0};
  * the host is not reading MIDI IN, so do not wait for it. */
 static std::atomic<bool> s_host_deaf{false};
 
-/* TinyUSB's stream writer keeps one half-built event packet for all its
- * callers and no lock around it. A task switch between reading and storing its
- * index left the index past the packet's end, and from then on it took every
- * byte, reported it written and sent nothing until the next enumeration. */
-static SemaphoreHandle_t stream_mutex()
+/* One writer in the FIFO at a time: held to look for room and to copy a
+ * message in, never while waiting for the host. */
+static SemaphoreHandle_t tx_mutex()
 {
     static StaticSemaphore_t buf;
     static SemaphoreHandle_t m = xSemaphoreCreateMutexStatic(&buf);
     return m;
+}
+
+namespace {
+struct TxLock {
+    TxLock()  { xSemaphoreTake(tx_mutex(), portMAX_DELAY); }
+    ~TxLock() { xSemaphoreGive(tx_mutex()); }
+    TxLock(const TxLock&) = delete;
+    TxLock& operator=(const TxLock&) = delete;
+};
 }
 
 BEGIN_MIDI_NAMESPACE
@@ -42,16 +49,18 @@ static bool device_packet_read(uint8_t packet[4])
     return tud_midi_available() && tud_midi_packet_read(packet);
 }
 
-static uint32_t device_stream_write(const uint8_t *data, uint32_t length)
+static uint32_t device_room()
 {
-    xSemaphoreTake(stream_mutex(), portMAX_DELAY);
-    const uint32_t n = tud_midi_stream_write(0, data, length);
-    xSemaphoreGive(stream_mutex());
-    return n;
+    return tud_midi_n_write_available(0) / 4;
+}
+
+static void device_packet_write(const uint8_t *packets, uint32_t count)
+{
+    tud_midi_n_packet_write_n(0, packets, count);
 }
 
 static const EspTinyUsbMidiTransport::Backend s_device_backend = {
-    device_mounted, device_packet_read, device_stream_write,
+    device_mounted, device_packet_read, device_room, device_packet_write,
 };
 static std::atomic<const EspTinyUsbMidiTransport::Backend *> s_backend{&s_device_backend};
 
@@ -81,6 +90,7 @@ volatile bool EspTinyUsbMidiTransport::tx_blocked = false;
 
 void EspTinyUsbMidiTransport::setTxBlocked(bool blocked)
 {
+    const TxLock lock;   // a message being copied in is in before this returns
     tx_blocked = blocked;
 }
 
@@ -90,9 +100,8 @@ bool EspTinyUsbMidiTransport::txBlocked()
 }
 
 EspTinyUsbMidiTransport::EspTinyUsbMidiTransport()
-    : initialized(false), midi_out_index(0), midi_out_length(0)
+    : initialized(false)
 {
-    memset(midi_out_buffer, 0, sizeof(midi_out_buffer));
     ESP_LOGI(TAG, "EspTinyUsbMidiTransport constructor called");
 }
 
@@ -127,82 +136,82 @@ void EspTinyUsbMidiTransport::deinitMidiQueue()
     }
 }
 
-// Helper method to determine MIDI message length from status byte
-uint8_t EspTinyUsbMidiTransport::getMidiMessageLength(uint8_t status)
+/* What the port can take now for a message of @p count packets: the room, or
+ * -1 when it is closed. The caller holds the lock. */
+static int32_t room_locked(const EspTinyUsbMidiTransport::Backend &b)
 {
-    if ((status & 0xF0) == 0xF0) {  // System messages
-        switch (status) {
-            case 0xF0: return 0;  // SysEx start - variable length, handle differently
-            case 0xF1: case 0xF3: return 2;
-            case 0xF2: return 3;
-            case 0xF7: return 1;  // SysEx end
-            default: return 1;
+    return EspTinyUsbMidiTransport::txBlocked() || !b.mounted() ? -1 : (int32_t)b.room();
+}
+
+/* A message as USB-MIDI event packets, at most 16 on the stack at a time. The
+ * caller holds the lock and has found room for all of them. */
+static void put_locked(const EspTinyUsbMidiTransport::Backend &b, const uint8_t *message, size_t length)
+{
+    uint8_t packets[16 * 4];
+    size_t n = 0;
+    const bool sysex = message[0] == 0xF0;
+    for (size_t i = 0; i < length; i += 3) {
+        const size_t left = length - i;
+        packets[n]     = !sysex ? message[0] >> 4 : left > 3 ? 0x4 : (uint8_t)(0x4 + left);
+        packets[n + 1] = message[i];
+        packets[n + 2] = left > 1 ? message[i + 1] : 0;
+        packets[n + 3] = left > 2 ? message[i + 2] : 0;
+        n += 4;
+        if (n == sizeof packets || left <= 3) {
+            b.packetWrite(packets, n / 4);
+            n = 0;
         }
-    }
-    switch (status & 0xF0) {
-        case 0x80: case 0x90: case 0xA0: case 0xB0: case 0xE0: return 3;  // Note off/on, aftertouch, control change, pitch bend
-        case 0xC0: case 0xD0: return 2;  // Program change, channel aftertouch
-        default: return 1;
     }
 }
 
-// Send complete MIDI message as USB packet. Returns true if bytes were accepted by the FIFO.
-bool EspTinyUsbMidiTransport::sendMidiPacket(uint8_t* message, uint8_t length)
+bool EspTinyUsbMidiTransport::send(const uint8_t *message, size_t length)
 {
-    if (!initialized) {
-        ESP_LOGE(TAG, "Cannot send MIDI packet: transport not initialized");
-        return false;
-    }
-    if (length == 0) {
-        ESP_LOGE(TAG, "Cannot send MIDI packet: zero length");
-        return false;
-    }
-    // The USB stack is being torn down or brought up (see setTxBlocked): the
-    // MIDI class driver's endpoint mutex may already be gone while the device
-    // still reports itself mounted, and writing then asserts inside TinyUSB.
-    if (tx_blocked) {
-        return false;
-    }
-    // The TX FIFO is only 64 B (CFG_TUD_MIDI_TX_BUFSIZE), so reply/forward
-    // bursts overflow it instantly and a partial stream_write corrupts the
-    // frame. Retry while the host makes progress draining the FIFO; when no
-    // host is listening (USB enumerated, FIFO stays full) give up after a few
-    // stalled ticks and drop silently.
+    if (length == 0 || message[0] < 0x80) return false;
+    const bool channel_msg = message[0] < 0xF0;
+    if (channel_msg ? length > 3 : (message[0] != 0xF0 || message[length - 1] != 0xF7)) return false;
+    const int32_t need = (int32_t)((length + 2) / 3);
+
+    // The FIFO holds 256 packets, two of the longest frames. While the host
+    // drains it, wait for room; when no host is listening (USB enumerated, the
+    // FIFO stays full) give up after three ticks without any.
     //
     // A host that enumerated MIDI but never reads it (a phone without a MIDI
     // app, a PC that only takes the audio) keeps the FIFO full for good, and
-    // those stalled ticks were 2-3 ms per message in front of the next pad's
-    // note in uartLoop. So once a send has given up, a channel message tries
-    // once and is dropped until one fits again: it is one whole USB packet,
-    // which the stream write takes entirely or not at all. SysEx keeps
-    // the wait -- it comes here a byte at a time, and one byte lost would
-    // corrupt the frame.
-    const Backend &b = backend();
-    uint32_t written = b.streamWrite(message, length);
-    const bool channel_msg = message[0] >= 0x80 && message[0] < 0xF0;
-    uint8_t stalled_ticks =
-        (written == 0 && channel_msg && s_host_deaf.load(std::memory_order_relaxed)) ? 3 : 0;
-    while (written < length && stalled_ticks < 3) {
-        if (!b.mounted()) {
-            return false;
+    // those ticks were in front of the next pad's note in uartLoop. So once a
+    // send has given up, a channel message tries once and is dropped until one
+    // fits again.
+    uint8_t stalled_ticks = channel_msg && s_host_deaf.load(std::memory_order_relaxed) ? 3 : 0;
+    int32_t room_before = INT32_MAX;
+    for (;;) {
+        {
+            const TxLock lock;
+            const Backend &b = backend();
+            const int32_t room = room_locked(b);
+            // Closed: the USB stack is being torn down or brought up (see
+            // setTxBlocked), or nobody is there.
+            if (room < 0) return false;
+            if (room >= need) {
+                put_locked(b, message, length);
+                s_host_deaf.store(false, std::memory_order_relaxed);
+                g_usb_midi_tx_ok.fetch_add(1, std::memory_order_relaxed);
+                return true;
+            }
+            stalled_ticks = room > room_before ? 0 : stalled_ticks + 1;
+            room_before = room;
         }
+        if (stalled_ticks > 3) break;
         vTaskDelay(1);
-        uint32_t n = b.streamWrite(message + written, length - written);
-        if (n == 0) {
-            stalled_ticks++;
-        } else {
-            stalled_ticks = 0;
-            written += n;
-        }
-    }
-    if (written == length) {
-        s_host_deaf.store(false, std::memory_order_relaxed);
-        g_usb_midi_tx_ok.fetch_add(1, std::memory_order_relaxed);
-        return true;
     }
     s_host_deaf.store(true, std::memory_order_relaxed);
     g_usb_midi_tx_fail.fetch_add(1, std::memory_order_relaxed);
     return false;
+}
+
+size_t EspTinyUsbMidiTransport::room()
+{
+    const TxLock lock;
+    const int32_t packets = room_locked(backend());
+    return packets > 0 ? (size_t)packets : 0;
 }
 
 void EspTinyUsbMidiTransport::begin()
@@ -228,19 +237,6 @@ void EspTinyUsbMidiTransport::begin()
     ESP_LOGI(TAG, "ESP TinyUSB MIDI transport initialized successfully");
 }
 
-bool EspTinyUsbMidiTransport::beginTransmission(uint8_t address)
-{
-    // Not used in this transport
-    ESP_LOGV(TAG, "beginTransmission called with address %d", address);
-    return true;
-}
-
-void EspTinyUsbMidiTransport::endTransmission()
-{
-    // Not used in this transport
-    ESP_LOGV(TAG, "endTransmission called");
-}
-
 void EspTinyUsbMidiTransport::end()
 {
     if (!initialized) {
@@ -255,81 +251,6 @@ void EspTinyUsbMidiTransport::end()
     initialized = false;
     usb_midi_connected = false;
     ESP_LOGI(TAG, "ESP TinyUSB MIDI transport ended");
-}
-
-void EspTinyUsbMidiTransport::write(uint8_t data)
-{
-    if (!initialized) {
-        ESP_LOGE(TAG, "ESP TinyUSB MIDI transport not initialized");
-        return;
-    }
-
-    if (!backend().mounted()) {
-        midi_out_index = 0;
-        midi_out_length = 0;
-        return;
-    }
-
-    ESP_LOGD(TAG, "USB MIDI TX: Arduino MIDI library called write(0x%02X)", data);
-
-    // Handle MIDI message buffering
-    if (midi_out_index == 0) {
-        // First byte - determine message length
-        midi_out_length = getMidiMessageLength(data);
-        ESP_LOGV(TAG, "USB MIDI TX: Message length for 0x%02X is %d", data, midi_out_length);
-        if (midi_out_length == 0) {
-            // Variable length message (SysEx) - handle differently
-            midi_out_buffer[midi_out_index++] = data;
-            // For now, just send single byte messages
-            sendMidiPacket(&data, 1);
-            midi_out_index = 0;
-            return;
-        }
-    }
-
-    // Add byte to buffer
-    midi_out_buffer[midi_out_index++] = data;
-
-    // Check if we have a complete message
-    if (midi_out_index >= midi_out_length) {
-        // Keep TX logging off the hot path — per-packet INFO logs saturate
-        // the console during SysEx bursts (same failure mode as RX, fdec270).
-        if (sendMidiPacket(midi_out_buffer, midi_out_length)) {
-            ESP_LOGD(TAG, "TX [%02X %02X %02X]",
-                     midi_out_buffer[0], midi_out_buffer[1], midi_out_buffer[2]);
-        }
-        midi_out_index = 0;  // Reset for next message
-        midi_out_length = 0;
-    }
-}
-
-void EspTinyUsbMidiTransport::write(const uint8_t* data, size_t length)
-{
-    if (!initialized) {
-        ESP_LOGE(TAG, "ESP TinyUSB MIDI transport not initialized - cannot write buffer");
-        return;
-    }
-
-    if (data == NULL || length == 0) {
-        ESP_LOGE(TAG, "Invalid parameters: data=%p, length=%d", data, length);
-        return;
-    }
-
-    if (!backend().mounted()) {
-        return;
-    }
-
-    ESP_LOGV(TAG, "USB MIDI TX: Arduino MIDI library called write(buffer, %d)", length);    // If this is a complete MIDI message, send it directly
-    if (length >= 2 && length <= 3) {
-        ESP_LOGV(TAG, "USB MIDI TX: Sending complete message directly");
-        sendMidiPacket((uint8_t*)data, length);
-        return;
-    }
-
-    // Otherwise, process data byte by byte using the single byte write method
-    for (size_t i = 0; i < length; i++) {
-        write(data[i]);
-    }
 }
 
 bool EspTinyUsbMidiTransport::available()
@@ -368,11 +289,6 @@ void EspTinyUsbMidiTransport::flush()
     while (xQueueReceive(usb_midi_rx_queue, &dummy, 0) == pdTRUE) {
         // Keep clearing until empty
     }
-
-    // Also reset outgoing message buffer
-    midi_out_index = 0;
-    midi_out_length = 0;
-    memset(midi_out_buffer, 0, sizeof(midi_out_buffer));
 }
 
 void EspTinyUsbMidiTransport::poll()

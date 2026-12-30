@@ -60,7 +60,7 @@ target_include_directories(midi_parser_tests SYSTEM PRIVATE ${MAIN_DIR}/../compo
 target_link_libraries(midi_parser_tests PRIVATE Catch2::Catch2WithMain)
 
 # USB MIDI out (components/midi_esp_tinyusb_transport) over the MIDI class of
-# the vendored TinyUSB, with a task switch at every memory access of that class.
+# the vendored TinyUSB, with a task switch at every memory access of the two.
 set(USB_MIDI_DIR ${MAIN_DIR}/../components/midi_esp_tinyusb_transport)
 set(TINYUSB_DIR ${MAIN_DIR}/../components/tinyusb/src)
 if(NOT MSVC)
@@ -73,8 +73,11 @@ if(NOT MSVC)
         fakes/fake_idf.cpp
     )
     # The sanitizer's calls, not its runtime: the test defines them.
-    set_source_files_properties(${TINYUSB_DIR}/class/midi/midi_device.c PROPERTIES
-        COMPILE_OPTIONS "-fsanitize=thread")
+    set_source_files_properties(
+        ${TINYUSB_DIR}/class/midi/midi_device.c
+        ${TINYUSB_DIR}/common/tusb_fifo.c
+        ${TINYUSB_DIR}/tusb.c
+        PROPERTIES COMPILE_OPTIONS "-fsanitize=thread")
     target_include_directories(usb_midi_wedge_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/tinyusb
         ${TINYUSB_DIR}

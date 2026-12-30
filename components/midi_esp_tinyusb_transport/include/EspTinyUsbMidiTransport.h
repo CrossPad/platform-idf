@@ -24,13 +24,25 @@ public:
     void begin();
     void end();
 
-    // Send data via USB MIDI
-    void write(uint8_t data);
-    void write(const uint8_t* data, size_t length);
+    /**
+     * @brief Send one message, whole or not at all, from any task.
+     *
+     * @p message is a channel message, or a SysEx frame with its F0 and F7.
+     * All its packets go in side by side: no other task's message lands inside
+     * it. Waits for room outside the lock, up to three ticks without the host
+     * taking anything (a channel message not at all while the host is not
+     * reading); nobody waits behind a waiting message.
+     * @return true when it is in the port's FIFO.
+     */
+    static bool send(const uint8_t *message, size_t length);
+    /** Packets the port takes now, three SysEx bytes each; 0 while it is closed. */
+    static size_t room();
 
-    bool beginTransmission(uint8_t address);
-
-    void endTransmission();
+    /* The MIDI library's way out, byte by byte, where two tasks' messages
+     * mix, stays closed: everything goes through send(). */
+    bool beginTransmission(uint8_t) { return false; }
+    void endTransmission() {}
+    void write(uint8_t) {}
 
     // Check if data is available (for receiving)
     bool available();
@@ -76,8 +88,10 @@ public:
         bool (*mounted)();
         /** One USB-MIDI event packet into @p packet, false when none waits. */
         bool (*packetRead)(uint8_t packet[4]);
-        /** Takes all of @p length bytes (one message, at most 3) or none. */
-        uint32_t (*streamWrite)(const uint8_t *data, uint32_t length);
+        /** USB-MIDI event packets it takes now. */
+        uint32_t (*room)();
+        /** @p count packets, no more than room() said. */
+        void (*packetWrite)(const uint8_t *packets, uint32_t count);
     };
     static void setBackend(const Backend &backend);
     /** Back to TinyUSB's device MIDI class, when the host role ends. */
@@ -85,11 +99,6 @@ public:
 
 private:
     bool initialized;
-
-    // MIDI message buffering for outgoing data
-    uint8_t midi_out_buffer[4];  // Buffer for outgoing MIDI message
-    uint8_t midi_out_index;      // Current position in buffer
-    uint8_t midi_out_length;     // Expected length of current message
 
     // Static members for shared queue
     static QueueHandle_t usb_midi_rx_queue;
@@ -100,10 +109,6 @@ private:
     // Initialize the shared MIDI receive queue
     static esp_err_t initMidiQueue();
     static void deinitMidiQueue();
-
-    // Helper methods
-    uint8_t getMidiMessageLength(uint8_t status);
-    bool sendMidiPacket(uint8_t* message, uint8_t length);
 };
 
 END_MIDI_NAMESPACE

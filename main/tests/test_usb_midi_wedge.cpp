@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // USB MIDI out over the vendored TinyUSB's own MIDI class: a task that
-// interrupts another one inside tud_midi_stream_write() must not leave the
-// port silent. midi_device.c is built with -fsanitize=thread and linked with
+// interrupts another one inside it must neither tear that task's message nor
+// leave the port silent. midi_device.c is built with -fsanitize=thread and linked with
 // the hooks below instead of the sanitizer's runtime: every memory access in
 // it is a point where the test can let another task run.
 #include <catch2/catch_test_macros.hpp>
 
 #include "EspTinyUsbMidiTransport.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 #include "tusb.h"
 #include "class/midi/midi_device.h"
 #include "device/usbd_pvt.h"
@@ -60,9 +61,39 @@ void enumerate() {
     g_usb_midi_tx_fail = 0;
 }
 
-/// As the MIDI library does it: a byte at a time.
-void send(const Bytes& message) {
-    for (uint8_t b : message) usb().write(b);
+bool send(const Bytes& message) {
+    return usb().send(message.data(), message.size());
+}
+
+/// The messages in the packets the host took, as its driver puts them
+/// together. A SysEx that another message cut into is counted in @p torn.
+std::vector<Bytes> heard(int& torn) {
+    static const int kLen[16] = {0, 0, 2, 3, 3, 1, 2, 3, 3, 3, 3, 3, 2, 2, 3, 1};
+    std::vector<Bytes> out;
+    Bytes sysex;
+    for (size_t i = 0; i + 4 <= host.size(); i += 4) {
+        const uint8_t cin = host[i] & 0x0F;
+        const Bytes data(host.begin() + i + 1, host.begin() + i + 1 + kLen[cin]);
+        if (cin < 0x4 || cin > 0x7) {
+            if (!sysex.empty()) ++torn;
+            out.push_back(data);
+            continue;
+        }
+        if (sysex.empty() != (data[0] == 0xF0)) ++torn;
+        sysex.insert(sysex.end(), data.begin(), data.end());
+        if (cin != 0x4) { out.push_back(sysex); sysex.clear(); }
+    }
+    if (!sysex.empty()) ++torn;
+    return out;
+}
+
+/// F0, @p len - 2 data bytes, F7.
+Bytes frame(size_t len) {
+    Bytes f(len);
+    for (size_t i = 0; i < len; ++i) f[i] = static_cast<uint8_t>(i % 100);
+    f.front() = 0xF0;
+    f.back() = 0xF7;
+    return f;
 }
 
 bool host_gets(const Bytes& note) {
@@ -73,8 +104,9 @@ bool host_gets(const Bytes& note) {
 }
 
 /// Lets @p second run at every memory access @p first makes in TinyUSB, one
-/// after the other; how many of them left the port silent.
-int silent_after(const Bytes& first, const Bytes& second, int& points) {
+/// after the other; how many of them left the port silent, and in @p torn how
+/// many did not bring both messages whole.
+int silent_after(const Bytes& first, const Bytes& second, int& points, int& torn) {
     enumerate();
     other_task = [] {};
     switch_at = 0;
@@ -97,6 +129,12 @@ int silent_after(const Bytes& first, const Bytes& second, int& points) {
         send(first);
         accesses = -1;
         if (task.joinable()) task.join();
+        int cut = 0;
+        auto got = heard(cut);
+        auto want = std::vector<Bytes>{first, second};
+        std::sort(got.begin(), got.end());
+        std::sort(want.begin(), want.end());
+        torn += cut > 0 || got != want;
 
         const uint32_t dropped = g_usb_midi_tx_fail;
         bool heard = false;
@@ -145,13 +183,78 @@ bool usbd_edpt_xfer_fifo(uint8_t, uint8_t, tu_fifo_t*, uint16_t, bool) { return 
 
 TEST_CASE("usb midi out: a task switch inside TinyUSB's writer does not silence the port", "[usb-midi]") {
     const Bytes note = {0x90, 36, 90}, program = {0xC0, 5}, sysex = {0xF0, 0x7D, 0x1D, 1, 2, 3, 0xF7};
-    int points = 0;
-    CHECK(silent_after(note, note, points) == 0);
+    int points = 0, torn = 0;
+    CHECK(silent_after(note, note, points, torn) == 0);
     CHECK(points > 20);
-    CHECK(silent_after(note, sysex, points) == 0);
-    CHECK(silent_after(sysex, note, points) == 0);
-    CHECK(silent_after(program, note, points) == 0);
-    CHECK(silent_after(note, program, points) == 0);
+    CHECK(silent_after(note, sysex, points, torn) == 0);
+    CHECK(silent_after(sysex, note, points, torn) == 0);
+    CHECK(silent_after(program, note, points, torn) == 0);
+    CHECK(silent_after(note, program, points, torn) == 0);
+    CHECK(torn == 0);
+}
+
+TEST_CASE("usb midi out: a note never lands inside a SysEx frame", "[usb-midi]") {
+    // More packets than one write to TinyUSB carries, so there are places between two of them.
+    const Bytes note = {0x90, 36, 90}, sysex = frame(248);
+    int points = 0, torn = 0;
+    CHECK(silent_after(sysex, note, points, torn) == 0);
+    CHECK(points > 20);
+    CHECK(torn == 0);
+    CHECK(silent_after(sysex, frame(100), points, torn) == 0);
+    CHECK(torn == 0);
+}
+
+TEST_CASE("usb midi out: every length comes out as it went in", "[usb-midi]") {
+    enumerate();
+    std::vector<Bytes> sent = {{0x90, 60, 100}, {0xC3, 9}, {0xE0, 0, 64}};
+    for (size_t len : {2, 3, 4, 5, 6, 7, 47, 48, 49, 50, 256}) sent.push_back(frame(len));
+    for (const Bytes& m : sent) REQUIRE(send(m));
+    int torn = 0;
+    CHECK(heard(torn) == sent);
+    CHECK(torn == 0);
+    CHECK(g_usb_midi_tx_ok == sent.size());
+}
+
+TEST_CASE("usb midi out: a full FIFO takes a whole frame or nothing of it, and a note does not wait for it", "[usb-midi]") {
+    enumerate();
+    host_reads = false;
+    const Bytes note = {0x90, 60, 100}, sysex = frame(248);         // 83 packets
+    while (tud_midi_n_write_available(0) >= 4 * 80) REQUIRE(send(note));
+    const uint32_t room = tud_midi_n_write_available(0);
+    int notes = 0, waits = 0;
+    fake_delays = 0;
+    fake_on_delay = [&] {                                           // the frame waits: another task plays
+        std::thread([&] { fake_delays = 0; notes += send(note); waits += fake_delays; }).join();
+    };
+    CHECK_FALSE(send(sysex));
+    fake_on_delay = nullptr;
+    CHECK(fake_delays == 3);
+    CHECK(notes == 3);
+    CHECK(waits == 0);
+    CHECK(room - tud_midi_n_write_available(0) == 3 * 4);           // the notes, and no piece of the frame
+    CHECK(g_usb_midi_tx_fail == 1);
+}
+
+TEST_CASE("usb midi out: a host that does not read costs one wait, then none", "[usb-midi]") {
+    enumerate();
+    host_reads = false;
+    const Bytes note = {0x90, 60, 100};
+    while (tud_midi_n_write_available(0) >= 4) REQUIRE(send(note));
+    fake_delays = 0;
+    CHECK_FALSE(send(note));
+    CHECK(fake_delays == 3);
+    CHECK_FALSE(send(note));
+    CHECK(fake_delays == 3);
+}
+
+TEST_CASE("usb midi out: nothing is written once the port is closed", "[usb-midi]") {
+    enumerate();
+    midi::EspTinyUsbMidiTransport::setTxBlocked(true);
+    CHECK_FALSE(send({0x90, 60, 100}));
+    CHECK(midi::EspTinyUsbMidiTransport::room() == 0);
+    midi::EspTinyUsbMidiTransport::setTxBlocked(false);
+    CHECK(host.empty());
+    CHECK(send({0x90, 60, 100}));
 }
 
 TEST_CASE("usb midi out: a host that does not read is counted once the FIFO is full", "[usb-midi]") {
