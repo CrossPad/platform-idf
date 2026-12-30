@@ -196,9 +196,9 @@ if(NOT MSVC)
 endif()
 
 # What the pads and the speakers may take on battery
-# (crosspad-platform-idf/include/BatteryLimits.hpp), header-only.
+# (crosspad-platform-base/include/BatteryLimits.hpp), header-only.
 add_executable(battery_limits_tests test_battery_limits.cpp)
-target_include_directories(battery_limits_tests PRIVATE ${MAIN_DIR}/../components/crosspad-platform-idf/include)
+target_include_directories(battery_limits_tests PRIVATE ${PLATFORM_DIR}/include)
 target_link_libraries(battery_limits_tests PRIVATE Catch2::Catch2WithMain)
 
 # When a boot's settings reach flash (components/crosspad-fw/include/switch_settings.h).

@@ -149,6 +149,8 @@ static uint32_t power_job(void *)
     return 0;
 }
 
+static std::atomic<crosspad::EspLedStrip *> s_strip{nullptr};   // the pads', once they are up
+
 static uint32_t battery_job(void *)
 {
     stm32_charger_telemetry_t t;
@@ -156,7 +158,9 @@ static uint32_t battery_job(void *)
     if (t.soc_flags & REG_SOC_FLAG_NO_BATTERY) status.batteryPct = -1;
     else if ((t.soc_flags & REG_SOC_FLAG_VALID) && t.soc_pct <= 100) status.batteryPct = (int8_t)t.soc_pct;
     status.batteryLow = (t.soc_flags & REG_SOC_FLAG_LOW_BATTERY) != 0;
-    status.stm32.chargingStatus = (t.flags & REG_CHG_FLAG_PG) && (t.chrg_stat == 1 || t.chrg_stat == 2);
+    const bool charger = (t.flags & REG_CHG_FLAG_PG) != 0;
+    status.stm32.chargingStatus = charger && (t.chrg_stat == 1 || t.chrg_stat == 2);
+    if (crosspad::EspLedStrip *strip = s_strip.load()) strip->setOnBattery(!charger);
     return 0;
 }
 
@@ -193,6 +197,7 @@ static void pads_start()
     crosspad::crosspad_platform_init(c);
     crosspad::getPlatformServices().kvStore = &NvsSettingsStore::getInstance();   // the settings are loaded
     leds.setCoalescedRefresh(true);
+    s_strip = &strip;
     s_padsUp = true;
 }
 
