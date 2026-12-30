@@ -17,6 +17,11 @@ Fixtures, made once and kept on the card: the Slice kit PERF_SLICE (cut from
 (tools/make_pitched_kit.py; the kit scan needs a reboot to list it, which
 this does through the STM console and puts the board back on CDC).
 
+Arrange opens on its songs and SEQS, where the pads are buttons (they make,
+launch and copy sequences) and play nothing: every take is played in the
+lanes of a sequence, got to as a player gets there (lanes()), and a take
+that leaves no notes on its track stops the run (exit 1).
+
 What fails a run (exit 1): an unpaced render pass, an underrun of the sample
 engine or the song's ring, a render pass over its block (overruns), a voice
 refused a ring, a pass slower than its block on average. Bench trouble (no
@@ -45,14 +50,20 @@ import serial
 
 TOOLS = Path(__file__).resolve().parent
 SLICE_KIT = "PERF_SLICE"
-SLICE_PATH = f"/crosspad/kits/{SLICE_KIT}/kit.json"
 PITCHED_KIT = "HIL PITCHED"          # as kit.json names it; the folder is HIL_PITCHED
 BLOCK_US = 64 * 1_000_000 / 44_100          # one render pass at 44.1 kHz
 BAR_S = 2.0                                 # 120 BPM, 4/4
+SEQS_LOGIC = "ArrangeSeqs"          # the pad logic of Arrange's SEQS screens: pads are buttons there
+GATE_LOGIC = "ArrangeArmGate"       # up while the track ARM left freezes: pads do nothing
 
 
 class BenchError(Exception):
     """The bench, not the firmware: exit 2."""
+
+
+class TakeError(BenchError):
+    """A take played in the lanes that left no notes: this tool fails on it
+    (exit 1); the tools importing record_track() see a BenchError."""
 
 
 # ── CDC ─────────────────────────────────────────────────────────────────────
@@ -110,8 +121,26 @@ class Board:
         return text[i:].strip() if i >= 0 else ""
 
 
+def hil_exe() -> str:
+    """crosspad-hil where bench.py finds it: it lives in its repo's venv and
+    is rarely on PATH."""
+    sys.path.insert(0, str(TOOLS))
+    try:
+        import bench
+        return bench.hil_path() or "crosspad-hil"
+    except Exception:
+        return "crosspad-hil"
+    finally:
+        sys.path.remove(str(TOOLS))
+
+
 def hil(*args: str, check: bool = True) -> str:
-    r = subprocess.run(["crosspad-hil", *args], capture_output=True, text=True)
+    try:
+        r = subprocess.run([hil_exe(), *args], capture_output=True, text=True)
+    except FileNotFoundError:
+        if check:
+            raise BenchError("crosspad-hil not found: see tools/bench.py check")
+        return ""
     if check and r.returncode != 0:
         raise BenchError(f"crosspad-hil {' '.join(args)}: {r.stderr.strip() or r.stdout.strip()}")
     return r.stdout
@@ -243,6 +272,110 @@ def import_audio(b: Board, wav: str, track: int) -> None:
     raise BenchError(f"import of {wav} did not finish")
 
 
+# ── Arrange's screen ────────────────────────────────────────────────────────
+# Arrange opens on its songs and SEQS, where the pads are buttons: they make,
+# launch and copy sequences and play nothing. A take wants the lanes of a
+# sequence, got to as a player gets there.
+
+def rows(b: Board, verb: str, last: str, secs: float = 2.0) -> list[str]:
+    """A reply of several rows, read until the one containing @p last:
+    Board.cmd() stops at the first whole line."""
+    assert b.s
+    b.s.reset_input_buffer()
+    b.s.write((verb + "\r\n").encode())
+    buf = b""
+    end = time.time() + secs
+    while time.time() < end:
+        buf += b.s.read(4096)
+        i = buf.find(last.encode())
+        if i >= 0 and b"\n" in buf[i:]:
+            break
+    return [l.strip() for l in buf.decode(errors="replace").splitlines() if l.strip()]
+
+
+def pad_logic(b: Board) -> str:
+    return fields(b.cmd("TOPBAR", "TOPBAR:")).get("pads", "")
+
+
+def widgets(b: Board) -> list[dict[str, str]]:
+    """UI_TREE's rows under the top bar, text and all."""
+    out = []
+    for r in rows(b, "UI_TREE", "UITREE: end", 4.0):
+        if not r.startswith("UITREE: i="):
+            continue
+        head, _, text = r.partition(" text=")
+        w = fields(head)
+        w["text"] = text.strip()
+        if int(num(w.get("y"))) >= 40:
+            out.append(w)
+    return out
+
+
+def tap(b: Board, match, settle_s: float = 0.8) -> bool:
+    """A finger on the smallest widget it can reach whose text @p match
+    accepts: a row and its label carry the same text."""
+    hit = [w for w in widgets(b) if w.get("hit") == "1" and match(w["text"])]
+    if not hit:
+        return False
+    w = min(hit, key=lambda w: num(w.get("w")) * num(w.get("h")))
+    x = int(num(w.get("x")) + num(w.get("w")) / 2)
+    y = int(num(w.get("y")) + num(w.get("h")) / 2)
+    b.cmd(f"TOUCH_TAP {x} {y}", "OK")
+    time.sleep(settle_s)
+    return True
+
+
+def used_seqs(b: Board) -> list[int]:
+    found = [fields(r) for r in rows(b, "ASEQS", "SEQS: mode=") if r.startswith("SEQS: slot=")]
+    return [int(r["slot"]) for r in found if num(r.get("bars")) > 0]
+
+
+def lanes(b: Board, pick=None) -> str:
+    """Out of the songs and SEQS into the lanes of a sequence, where the pads
+    play the kit: the open song's row tapped, a sequence picked -- @p pick
+    chooses among the used slots, the first without it; an empty song gets
+    one made with its pad -- and OPEN tapped. Returns the sequence opened,
+    "" when the pads were not on SEQS."""
+    if pad_logic(b) != SEQS_LOGIC:
+        return ""
+    song = song_name(b)
+    b.cmd("ASONG STOP", "ASONG:")
+    b.cmd("ASEQS CANCEL", "")
+    if any("SONGS" in w["text"] for w in widgets(b) if w.get("hit") == "1"):
+        if not tap(b, lambda s: s == song, 1.5):              # the songs list opens on the open song
+            raise BenchError(f"{song} is not on the songs list Arrange shows")
+    used = used_seqs(b)
+    if used:
+        k = pick(used) if pick else used[0]
+        if not tap(b, lambda s: s == str(k + 1) or s.startswith(f"{k + 1} ")):   # its cell: picked, not launched
+            raise BenchError(f"sequence {k + 1} has no cell on SEQS")
+    else:
+        k = 0
+        b.cmd(f"PAD_PRESS {k} 100", "OK")                     # an empty slot's pad makes the sequence
+        time.sleep(0.15)
+        b.cmd(f"PAD_RELEASE {k}", "OK")
+        time.sleep(1.0)
+    b.cmd("ASONG STOP", "ASONG:")
+    tap(b, lambda s: s.startswith("OPEN"), 0.5)
+    end = time.time() + 5
+    while time.time() < end:
+        if pad_logic(b) != SEQS_LOGIC:
+            return f"seq {k + 1}"
+        time.sleep(0.3)
+    raise BenchError(f"Arrange stayed on SEQS after OPEN of sequence {k + 1}: the pads would play nothing")
+
+
+def wait_gate(b: Board, timeout_s: float) -> float:
+    """ARM's gate gone: while the track ARM left freezes, the pads do nothing
+    and a player waits for the screen. Seconds waited, -1 when it is still up."""
+    start = time.time()
+    while pad_logic(b) == GATE_LOGIC:
+        if time.time() - start > timeout_s:
+            return -1
+        time.sleep(0.5)
+    return time.time() - start
+
+
 def hits(b: Board, pattern: list[tuple[float, int]], bars: int) -> None:
     """Strike @p pattern -- (beat within the bar, pad) -- for @p bars bars,
     from now, as the take's first bar."""
@@ -256,7 +389,23 @@ def hits(b: Board, pattern: list[tuple[float, int]], bars: int) -> None:
         b.cmd(f"PAD_RELEASE {pad}", "OK", 0.05)
 
 
-def record_track(b: Board, pattern: list[tuple[float, int]], bars: int) -> None:
+def seq_notes(b: Board, track: int) -> int:
+    return sum(int(num(fields(r).get("notes")))
+               for r in rows(b, f"ASONG_SEQ {track}", "ASEQ: track=") if "bar=" in r)
+
+
+def record_track(b: Board, pattern: list[tuple[float, int]], bars: int, what: str = "the") -> None:
+    """A take of @p pattern on the armed track, in the lanes: left on SEQS the
+    pads would launch sequences, behind ARM's gate they would do nothing. A
+    take that leaves no note more on its track is a TakeError: what is
+    measured after it would be a song without that track."""
+    opened = lanes(b)
+    if opened:
+        print(f"  ({opened} opened: the pads were on SEQS)")
+    if wait_gate(b, 95) < 0:
+        raise BenchError(f"{what} take: ARM's gate still up after 95 s")
+    armed = int(num(fields(b.cmd("ASONG_TRK", "ATRK: used=")).get("armed", "-1")))
+    had = seq_notes(b, armed) if armed >= 0 else 0
     if "OK" not in b.cmd("ASONG REC 0 0", "", 1.0) and asong(b).get("play") != "1":
         raise BenchError("REC refused")
     end = time.time() + 10
@@ -265,6 +414,19 @@ def record_track(b: Board, pattern: list[tuple[float, int]], bars: int) -> None:
     hits(b, pattern, bars)
     b.cmd("ASONG STOP", "ASONG:")
     time.sleep(1.5)
+    got = seq_notes(b, armed) - had if armed >= 0 else 0
+    if got <= 0:
+        raise TakeError(f"{what} take recorded no notes on track {armed + 1}: {len(pattern) * bars} pad hits "
+                        f"sent (pads: {pad_logic(b) or '?'}, clips {asong(b).get('clips')})")
+
+
+def slice_kit_path(b: Board) -> str:
+    """Where the card holds PERF_SLICE: the Slicer's exports moved from
+    kits/ to slicer/, and a card keeps the one made when it was cut."""
+    for d in ("kits", "slicer"):
+        if any("kit.json" in r for r in rows(b, f"FS_LIST /sdcard/crosspad/{d}/{SLICE_KIT}", "FS_E")):
+            return f"/crosspad/{d}/{SLICE_KIT}/kit.json"
+    raise BenchError(f"{SLICE_KIT} is in the kit list but not under kits/ or slicer/ on the card")
 
 
 # ── fixtures ────────────────────────────────────────────────────────────────
@@ -347,6 +509,8 @@ def play_and_measure(b: Board, seconds: float, during=None) -> dict:
         time.sleep(1.0)
     after = snapshot(b)
     b.cmd("ASONG STOP", "ASONG:")
+    kit = [fields(r) for r in rows(b, "ASONG_TRK", "ATRK: used=") if " kind=s " in r and " route=0 " in r]
+    frozen = sum(1 for t in kit if t.get("fz") == "1")
 
     def delta(section: str, key: str) -> int:
         return int(num(after[section].get(key)) - num(before[section].get(key)))
@@ -365,6 +529,8 @@ def play_and_measure(b: Board, seconds: float, during=None) -> dict:
         "norings": delta("eng", "norings"),
         "steals": delta("eng", "steal"),
         "notes": delta("eng", "notes"),
+        "kit_tracks_live": len(kit) - frozen,       # played by the sample engine: its notes count
+        "kit_tracks_frozen": frozen,                # played from their freeze, as audio: no engine notes
         "voices_max": voices_max,
         "song_underruns": delta("song", "under"),
         "song_openfail": delta("song", "openfail"),
@@ -391,8 +557,14 @@ def judge(name: str, r: dict) -> list[str]:
         bad.append(f"song ring: under={r['song_underruns']} openfail={r['song_openfail']}")
     if r["render_avg_us_max"] > r["block_us"]:
         bad.append(f"render {r['render_avg_us_max']} us on average > block {r['block_us']} us")
-    if r["notes"] <= 0 and name in ("A", "C"):
-        bad.append("no notes played: the kit tracks are silent")
+    # A kit track ARM has left plays from its freeze and strikes no engine
+    # note: with the Pitch track armed (C) that is both of them. Their takes
+    # held notes, or record_track() would have stopped the run.
+    if name in ("A", "C"):
+        if r["kit_tracks_live"] and r["notes"] <= 0:
+            bad.append("no notes played: the live kit track is silent")
+        if not r["kit_tracks_live"] and not r["kit_tracks_frozen"]:
+            bad.append("no kit track in the song")
     if name == "C":
         if r["pitch_voices_max"] <= 0:
             bad.append("the Pitch track never sounded")
@@ -418,10 +590,10 @@ def scenario_a(b: Board, ids: dict[str, int], drums: str, audio: str, seconds: f
     load_kit(b, ids[drums])
     b.cmd("ASONG SEQTRACK", "ASONG:")
     print("  drums take, 2 bars")
-    record_track(b, DRUMS_PATTERN, 2)
-    kit_track(b, SLICE_PATH, kit_ids(b, SLICE_KIT)[SLICE_KIT])
+    record_track(b, DRUMS_PATTERN, 2, "drums")
+    kit_track(b, slice_kit_path(b), kit_ids(b, SLICE_KIT)[SLICE_KIT])
     print("  slice take, 1 bar")
-    record_track(b, SLICE_PATTERN, 1)
+    record_track(b, SLICE_PATTERN, 1, "slice")
     print("  audio track")
     import_audio(b, audio, 2)
     seq = b.cmd("ASONG_SEQ 0", "ASEQ:")
@@ -467,10 +639,10 @@ def scenario_c(b: Board, ids: dict[str, int], drums: str, audio: str, seconds: f
     load_kit(b, ids[drums])
     b.cmd("ASONG SEQTRACK", "ASONG:")
     print("  drums take, 2 bars")
-    record_track(b, DRUMS_PATTERN, 2)
-    kit_track(b, SLICE_PATH, kit_ids(b, SLICE_KIT)[SLICE_KIT])
+    record_track(b, DRUMS_PATTERN, 2, "drums")
+    kit_track(b, slice_kit_path(b), kit_ids(b, SLICE_KIT)[SLICE_KIT])
     print("  slice take, 1 bar")
-    record_track(b, SLICE_PATTERN, 1)
+    record_track(b, SLICE_PATTERN, 1, "slice")
     b.cmd(f"ASONG PITCHTRACK {PITCHED_PATH}", "ASONG:")
     end = time.time() + 60
     while time.time() < end:
@@ -486,7 +658,7 @@ def scenario_c(b: Board, ids: dict[str, int], drums: str, audio: str, seconds: f
     if inst.get("beside") != "1":
         raise BenchError("the instrument took the kits' engine instead of loading beside it")
     print("  pitch take, 1 bar")
-    record_track(b, PITCH_PATTERN, 1)
+    record_track(b, PITCH_PATTERN, 1, "pitch")
     print("  audio track")
     import_audio(b, audio, 3)
     for t in range(3):
@@ -542,6 +714,9 @@ def main() -> int:
             if not args.listen:
                 b.cmd("AUDIO_MUTE 0 0", "OK")
                 b.cmd("AUDIO_MUTE 1 0", "OK")
+    except TakeError as e:
+        print(f"FAIL: {e}")
+        return 1
     except BenchError as e:
         print(f"BENCH: {e}")
         return 2

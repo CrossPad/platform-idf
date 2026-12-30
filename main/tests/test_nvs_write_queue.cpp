@@ -610,3 +610,32 @@ TEST_CASE("nextDueInUs tells an owner how long it may sleep")
     g_now += NvsWriteQueue::kQuietUs - 1;
     REQUIRE(qq.q().nextDueInUs() == 1);
 }
+
+TEST_CASE("held values stay off flash, whatever asks for the write, until the hold ends")
+{
+    FakeNvs nvs;
+    QueueOn qq(nvs, 8);
+    g_now = 0;
+    REQUIRE(qq.q().put("cfg_audio", "vol", NvsKind::U8, 40));
+    REQUIRE(qq.q().flushAll() == 1);                  // the firmware that ran before
+
+    qq.q().hold(true);
+    REQUIRE(qq.q().put("cfg_audio", "vol", NvsKind::U8, 90));
+    REQUIRE(qq.q().put("cfg_system", "kit", NvsKind::I32, 7));
+    g_now += NvsWriteQueue::kMaxAgeUs;
+    REQUIRE_FALSE(qq.q().hasDue());
+    REQUIRE(qq.q().flushDue() == 0);
+    REQUIRE(qq.q().flushAll() == 0);                  // a restart: flash is as it was
+    REQUIRE(nvs.ops.size() == 1);
+    REQUIRE(nvs.last("vol")->value == 40);
+    REQUIRE(qq.q().pending() == 2);
+    int32_t v = 0;
+    REQUIRE(qq.q().peek("cfg_audio", "vol", NvsKind::U8, &v));
+    REQUIRE(v == 90);                                 // and a read says what runs now
+
+    qq.q().hold(false);
+    REQUIRE(qq.q().flushAll() == 2);
+    REQUIRE(nvs.last("vol")->value == 90);
+    REQUIRE(nvs.last("kit")->value == 7);
+    REQUIRE(qq.q().pending() == 0);
+}

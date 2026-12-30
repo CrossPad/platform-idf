@@ -24,7 +24,8 @@ import re
 import sys
 import time
 
-from hil_perf_song import BenchError, Board, asong, current_kit, fields, kit_ids, load_kit, num, song_name, wait_song_ready
+from hil_perf_song import (BenchError, Board, asong, current_kit, fields, kit_ids, lanes, load_kit, num,
+                           song_name, wait_song_ready)
 
 
 def reset_log_head(b: Board) -> tuple[int, int]:
@@ -95,6 +96,7 @@ def main() -> int:
                 inst = wait_inst(b, beside=True)
                 if inst.get("beside") != "1":
                     failures.append(f"round {rnd}: the instrument did not load beside the kits ({inst})")
+                lanes(b)                    # on SEQS the finger bursts would launch sequences
                 b.cmd("ASONG PLAY 0", "ASONG:")
                 time.sleep(2)
                 bank_gone = 0

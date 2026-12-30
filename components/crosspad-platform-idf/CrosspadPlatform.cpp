@@ -12,6 +12,7 @@
 #include "crosspad/platform/CrosspadPlatformInit.hpp"
 #include "crosspad/platform/PlatformServices.hpp"
 #include "EspLedStrip.hpp"
+#include "BatteryLimits.hpp"
 #include "EspClock.hpp"
 #include "EspImu.hpp"
 #include "crosspad/kit/PortableKitLoader.hpp"
@@ -146,6 +147,10 @@ CP_COLD static void mixer_state_load(AudioMixerEngine& mixer)
 CP_COLD static void mixer_state_save(AudioMixerEngine& mixer)
 {
     const std::string json = mixer.stateJson();
+    if (json.empty()) {   // no memory for all of it: the stored desk stays
+        ESP_LOGW(TAG, "mixer state not saved: no memory");
+        return;
+    }
     nvs_handle_t h;
     if (nvs_open(kMixerNvsNs, NVS_READWRITE, &h) != ESP_OK) return;
     if (mixer_state_read(h) != json) {
@@ -788,6 +793,18 @@ crosspad::PatternSequencer& getSequencer() {
     return *crosspad::s_sequencer;
 }
 #endif
+
+void battery_limits_set(bool onBattery)
+{
+    static bool s_on = false;
+    if (s_on == onBattery) return;
+    s_on = onBattery;
+    ESP_LOGI(TAG, "%s", onBattery ? "on battery: pads and speakers limited" : "charger in: no limits");
+    if (crosspad::s_ledStrip) crosspad::s_ledStrip->setOnBattery(onBattery);
+#if CONFIG_IDF_TARGET_ESP32S3
+    crosspad::output_levels_on_battery(onBattery);
+#endif
+}
 
 // Refresh failures of the one strip this platform owns, for HIL LED_STATE.
 uint32_t esp_led_strip_refresh_failures(uint32_t* refreshes)

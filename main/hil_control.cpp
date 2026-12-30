@@ -38,6 +38,7 @@
 #include "stm32_reg_map.h"
 #include "include/usb_power.h"
 #include "midi_loop_test.h"
+#include "EspTinyUsbMidiTransport.h"
 
 #include <algorithm>
 #include <atomic>
@@ -161,6 +162,9 @@ extern std::atomic<uint32_t> g_stm_uart_ovf;      /* stm32_uart.cpp */
 extern std::atomic<uint32_t> g_stm_sbuf_drop;     /* EspStm32MidiTransport.cpp */
 extern std::atomic<uint32_t> g_usb_midi_tx_ok;    /* midi_esp_tinyusb_transport.cpp */
 extern std::atomic<uint32_t> g_usb_midi_tx_fail;
+extern std::atomic<uint32_t> g_event_bus_full;    /* EspEventBus.cpp */
+extern std::atomic<uint32_t> g_event_bus_wait_max_us;
+static uint32_t s_usb_midi_sent_base;             /* sentBytes() at PAD_STATS_RESET */
 
 /* Serialises cdc_reply(). Two tasks write the same FIFO: the CDC drain loop
  * and PITCHED_BENCH's own task, which emits a row per measurement while the
@@ -581,10 +585,11 @@ static void handle_usb_msc(const char *args)
         bsp_sdcard_get_bus(&width, &khz);
         char reply[144];
         snprintf(reply, sizeof(reply),
-                 "USB_MSC: active=%d card=%d state=%s size_mb=%llu read_kb=%u write_kb=%u width=%d freq=%d\r\n",
+                 "USB_MSC: active=%d card=%d state=%s size_mb=%llu read_kb=%u write_kb=%u width=%d freq=%d unreadable=%d\r\n",
                  active ? 1 : 0, card ? 1 : 0, usb_msc_state_name(st.state),
                  (unsigned long long)(st.cardBytes >> 20),
-                 (unsigned)st.readKiB, (unsigned)st.writeKiB, width, khz);
+                 (unsigned)st.readKiB, (unsigned)st.writeKiB, width, khz,
+                 bsp_sdcard_unreadable() ? 1 : 0);
         cdc_reply(reply);
         return;
     }
@@ -1268,10 +1273,11 @@ static void handle_pad_stats(void)
 {
     /* Every stage a pad hit crosses here, so a missing burst can be placed:
      * STM link → parsed presses → sampler → USB MIDI. */
-    char reply[200];
+    char reply[352];
     snprintf(reply, sizeof(reply),
              "PADSTATS: press=%u release=%u inj_drop=%u played=%u last=%u:%u freeslots=%d stm=%u at=%u rxmsg=%u "
-             "uart_ovf=%u sbuf_drop=%u usb_tx=%u usb_drop=%u\r\n",
+             "uart_ovf=%u sbuf_drop=%u usb_tx=%u usb_drop=%u usb_sent=%u outside=%u "
+             "bus_full=%u bus_wait_us=%u\r\n",
              (unsigned)g_hil_pad_press_count.load(),
              (unsigned)g_hil_pad_release_count.load(),
              (unsigned)g_hil_pad_inject_drop.load(),
@@ -1284,7 +1290,11 @@ static void handle_pad_stats(void)
              (unsigned)g_stm_uart_ovf.load(),
              (unsigned)g_stm_sbuf_drop.load(),
              (unsigned)g_usb_midi_tx_ok.load(),
-             (unsigned)g_usb_midi_tx_fail.load());
+             (unsigned)g_usb_midi_tx_fail.load(),
+             (unsigned)(MIDI_NAMESPACE::EspTinyUsbMidiTransport::sentBytes() - s_usb_midi_sent_base),
+             (unsigned)g_hil_stm_outside_count.load(),
+             (unsigned)g_event_bus_full.load(),
+             (unsigned)g_event_bus_wait_max_us.load());
     cdc_reply(reply);
 }
 
@@ -2546,11 +2556,12 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
     if (strcmp(cmd, "WRAP_STATS") == 0) {
         /* Calls since boot of every linker wrap (wrap_stats.h): a zero after
          * a normal boot is a wrap an IDF, TinyUSB or LVGL update took out of
-         * the path. A snapshot first: the counts move while the line is built. */
-        /* A boot that renames and deletes nothing says nothing about these
-         * two: asked for a file that is not there, they write nothing. */
-        if (!g_wrap_calls[WRAP_f_rename]) rename("/sdcard/.none", "/sdcard/.none2");
-        if (!g_wrap_calls[WRAP_f_unlink]) unlink("/sdcard/.none");
+         * the path. A snapshot first: the counts move while the line is built.
+         * Counters only, never the card: this is the loop that answers every
+         * verb, and a card busy right after the boot held it for 7 s. A boot
+         * that renames or deletes nothing reads 0 there; crosspad-hil's smoke
+         * makes and removes a file of its own (FS_PUT, FS_DELETE) before it
+         * judges them. */
         uint32_t calls[WRAP_STATS_COUNT];
         memcpy(calls, g_wrap_calls, sizeof(calls));
         char out[kHilWrapLineChars];
@@ -2716,6 +2727,11 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
                                   [](uint8_t v) { crosspad::getStm32CommandSender().sendBrightness(v); }, true);
             }, nullptr);
         }
+        return true;
+    }
+    if (strncmp(cmd, "LVGL_SLOW", 9) == 0) {
+        /* The frames over 80 ms, and what each spent its time on. */
+        lvgl_stats_slow_dump([](const char* l) { cdc_reply(l); });
         return true;
     }
     if (strncmp(cmd, "LVGL_STATS", 10) == 0) {
@@ -2967,10 +2983,14 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         g_hil_last_note_on = 0;
         g_hil_stm_press_count = 0;
         g_hil_stm_at_count = 0;
+        g_hil_stm_outside_count = 0;
+        g_event_bus_full = 0;
+        g_event_bus_wait_max_us = 0;
         g_stm_uart_ovf = 0;
         g_stm_sbuf_drop = 0;
         g_usb_midi_tx_ok = 0;
         g_usb_midi_tx_fail = 0;
+        s_usb_midi_sent_base = MIDI_NAMESPACE::EspTinyUsbMidiTransport::sentBytes();
         stm32_get_rx_msg_count(true);
         g_note_lat_last_us = 0; g_note_lat_max_us = 0; g_note_lat_count = 0; g_note_lat_sum_us = 0;
         cdc_reply("OK\r\n");
@@ -3070,7 +3090,8 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         // STM-side virtual pads: STM_VPAD <rate_hz> <count> [hold_ms] [mode]
         // | STOP | (no args = status). Hits leave the STM on the physical
         // pad's own path — note-on, pressure stream, note-off — so the whole
-        // link is measured.
+        // link is measured. No PAD_TOUCH comes with them: the parser takes
+        // them for a finger's without one for as long as the run lasts.
         if (strncmp(cmd + 8, " STOP", 5) == 0) {
             cdc_reply(stm32_i2c_write_u8(REG_CMD_VPAD, 0) == ESP_OK ? "OK\r\n" : "ERR i2c\r\n");
             return true;
@@ -3089,6 +3110,7 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
                 cdc_reply("ERR i2c\r\n");
                 return true;
             }
+            midi_stm_pads_untouched(count * 1000u / rate + hold + 1000);
         }
         uint8_t d[36];
         if (stm32_i2c_read(REG_DEBUG_VPAD, d, sizeof(d)) != ESP_OK) {

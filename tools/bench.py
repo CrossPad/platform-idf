@@ -182,7 +182,7 @@ def hil_path(environ=None, exists=os.path.exists, which=shutil.which) -> str | N
 
     Order: $CROSSPAD_HIL when it names something that exists (a broken override
     falls through to the search rather than breaking every command), then PATH,
-    then the layouts in HIL_CANDIDATES. The override and the injectable lookups
+    then beside the running python, then the layouts in HIL_CANDIDATES. The override and the injectable lookups
     exist so tools/tests/test_bench_hil_path.py can pin the order -- the order is
     what has bitten benches, not the search itself.
     """
@@ -192,7 +192,10 @@ def hil_path(environ=None, exists=os.path.exists, which=shutil.which) -> str | N
     found = which("crosspad-hil")
     if found:
         return found
-    for path in HIL_CANDIDATES:
+    # The environment this script itself runs in: its scripts sit beside python.
+    here = os.path.dirname(sys.executable)
+    for path in (os.path.join(here, "crosspad-hil"), os.path.join(here, "crosspad-hil.exe"),
+                 *HIL_CANDIDATES):
         if exists(path):
             return path
     return None
@@ -509,6 +512,10 @@ def tty_state(path: str) -> dict | None:
         os.close(fd)
 
 
+def on_windows(windows: str, other: str) -> str:
+    return windows if sys.platform == "win32" else other
+
+
 def say(ok: bool | None, name: str, detail: str, fix: str = "") -> None:
     mark = {True: "ok  ", False: "FAIL", None: "warn"}[ok]
     print(f"  [{mark}] {name}: {detail}")
@@ -533,7 +540,8 @@ def cmd_check(_args) -> int:
         return EXIT_BENCH
     if shutil.which("crosspad-hil") is None:
         say(None, "PATH", "crosspad-hil is not on PATH — use tools/bench.py hil ...",
-            f"export PATH=\"{os.path.dirname(exe)}:$PATH\"")
+            on_windows(f'$env:Path = "{os.path.dirname(exe)};$env:Path"',
+                       f"export PATH=\"{os.path.dirname(exe)}:$PATH\""))
 
     # Not fixable without root, and not a blocker — but it is why a copied
     # "python tools/ota_flash.py" dies with "no such file or directory".
@@ -553,9 +561,11 @@ def cmd_check(_args) -> int:
     # record are out of reach, and the fix needs root.
     if "import:sounddevice" in missing:
         # Not a blocker: capture falls back to arecord, which works. It only costs the overrun counter.
-        say(None, "host audio capture", "sounddevice absent (PortAudio) — arecord backend "
-            "is used instead, no overrun counter",
-            "sudo apt install libportaudio2 if you want the primary backend")
+        say(None, "host audio capture",
+            on_windows("sounddevice absent — nothing can record",
+                       "sounddevice absent (PortAudio) — arecord backend is used instead, no overrun counter"),
+            on_windows("pip install sounddevice into the crosspad-hil venv",
+                       "sudo apt install libportaudio2 if you want the primary backend"))
     # The real capture blocker on this machine: PipeWire owns the UAC2 card
     # whenever the DAW nodes are up, and an exclusive open then fails. Recording
     # falls back to the PipeWire device, which works — but say so, because the
@@ -577,7 +587,8 @@ def cmd_check(_args) -> int:
     # then skips every one of them, which reads as a broken feature.
     if shutil.which("ffmpeg") is None:
         say(None, "host audio decode", "ffmpeg absent",
-            "sudo apt install ffmpeg — without it `kit from-fpc` cannot convert FL "
+            on_windows("winget install --id Gyan.FFmpeg --exact", "sudo apt install ffmpeg")
+            + " — without it `kit from-fpc` cannot convert FL "
             "factory kits (their WAVs are Ogg-in-RIFF); kits of plain PCM WAVs are fine")
 
     cb, d = board()
@@ -963,7 +974,10 @@ def cmd_recover(args) -> int:
     if dev:
         ports = dev.get("ports") or {}
         console = (ports.get("console") or {}).get("path")
-    console = args.port or console or "/dev/ttyACM0"
+    console = args.port or console or (None if sys.platform == "win32" else "/dev/ttyACM0")
+    if console is None:
+        print("no console port found -- name the STM bridge's port: --port COM<n>")
+        return EXIT_BENCH
 
     cb, d = board()
     build = args.build or d.build_dir
@@ -1000,6 +1014,9 @@ def cmd_hil(args) -> int:
 
 
 def main() -> int:
+    # Windows writes a pipe in the ANSI code page: a letter outside it must not end the run.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="replace")
     reexec_under_bench_python()
     # `hil` is a passthrough, so argparse must not see the arguments at all:
     # a leading option (crosspad-hil --json ...) would otherwise be rejected as

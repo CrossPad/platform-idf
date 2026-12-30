@@ -37,6 +37,9 @@ public:
     /// Frames sent since boot. With coalesced refresh, still at rest and
     /// at most 100 a second under play.
     uint32_t getRefreshes() const { return refreshes_; }
+    /// On battery a frame is dimmed as a whole to kBatteryPadsMa
+    /// (BatteryLimits.hpp); the frame on the pads is sent again at once.
+    void setOnBattery(bool onBattery);
     uint16_t getPixelCount() const override;
     /// The colour last set, by pad. Without the lock: three bytes for a mirror.
     RgbColor getPixel(uint16_t idx) const override;
@@ -47,6 +50,8 @@ public:
     led_strip_handle_t getHandle() const { return strip_; }
 
 private:
+    void writePixel(uint16_t idx, RgbColor color);
+
     Config config_;
     led_strip_handle_t strip_ = nullptr;
     SemaphoreHandle_t mutex_ = nullptr;
@@ -55,6 +60,8 @@ private:
     uint32_t refreshes_ = 0;         ///< under the strip lock
     static constexpr uint16_t kKept = 16;
     RgbColor shown_[kKept] = {};
+    bool onBattery_ = false;
+    uint32_t scale_ = 256;           ///< what the strip's buffer holds, /256
 };
 
 } // namespace crosspad
