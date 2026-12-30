@@ -221,7 +221,7 @@ static uint32_t s_put_crc = 0;
 static size_t   s_put_written = 0;
 /* Which upload is meant, counted by the drain loop at each FS_PUT: the worker
  * may still be ending one when the next is accepted. */
-static volatile uint32_t s_put_id = 0;          /* the drain loop's latest    */
+static uint32_t          s_put_id = 0;          /* the drain loop's latest    */
 static uint32_t          s_put_open_id = 0;     /* the one the worker opened  */
 /* The upload whose write was refused, and when; the host has been told. Set by
  * the worker, read by the drain loop, which stops storing the payload and goes
