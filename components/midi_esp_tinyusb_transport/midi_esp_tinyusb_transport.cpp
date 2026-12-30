@@ -12,12 +12,17 @@
 
 static const char* TAG = "ESP_TINYUSB_MIDI";
 /* Messages that went into the port's FIFO whole vs. were dropped whole
- * (PAD_STATS usb_tx / usb_drop). */
+ * (PAD_STATS usb_tx / usb_drop). In the FIFO is not at the host: a bus reset
+ * empties it, and a message cut by one stays counted as sent. */
 std::atomic<uint32_t> g_usb_midi_tx_ok{0};
 std::atomic<uint32_t> g_usb_midi_tx_fail{0};
 /* Set when a send gave up on a full FIFO, cleared by the next one that fits:
  * the host is not reading MIDI IN, so do not wait for it. */
 static std::atomic<bool> s_host_deaf{false};
+/* The longest a message waits for room, in ticks (1 ms), whatever the FIFO
+ * does meanwhile. Longer than a host that takes one 64-byte packet a
+ * millisecond needs to empty all of it. */
+static constexpr int kMaxWaitTicks = 20;
 
 /* One writer in the FIFO at a time: held to look for room and to copy a
  * message in, never while waiting for the host. */
@@ -180,9 +185,12 @@ bool EspTinyUsbMidiTransport::send(const uint8_t *message, size_t length)
     // those ticks were in front of the next pad's note in uartLoop. So once a
     // send has given up, a channel message tries once and is dropped until one
     // fits again.
+    //
+    // Room that comes and goes because other tasks fill it is a host that
+    // reads: that ends at kMaxWaitTicks and drops this message only.
     uint8_t stalled_ticks = channel_msg && s_host_deaf.load(std::memory_order_relaxed) ? 3 : 0;
     int32_t room_before = INT32_MAX;
-    for (;;) {
+    for (int waited = 0;; ++waited) {
         {
             const TxLock lock;
             const Backend &b = backend();
@@ -199,10 +207,13 @@ bool EspTinyUsbMidiTransport::send(const uint8_t *message, size_t length)
             stalled_ticks = room > room_before ? 0 : stalled_ticks + 1;
             room_before = room;
         }
-        if (stalled_ticks > 3) break;
+        if (stalled_ticks > 3) {
+            s_host_deaf.store(true, std::memory_order_relaxed);
+            break;
+        }
+        if (waited == kMaxWaitTicks) break;
         vTaskDelay(1);
     }
-    s_host_deaf.store(true, std::memory_order_relaxed);
     g_usb_midi_tx_fail.fetch_add(1, std::memory_order_relaxed);
     return false;
 }

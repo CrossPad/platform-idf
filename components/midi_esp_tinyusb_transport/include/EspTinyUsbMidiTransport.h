@@ -31,7 +31,7 @@ public:
      * All its packets go in side by side: no other task's message lands inside
      * it. Waits for room outside the lock, up to three ticks without the host
      * taking anything (a channel message not at all while the host is not
-     * reading); nobody waits behind a waiting message.
+     * reading) and 20 in all; nobody waits behind a waiting message.
      * @return true when it is in the port's FIFO.
      */
     static bool send(const uint8_t *message, size_t length);

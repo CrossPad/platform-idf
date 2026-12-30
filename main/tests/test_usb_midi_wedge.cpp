@@ -235,6 +235,51 @@ TEST_CASE("usb midi out: a full FIFO takes a whole frame or nothing of it, and a
     CHECK(g_usb_midi_tx_fail == 1);
 }
 
+TEST_CASE("usb midi out: a frame waits a bounded time while other messages take the room", "[usb-midi]") {
+    enumerate();
+    host_reads = false;
+    const Bytes note = {0x90, 60, 100}, sysex = frame(248);         // 83 packets
+    const auto fill = [&](uint32_t left) { while (tud_midi_n_write_available(0) / 4 > left) send(note); };
+    const auto host_takes = [] {                                    // one transfer: 16 packets
+        host_reads = true;
+        midid_xfer_cb(0, 0x81, XFER_RESULT_SUCCESS, 64);
+        host_reads = false;
+    };
+
+    // The room grows on every second look and never reaches the frame's.
+    fill(0);
+    int look = 0;
+    fake_delays = 0;
+    fake_on_delay = [&] {
+        if (++look > 300) return;                                   // ends the case whatever the code does
+        if (look % 2) host_takes(); else fill(0);
+    };
+    CHECK_FALSE(send(sysex));
+    fake_on_delay = nullptr;
+    CHECK(fake_delays <= 20);
+    CHECK(g_usb_midi_tx_fail == 1);
+
+    // That host reads: a note still waits for it.
+    fill(0);
+    fake_delays = 0;
+    fake_on_delay = host_takes;
+    CHECK(send(note));
+    CHECK(fake_delays == 1);
+
+    // Others take half of what the host makes free: the frame gets its turn.
+    fake_on_delay = nullptr;
+    fill(0);
+    host.clear();
+    fake_delays = 0;
+    fake_on_delay = [&] {
+        host_takes();
+        for (int i = 0; i < 8; ++i) send(note);
+    };
+    CHECK(send(sysex));
+    fake_on_delay = nullptr;
+    CHECK(fake_delays == 11);
+}
+
 TEST_CASE("usb midi out: a host that does not read costs one wait, then none", "[usb-midi]") {
     enumerate();
     host_reads = false;
