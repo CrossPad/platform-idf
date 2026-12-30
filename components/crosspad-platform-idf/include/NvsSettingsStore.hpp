@@ -50,7 +50,7 @@ public:
     static bool queueFlushWait(const char* reason, int maxWaitMs);
     /// Keep every settings write in RAM until holdWrites(false): a restart in
     /// between leaves flash as it was. For a firmware on its trial boot, whose
-    /// settings must not outlive it (main/fw_slots.cpp).
+    /// settings must not outlive it (main/include/switch_settings.h).
     static void holdWrites(bool on);
     /// One line of counters — what the queue saved the board, for the log and
     /// for a read-out over CDC or the console.

@@ -112,6 +112,18 @@ if(NOT MSVC)
     target_link_options(nvs_write_queue_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
+# When a boot's settings reach flash (main/include/switch_settings.h).
+add_executable(switch_settings_tests
+    test_switch_settings.cpp
+    ${PLATFORM_DIR}/NvsWriteQueue.cpp
+)
+target_include_directories(switch_settings_tests PRIVATE ${PLATFORM_DIR}/include ${MAIN_DIR}/include)
+target_link_libraries(switch_settings_tests PRIVATE Catch2::Catch2WithMain)
+if(NOT MSVC)
+    target_compile_options(switch_settings_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(switch_settings_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
 # What a firmware download shows before its own first byte
 # (main/include/fw_dl_progress.h), header-only for exactly this test.
 add_executable(fw_dl_progress_tests test_fw_dl_progress.cpp)
@@ -155,6 +167,7 @@ catch_discover_tests(kit_pc_tests)
 catch_discover_tests(host_midi_tests)
 catch_discover_tests(surface_map_tests)
 catch_discover_tests(nvs_write_queue_tests)
+catch_discover_tests(switch_settings_tests)
 catch_discover_tests(fw_dl_progress_tests)
 catch_discover_tests(msc_card_io_s3_tests TEST_PREFIX "S3: ")
 catch_discover_tests(msc_card_io_p4_tests TEST_PREFIX "P4: ")

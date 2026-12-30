@@ -282,16 +282,19 @@ once NVS and the SD card are up, before anything reads a per-firmware
 setting): reads `pending`; if it equals the *running* slot's own package name
 and `<pkg>/settings.json` exists on the card, imports it with
 `settingsImportPerFirmware()` (shared settings excluded — see next section)
-and saves the merged result back to NVS. `pending` is erased in every case,
-whether or not an import happened.
+and saves the merged result back to NVS. `pending` is erased at once when
+nothing was imported, else once the import is on flash: a power cut in between
+has the next boot import it again. A write that fails is tried again every
+10 s.
 
-NVS is one for both slots, so a firmware on its **trial boot** that has
-settings to import writes none of them yet: the settings queue is held
-(`NvsSettingsStore::holdWrites()`) and the firmware runs on them from RAM.
-Confirming writes them to flash and only then erases `pending`; a power cut in
-between has the next boot import them again. A trial that ends in a rollback
-leaves the other firmware's settings as they were, and drops what was changed
-in Settings during it.
+NVS is one for both slots, so a firmware on its **trial boot** writes no
+setting to it, with a `settings.json` or without: a first boot also saves
+settings of its own, such as the home screen of its kit. `fw_slots_init()`
+holds the settings queue (`NvsSettingsStore::holdWrites()`), the firmware runs
+on the values in RAM, and confirming writes them. That goes for every trial, an
+OTA over USB included. A trial that ends in a rollback leaves the other
+firmware's settings as they were, and drops what was changed in Settings during
+it. The order is `main/include/switch_settings.h`.
 
 ## Shared settings
 

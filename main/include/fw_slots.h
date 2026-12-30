@@ -116,10 +116,9 @@ bool fw_slots_write_would_replace_main(char* otherKit, size_t otherKitLen);
  * running slot's own package name and `<pkg>/settings.json` exists on the
  * card, imports it with settingsImportPerFirmware() (device-shared settings
  * excluded) and saves the result through the normal save path so NVS
- * matches. On a trial boot that save, and every other settings write, waits in
- * RAM until the image confirms itself: rolled back, it leaves NVS as the other
- * firmware had it. Clears `pending` in every case, on a trial once the
- * settings are on flash. Call once, after NVS and the SD
+ * matches. Clears `pending` in every case: after an import once that is on
+ * flash, which on a trial boot is after the confirm (switch_settings.h). Call
+ * once, after NVS and the SD
  * card are up and before anything reads a per-firmware setting such as
  * `Kit` — never in USB transfer mode, where the SD card belongs to the
  * host. A no-op when no switch is pending. */
@@ -130,14 +129,14 @@ void fw_switch_finish_boot(void);
  * that has not confirmed itself yet) — moves its registry state to
  * Confirmed. A no-op otherwise. Idempotent and safe to call from any task:
  * the otadata write always runs on a dedicated internal-RAM-stack task of
- * its own, never on the caller's. Called from a periodic timer armed in
- * app_main() and from `FW_CONFIRM`. */
+ * its own, never on the caller's. Also writes the settings a trial kept in
+ * RAM. Called from a periodic timer armed in app_main() and from `FW_CONFIRM`. */
 void fw_confirm_running(void);
 
 /** Hands fw_confirm_running() the periodic timer app_main() armed it with, so
  * the confirm task can stop and delete it once the running image is no longer
- * PENDING_VERIFY — including on the first tick of a boot that had nothing to
- * confirm. Until then the timer keeps calling fw_confirm_running(), which is
+ * PENDING_VERIFY and an import's settings are on flash — including on the first
+ * tick of a boot that had nothing to confirm. Until then the timer keeps calling fw_confirm_running(), which is
  * what makes a failed confirm-task creation a retry instead of a lost trial.
  * Call once, before starting the timer. */
 void fw_confirm_set_timer(esp_timer_handle_t timer);

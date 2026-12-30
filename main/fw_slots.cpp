@@ -26,6 +26,7 @@
 #include "esp_lvgl_port.h"
 
 #include "include/lv_async_safe.h"
+#include "include/switch_settings.h"
 #include "stm32_hal_init.h"
 #include "engine_handoff.h"
 #include "NvsSettingsStore.hpp"
@@ -123,6 +124,27 @@ struct OpLockGuard {
     OpLockGuard()  { xSemaphoreTake(op_lock(), portMAX_DELAY); }
     ~OpLockGuard() { xSemaphoreGive(op_lock()); }
 };
+
+struct BoardSettings {
+    static void hold(bool on) { NvsSettingsStore::holdWrites(on); }
+    static bool flush()
+    {
+        return NvsSettingsStore::queueFlushWait("firmware switch", 2000) && !NvsSettingsStore::queuePending();
+    }
+    static void lock()   { xSemaphoreTake(op_lock(), portMAX_DELAY); }
+    static void unlock() { xSemaphoreGive(op_lock()); }
+    static bool erasePending()
+    {
+        nvs_handle_t h;
+        if (nvs_open(kFwSlotsNs, NVS_READWRITE, &h) != ESP_OK) return false;
+        const esp_err_t err = nvs_erase_key(h, kKeyPending);
+        const bool ok = err == ESP_ERR_NVS_NOT_FOUND || (err == ESP_OK && nvs_commit(h) == ESP_OK);
+        nvs_close(h);
+        return ok;
+    }
+};
+
+SwitchSettings<BoardSettings> s_switchSettings;
 }  // namespace
 
 /* State only, pkg/sha left alone — the Trial/Confirmed/RolledBack
@@ -180,6 +202,8 @@ static void other_slot_refresh(void);
 
 void fw_slots_init(void)
 {
+    s_switchSettings.boot(fw_running_on_trial());
+
     const esp_partition_t *running = esp_ota_get_running_partition();
     if (!running) return;
     const char label = partition_label(running);
@@ -794,6 +818,7 @@ static bool switch_to_other(bool recovery, const char **error)
         nvs_set_str(h, kKeyPending, other.package);
         nvs_commit(h);
         nvs_close(h);
+        s_switchSettings.switched();
     }
 
     /* A freshly installed slot is about to get its first boot — that's the
@@ -818,6 +843,7 @@ namespace {
 struct FwSwitchFinishArgs {
     char path[kInstallPathMax];
     SemaphoreHandle_t done;
+    bool imported = false;
 };
 }  // namespace
 
@@ -828,16 +854,13 @@ static void fw_switch_finish_task(void *arg)
     crosspad::SettingsIoResult res = crosspad::settingsImportPerFirmware(*settings, args->path);
     if (res.ok) {
         settings->saveTo(NvsSettingsStore::getInstance());
+        args->imported = true;
     } else {
         ESP_LOGW(TAG, "per-firmware settings import failed: %s", res.error ? res.error : "?");
     }
     xSemaphoreGive(args->done);
     vTaskDeleteWithCaps(nullptr);
 }
-
-/* The import of a trial boot is in RAM only, with `pending` still set: true
- * from fw_switch_finish_boot() until the image confirms itself. */
-static std::atomic<bool> s_importOnTrial{false};
 
 void fw_switch_finish_boot(void)
 {
@@ -847,6 +870,7 @@ void fw_switch_finish_boot(void)
     char pending[FW_PKG_NAME_LEN] = {0};
     size_t len = sizeof(pending);
     const bool hasPending = nvs_get_str(h, kKeyPending, pending, &len) == ESP_OK;
+    bool imported = false;
 
     if (hasPending && pending[0]) {
         FwSlotInfo slots[2];
@@ -857,13 +881,6 @@ void fw_switch_finish_boot(void)
             FwSwitchFinishArgs args;
             snprintf(args.path, sizeof(args.path), "%s/%s/settings.json", FW_PKG_ROOT, running.package);
             if (access(args.path, F_OK) == 0) {
-                /* NVS is one for both slots. If this image does not confirm
-                 * itself, the firmware the bootloader goes back to must find
-                 * its own settings there: nothing is written until it does. */
-                if (fw_running_on_trial()) {
-                    NvsSettingsStore::holdWrites(true);
-                    s_importOnTrial.store(true);
-                }
                 args.done = xSemaphoreCreateBinary();
                 if (args.done) {
                     /* settingsImportPerFirmware() runs ArduinoJson + stdio through
@@ -882,6 +899,7 @@ void fw_switch_finish_boot(void)
                                                         8192, &args, 1, nullptr, 0,
                                                         MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) == pdPASS) {
                         xSemaphoreTake(args.done, portMAX_DELAY);
+                        imported = args.imported;
                     } else {
                         ESP_LOGW(TAG, "no task for the per-firmware settings import");
                     }
@@ -891,25 +909,16 @@ void fw_switch_finish_boot(void)
         }
     }
 
-    if (!s_importOnTrial.load()) {
+    if (!imported) {
         nvs_erase_key(h, kKeyPending);
         nvs_commit(h);
     }
     nvs_close(h);
-}
 
-/* The image has confirmed itself: its imported settings go to flash. `pending`
- * goes last, so a power cut before that has the next boot import them again. */
-static void keep_trial_settings(void)
-{
-    if (!s_importOnTrial.exchange(false)) return;
-    NvsSettingsStore::holdWrites(false);
-    NvsSettingsStore::queueFlushWait("trial confirmed", 2000);
-    nvs_handle_t h;
-    if (nvs_open(kFwSlotsNs, NVS_READWRITE, &h) != ESP_OK) return;
-    nvs_erase_key(h, kKeyPending);
-    nvs_commit(h);
-    nvs_close(h);
+    if (!imported) return;
+    s_switchSettings.imported();
+    /* On a trial the confirm does it; a failure here has it try again. */
+    if (!fw_running_on_trial()) s_switchSettings.settle();
 }
 
 /* ── Confirm ─────────────────────────────────────────────────────────── */
@@ -1043,9 +1052,8 @@ static void fw_confirm_task(void *)
 {
     const esp_partition_t *running = esp_ota_get_running_partition();
     esp_ota_img_states_t st;
-    bool pending = running && esp_ota_get_state_partition(running, &st) == ESP_OK &&
-                   st == ESP_OTA_IMG_PENDING_VERIFY;
-    if (pending) {
+    if (running && esp_ota_get_state_partition(running, &st) == ESP_OK &&
+        st == ESP_OTA_IMG_PENDING_VERIFY) {
         const esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
         if (err == ESP_OK) {
             /* Only now: an image that cannot mark itself valid must keep the
@@ -1053,10 +1061,9 @@ static void fw_confirm_task(void *)
              * unconfirmable image with nothing left to end the boot. */
             trial_watchdog_disable();
             s_onTrial.store(false);
+            s_switchSettings.confirmed();   // before anything can say "confirmed" and restart
             slot_set_state(partition_label(running), FwSlotState::Confirmed);
             ESP_LOGI(TAG, "slot %c confirmed", partition_label(running));
-            keep_trial_settings();
-            pending = false;
         } else {
             /* Still PENDING_VERIFY and still watched: the next tick tries
              * again, and if none of them ever succeeds the 30 s RTC watchdog
@@ -1064,7 +1071,8 @@ static void fw_confirm_task(void *)
             ESP_LOGE(TAG, "esp_ota_mark_app_valid_cancel_rollback: %s", esp_err_to_name(err));
         }
     }
-    if (!pending) confirm_timer_release();
+    /* Settings that did not get to flash are tried again on the next tick. */
+    if (!s_onTrial.load() && s_switchSettings.settle()) confirm_timer_release();
     s_confirmBusy.store(false);
     vTaskDeleteWithCaps(nullptr);
 }
