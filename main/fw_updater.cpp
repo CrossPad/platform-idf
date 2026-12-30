@@ -25,6 +25,7 @@
 #include "crosspad/fw/FwSchedule.hpp"
 #include "crosspad/fw/Semver.hpp"
 #include "crosspad/net/WifiTypes.hpp"
+#include "crosspad/pad/PadManager.hpp"
 #include "crosspad/status/CrosspadStatus.hpp"
 #include "crosspad-gui/components/app_orchestrator.h"
 #include "crosspad-sampler/logic/kit_load_task.hpp"
@@ -778,10 +779,20 @@ static bool start_background_check() {
 
 /* Any pad press -- the user's or the sequencer's -- abandons a background
  * check. PadPressed carries isOn, so a release can arrive as one too: a hand
- * still on the pads is activity, so any of them restarts the idle clock. */
+ * still on the pads is activity, so any of them restarts the idle clock.
+ * Under a kit's pad logic no pad event is posted: there the idle job sees a
+ * player's press within its second (see_player()). */
 static void on_pad_pressed(const void*, crosspad::EventType, void*) {
     s_lastPadUs.store(esp_timer_get_time());
     if (s_busy.load() && s_jobBackground.load()) s_cancel.store(true);
+}
+
+static void see_player() {
+    static uint32_t s_seen;   // the idle job's own
+    const uint32_t press = crosspad::getPadManager().lastPlayerPress();
+    if (press == s_seen) return;
+    s_seen = press;
+    on_pad_pressed(nullptr, crosspad::EventType::PadPressed, nullptr);
 }
 
 /* An app opening abandons it at once; the idle job's 1 s poll is the backstop
@@ -833,6 +844,7 @@ static void note_rolled_back(void) {
  * creates the job task (which takes the lease). An app opening is seen here within
  * one period (and sooner through on_app_changed). */
 static uint32_t idle_job(void*) {
+    see_player();
     // No background check on a trial boot: a crash in it would roll a good image back.
     if (fw_running_on_trial()) return 0;
     if (s_rbClearOnConfirm.load()) clear_rolled_back("it runs here, confirmed");
