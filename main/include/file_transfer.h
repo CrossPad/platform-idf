@@ -80,8 +80,12 @@ void fx_process_data(const uint8_t *data, size_t len);
  * @brief Drain loop, before a received buffer is routed: an FS_PUT whose
  * write was refused (FS_ERR write) stops swallowing bytes once the host has
  * been silent for 250 ms, so what arrives next is read as a command line.
+ * Judged by when the buffer reached the board, not by when the loop got to
+ * it: a loop kept waiting must not take the rest of the file for commands.
+ * @param arrived_us  esp_timer time the buffer was received at
+ * @param quiet_us    how long nothing had been received before it
  */
-void fx_stream_settle(void);
+void fx_stream_settle(int64_t arrived_us, int64_t quiet_us);
 
 /**
  * @brief Abandon a stream that stopped mid-transfer (idle tick).

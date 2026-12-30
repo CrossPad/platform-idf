@@ -216,12 +216,15 @@ static char     s_put_tmp[FX_PATH_MAX + 8];
 static char     s_put_final[FX_PATH_MAX];
 static uint32_t s_put_crc = 0;
 static size_t   s_put_written = 0;
-/* A write was refused and the host has been told. Set by the worker, read by
- * the drain loop, which stops storing the payload and goes back to lines once
- * the host has stopped sending (fx_stream_settle()). Cleared by the next
- * FS_PUT before its open is posted. */
-static volatile bool    s_put_failed = false;
-static volatile int64_t s_put_fail_us = 0;
+/* Which upload is meant, counted by the drain loop at each FS_PUT: the worker
+ * may still be ending one when the next is accepted. */
+static volatile uint32_t s_put_id = 0;          /* the drain loop's latest    */
+static uint32_t          s_put_open_id = 0;     /* the one the worker opened  */
+/* The upload whose write was refused, and when; the host has been told. Set by
+ * the worker, read by the drain loop, which stops storing the payload and goes
+ * back to lines once the host has stopped sending (fx_stream_settle()). */
+static volatile uint32_t s_put_failed_id = 0;
+static volatile int64_t  s_put_fail_us = 0;
 
 /* ── Assets partition ────────────────────────────────────────────────── */
 
@@ -614,7 +617,7 @@ static void put_cleanup(bool removeTmp)
  * the drain loop only flips the framing (deterministically, before the host
  * can send a byte) and the worker does the open, answering FS_READY or the
  * error and putting the framing back if it failed. */
-static void do_put_open(const char *path, uint32_t size, uint32_t crc);
+static void do_put_open(const char *path, uint32_t id);
 
 /* The card refused a write (full, pulled, worn out). The .part file goes, the
  * host gets its one error line, and the drain loop is told to stop treating
@@ -625,7 +628,7 @@ static void put_fail_write(void)
     ESP_LOGE(TAG, "FS_PUT write failed at %u", (unsigned)s_put_written);
     put_cleanup(true);
     s_put_fail_us = esp_timer_get_time();
-    s_put_failed = true;
+    s_put_failed_id = s_put_open_id;
     fx_reply("FS_ERR write\r\n");
     crosspad::getPadAnimator().playError();
 }
@@ -659,7 +662,7 @@ static void do_put_done(uint32_t wantCrc)
 {
     if (!s_put_f) {
         /* A refused write already ended this transfer and said so. */
-        if (!s_put_failed) fx_reply("FS_ERR no_transfer\r\n");
+        if (s_put_failed_id != s_put_open_id) fx_reply("FS_ERR no_transfer\r\n");
         return;
     }
     /* The tail of the file may still sit in the stdio buffer: the close is
@@ -701,7 +704,7 @@ static void fx_worker_task(void *)
         if (xQueueReceive(s_req_q, &r, portMAX_DELAY) != pdTRUE) continue;
         switch (r.op) {
             case OP_ROOTS:   do_roots();                      break;
-            case OP_PUT_OPEN: do_put_open(r.path, r.a, r.b);  break;
+            case OP_PUT_OPEN: do_put_open(r.path, r.a);       break;
             case OP_LIST:    do_list(r.path);                 break;
             case OP_STAT:    do_stat(r.path);                 break;
             case OP_DELETE:  do_delete(r.path);               break;
@@ -861,8 +864,9 @@ static bool handle_assets_begin(const char *cmd)
 /* Worker: create the .part file and hand the framing decision back to the
  * host by answering FS_READY (or FS_ERR, which also puts the pipe back into
  * text mode — the host has sent nothing yet either way). */
-static void do_put_open(const char *path, uint32_t size, uint32_t crc)
+static void do_put_open(const char *path, uint32_t id)
 {
+    s_put_open_id = id;
     if (!root_ready(path)) {
         s_state = FX_IDLE;
         fx_reply("FS_ERR mount\r\n");
@@ -881,7 +885,7 @@ static void do_put_open(const char *path, uint32_t size, uint32_t crc)
     }
     s_put_crc = 0;
     s_put_written = 0;
-    ESP_LOGI(TAG, "FS_PUT %s size=%u crc=%08x", s_put_final, (unsigned)size, (unsigned)crc);
+    ESP_LOGI(TAG, "FS_PUT %s size=%u crc=%08x", s_put_final, (unsigned)s_total, (unsigned)s_want_crc);
     fx_reply("FS_READY\r\n");
 }
 
@@ -906,8 +910,6 @@ static bool handle_fs_put(const char *cmd)
 
     fx_req_t r = {};
     r.op = OP_PUT_OPEN;
-    r.a  = size;
-    r.b  = crc;
     if (!copy_path(r.path, sizeof(r.path), path)) {
         fx_reply("FS_ERR bad_path\r\n");
         return true;
@@ -918,7 +920,7 @@ static bool handle_fs_put(const char *cmd)
     s_slot_fill = 0;
     s_slot_held = false;
     s_want_crc = crc;
-    s_put_failed = false;
+    r.a = ++s_put_id;
     s_last_rx_us = esp_timer_get_time();
     /* Set before the open is even attempted: the framing must not depend on
      * when the worker gets scheduled. The host cannot send a payload byte
@@ -1019,7 +1021,7 @@ static void stream_fail(const char *reason)
 /* A file transfer whose write was refused: the payload is no longer stored. */
 static bool put_failed_stream(void)
 {
-    return s_state == FX_RX_FILE && s_put_failed;
+    return s_state == FX_RX_FILE && s_put_failed_id == s_put_id;
 }
 
 /* Back to lines after a refused write, with no second error line. */
@@ -1030,12 +1032,10 @@ static void put_failed_end(void)
     s_slot_fill = 0;
 }
 
-void fx_stream_settle(void)
+void fx_stream_settle(int64_t arrived_us, int64_t quiet_us)
 {
     if (!put_failed_stream()) return;
-    const int64_t fail_us = s_put_fail_us;
-    const int64_t last_us = s_last_rx_us > fail_us ? s_last_rx_us : fail_us;
-    if (esp_timer_get_time() - last_us < FX_FAIL_QUIET_US) return;
+    if (quiet_us < FX_FAIL_QUIET_US || arrived_us - s_put_fail_us < FX_FAIL_QUIET_US) return;
     put_failed_end();
 }
 
@@ -1090,7 +1090,8 @@ void fx_process_data(const uint8_t *data, size_t len)
 
 void fx_abort_timeout(void)
 {
-    fx_stream_settle();
+    const int64_t now = esp_timer_get_time();
+    fx_stream_settle(now, now - s_last_rx_us);
     if (s_state == FX_IDLE) return;
     if (esp_timer_get_time() - s_last_rx_us < FX_STALL_US) return;
     ESP_LOGE(TAG, "transfer timed out at %u/%u", (unsigned)s_recv, (unsigned)s_total);

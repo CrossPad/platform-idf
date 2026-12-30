@@ -122,6 +122,28 @@ if(NOT MSVC)
     target_link_options(fw_dl_progress_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
+# FS_PUT against a card that refuses a write (main/file_transfer.cpp, whole,
+# over fakes_fx/): the card is a temporary folder and RLIMIT_FSIZE fills
+# it, so this one is for Linux and macOS.
+if(UNIX)
+    add_executable(file_transfer_tests
+        test_file_transfer.cpp
+        ${MAIN_DIR}/file_transfer.cpp
+        fakes_fx/fake_fx.cpp
+        fakes/fake_idf.cpp
+    )
+    target_include_directories(file_transfer_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/fakes_fx
+        ${CMAKE_CURRENT_SOURCE_DIR}/fakes
+        ${MAIN_DIR}/include
+    )
+    target_compile_definitions(file_transfer_tests PRIVATE
+        FX_ROOT_SDCARD="card")
+    target_link_libraries(file_transfer_tests PRIVATE Catch2::Catch2WithMain)
+    target_compile_options(file_transfer_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(file_transfer_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
 # The card behind the USB drive (main/msc_card_io.cpp) over a card in memory:
 # what reaches the card, in what lengths, and what the host is told. Once with
 # the ESP32-S3's runs and once with the ESP32-P4's.
@@ -144,28 +166,6 @@ foreach(chip s3 p4)
     endif()
 endforeach()
 target_compile_definitions(msc_card_io_p4_tests PRIVATE SOC_SDMMC_PSRAM_DMA_CAPABLE=1)
-
-# FS_PUT against a card that refuses a write (main/file_transfer.cpp, whole,
-# over fakes_fx/): the card is a folder in the build tree and RLIMIT_FSIZE
-# fills it, so this one is for Linux and macOS.
-if(UNIX)
-    add_executable(file_transfer_tests
-        test_file_transfer.cpp
-        ${MAIN_DIR}/file_transfer.cpp
-        fakes_fx/fake_fx.cpp
-        fakes/fake_idf.cpp
-    )
-    target_include_directories(file_transfer_tests PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/fakes_fx
-        ${CMAKE_CURRENT_SOURCE_DIR}/fakes
-        ${MAIN_DIR}/include
-    )
-    target_compile_definitions(file_transfer_tests PRIVATE
-        FX_ROOT_SDCARD="${CMAKE_CURRENT_BINARY_DIR}/fx_card")
-    target_link_libraries(file_transfer_tests PRIVATE Catch2::Catch2WithMain)
-    target_compile_options(file_transfer_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
-    target_link_options(file_transfer_tests PRIVATE -fsanitize=address,undefined)
-endif()
 
 include(CTest)
 include(Catch)

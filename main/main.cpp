@@ -184,6 +184,8 @@ typedef struct {
     uint8_t buf[CONFIG_TINYUSB_CDC_RX_BUFSIZE + 1];     // Data buffer
     size_t buf_len;                                     // Number of bytes received
     uint8_t itf;                                        // Index of CDC device interface
+    int64_t arrived_us;                                 // When it was received
+    int64_t quiet_us;                                   // ... and how long nothing had been before it
 } app_message_t;
 
 void enter_bootloader();
@@ -812,6 +814,9 @@ extern "C" void tinyusb_cdc_rx_callback(int itf, cdcacm_event_t *event)
         tx_msg.itf = (uint8_t)itf;
 
         memcpy(tx_msg.buf, rx_buf, rx_size);
+        static int64_t s_lastQueuedUs = 0;
+        tx_msg.arrived_us = esp_timer_get_time();
+        tx_msg.quiet_us = tx_msg.arrived_us - s_lastQueuedUs;
         const bool binaryStream = ota_is_active() || fx_stream_active();
         if (xQueueSend(app_queue, &tx_msg, binaryStream ? portMAX_DELAY : 0) == pdTRUE) {
             g_cdc_rx_chunks.fetch_add(1, std::memory_order_relaxed);
@@ -820,6 +825,7 @@ extern "C" void tinyusb_cdc_rx_callback(int itf, cdcacm_event_t *event)
              * is counted; the main loop reports it. */
             g_cdc_dropped.fetch_add(1, std::memory_order_relaxed);
         }
+        s_lastQueuedUs = esp_timer_get_time();   // a full queue held the bytes back: no silence
     } else {
         ESP_LOGE(TAG, "Read Error");
     }
@@ -1560,7 +1566,7 @@ extern "C" void app_main(void)
                 }
             }
             if (msg.buf_len) {
-                fx_stream_settle();
+                fx_stream_settle(msg.arrived_us, msg.quiet_us);
                 if (ota_is_active()) {
                     ota_process_data(msg.buf, msg.buf_len);
                 } else if (fx_stream_active()) {

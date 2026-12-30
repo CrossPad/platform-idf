@@ -174,8 +174,9 @@ flash the error. The host stops sending at that line, so the announced byte
 count never arrives. The drain loop drops what the host had already sent (up
 to its ack window, one chunk for `fs_transfer.py`) and reads lines again once
 the host has been silent for 250 ms (`FX_FAIL_QUIET_US`, `fx_stream_settle()`,
-run before each received buffer is routed) or the announced count is
-complete; no `FS_ERR timeout` follows. The payload in flight is dropped, never
+run before each received buffer is routed, on the time the buffer reached the
+board: a loop kept waiting by the screen does not take the rest of the file for
+commands) or the announced count is complete; no `FS_ERR timeout` follows. The payload in flight is dropped, never
 framed: a text file's lines would otherwise run as commands. A host that
 streams must therefore wait 0.3 s after `FS_ERR` in the middle of a file
 before its next command; `fs_transfer.py` does. Up to v1.2.3 the board stayed

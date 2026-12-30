@@ -40,9 +40,15 @@ uint32_t esp_crc32_le(uint32_t crc, const uint8_t *buf, uint32_t len) {
     return ~crc;
 }
 
+std::function<void(const std::string &)> fake_fx_on_tx;
+
 size_t tinyusb_cdcacm_write_queue(int, const uint8_t *data, size_t len) {
-    std::lock_guard<std::mutex> lock(txMutex());
-    txText().append(reinterpret_cast<const char *>(data), len);
+    const std::string piece(reinterpret_cast<const char *>(data), len);
+    {
+        std::lock_guard<std::mutex> lock(txMutex());
+        txText() += piece;
+    }
+    if (fake_fx_on_tx) fake_fx_on_tx(piece);
     return len;
 }
 
@@ -81,6 +87,9 @@ BaseType_t xTaskCreatePinnedToCore(TaskFunction_t fn, const char *, uint32_t, vo
     if (handle) *handle = reinterpret_cast<TaskHandle_t>(fn);
     return pdPASS;
 }
+
+// Weak: a definition in fakes/fake_idf.cpp takes over where there is one.
+__attribute__((weak)) void vTaskDelay(TickType_t) {}
 
 crosspad::PadAnimator &crosspad::getPadAnimator() {
     static auto *a = new PadAnimator;

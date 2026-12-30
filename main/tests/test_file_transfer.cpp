@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // FS_PUT (main/file_transfer.cpp) against a card that refuses a write. The
-// whole file is built for the host over fakes_fx/; the "card" is a folder in
-// the build tree, and RLIMIT_FSIZE makes the kernel refuse writes past a size,
+// whole file is built for the host over fakes_fx/; the "card" is a temporary
+// folder, and RLIMIT_FSIZE makes the kernel refuse writes past a size,
 // which is what a full card does to fwrite() and fclose().
 #include <catch2/catch_test_macros.hpp>
 
@@ -15,7 +15,9 @@
 #include <chrono>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -63,10 +65,16 @@ std::string replyAfterPause() {
     return fake_fx_take_tx();
 }
 
-/** One received buffer, routed the way the drain loop in app_main routes it.
+/** One received buffer, routed the way the drain loop in app_main routes it,
+ *  @p lateUs after it reached the board.
  *  @return true when it was read as a command line. */
-bool hostSends(const std::string &bytes) {
-    fx_stream_settle();
+bool hostSends(const std::string &bytes, int64_t lateUs = 0) {
+    static int64_t lastUs = 0;
+    const int64_t arrivedUs = esp_timer_get_time();
+    const int64_t quietUs = arrivedUs - lastUs;
+    lastUs = arrivedUs;
+    fake_fx_advance_us(lateUs);
+    fx_stream_settle(arrivedUs, quietUs);
     if (fx_stream_active()) {
         fx_process_data(reinterpret_cast<const uint8_t *>(bytes.data()), bytes.size());
         return false;
@@ -94,8 +102,14 @@ size_t count(const std::string &text, const char *what) {
     return n;
 }
 
+/** ctest runs the cases as processes side by side: each has a card of its own. */
+struct OwnFolder {
+    char dir[32] = "/tmp/fx_card_XXXXXX";
+    OwnFolder() { if (!mkdtemp(dir) || chdir(dir) != 0) std::abort(); }
+    ~OwnFolder() { std::error_code e; std::filesystem::remove_all(dir, e); }
+} s_ownFolder;
+
 void freshCard() {
-    REQUIRE(std::strlen(FX_ROOT_SDCARD) < 100);   // FS_PUT takes paths under 160 characters
     mkdir(FX_ROOT_SDCARD, 0755);
     for (const char *name : {"a.wav", "a.wav.part", "b.wav", "b.wav.part"}) unlink(cardPath(name).c_str());
     fake_fx_take_tx();
@@ -149,6 +163,12 @@ TEST_CASE("a refused write in the middle of FS_PUT gives the pipe back to comman
     SECTION("the chunk the host had in flight is dropped, not read as commands") {
         const std::string inFlight = "FS_MKDIR " + cardPath("made-by-payload") + "\n" + payload(kChunk - 200);
         CHECK_FALSE(hostSends(inFlight));
+        CHECK(replyAfterPause().empty());
+        CHECK_FALSE(exists(cardPath("made-by-payload")));
+    }
+
+    SECTION("... nor when the drain loop comes to it late") {
+        CHECK_FALSE(hostSends("FS_MKDIR " + cardPath("made-by-payload") + "\n", 2 * kQuietUs));
         CHECK(replyAfterPause().empty());
         CHECK_FALSE(exists(cardPath("made-by-payload")));
     }
@@ -210,6 +230,31 @@ TEST_CASE("a refused write on the last chunk ends FS_PUT with one error", "[file
     CHECK(hostSends("FS_MKDIR " + cardPath("after-fail")));
     CHECK(replyWith("OK") == "OK\r\n");
     rmdir(cardPath("after-fail").c_str());
+}
+
+TEST_CASE("the next FS_PUT may come while the worker is still ending a refused one", "[file_transfer]") {
+    freshCard();
+    const std::string data = payload(2 * kChunk), small = payload(1000);
+    REQUIRE(hostSends(putLine(data, cardPath("a.wav"))));
+    REQUIRE(replyWith("FS_READY") == "FS_READY\r\n");
+
+    std::string seen;
+    {
+        FullCardAt full(2000);
+        // On the worker, before it goes on: the host has read the error and the
+        // drain loop has taken its next command.
+        fake_fx_on_tx = [&](const std::string &reply) {
+            if (reply.find("FS_ERR write") == 0) hostSends(putLine(small, cardPath("b.wav")));
+        };
+        hostSends(data.substr(0, kChunk));
+        hostSends(data.substr(kChunk));
+        seen = replyWith("FS_READY\r\n") + replyAfterPause();
+        fake_fx_on_tx = nullptr;
+    }
+    CHECK(count(seen, "FS_ERR") == 1);   // no "no_transfer" for the upload just begun
+    hostSends(small);
+    CHECK(replyWith("FS_OK").find("FS_OK ") != std::string::npos);
+    CHECK(exists(cardPath("b.wav")));
 }
 
 TEST_CASE("a file whose tail the card refused at close is not reported stored", "[file_transfer]") {
