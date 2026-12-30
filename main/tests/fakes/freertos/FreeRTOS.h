@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Host stand-in for the FreeRTOS subset the host tests' sources use.
 #pragma once
+#include <cassert>
+#define configASSERT(x) assert(x)
 #include <cstdint>
 
 typedef uint32_t TickType_t;

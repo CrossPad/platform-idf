@@ -64,10 +64,16 @@ static void device_packet_write(const uint8_t *packets, uint32_t count)
     tud_midi_n_packet_write_n(0, packets, count);
 }
 
+static uint32_t device_taken()
+{
+    return tud_midi_n_sent_bytes(0);
+}
+
 static const EspTinyUsbMidiTransport::Backend s_device_backend = {
-    device_mounted, device_packet_read, device_room, device_packet_write,
+    device_mounted, device_packet_read, device_room, device_packet_write, device_taken,
 };
 static std::atomic<const EspTinyUsbMidiTransport::Backend *> s_backend{&s_device_backend};
+static uint32_t s_sent_before;   // what the backends before this one add to its count; under the lock
 
 static const EspTinyUsbMidiTransport::Backend &backend()
 {
@@ -76,12 +82,20 @@ static const EspTinyUsbMidiTransport::Backend &backend()
 
 void EspTinyUsbMidiTransport::setBackend(const Backend &b)
 {
+    const TxLock lock;
+    s_sent_before += backend().taken() - b.taken();
     s_backend.store(&b, std::memory_order_release);
 }
 
 void EspTinyUsbMidiTransport::useDeviceBackend()
 {
-    s_backend.store(&s_device_backend, std::memory_order_release);
+    setBackend(s_device_backend);
+}
+
+uint32_t EspTinyUsbMidiTransport::sentBytes()
+{
+    const TxLock lock;
+    return s_sent_before + backend().taken();
 }
 
 // Static member definitions
@@ -186,10 +200,11 @@ bool EspTinyUsbMidiTransport::send(const uint8_t *message, size_t length)
     // send has given up, a channel message tries once and is dropped until one
     // fits again.
     //
-    // Room that comes and goes because other tasks fill it is a host that
-    // reads: that ends at kMaxWaitTicks and drops this message only.
+    // Whether it reads is told by the bytes it took, not by the room: other
+    // tasks may fill all of that before this one looks again. Such a wait ends
+    // at kMaxWaitTicks and drops this message only.
     uint8_t stalled_ticks = channel_msg && s_host_deaf.load(std::memory_order_relaxed) ? 3 : 0;
-    int32_t room_before = INT32_MAX;
+    uint32_t taken_before = 0;
     for (int waited = 0;; ++waited) {
         {
             const TxLock lock;
@@ -204,8 +219,9 @@ bool EspTinyUsbMidiTransport::send(const uint8_t *message, size_t length)
                 g_usb_midi_tx_ok.fetch_add(1, std::memory_order_relaxed);
                 return true;
             }
-            stalled_ticks = room > room_before ? 0 : stalled_ticks + 1;
-            room_before = room;
+            const uint32_t taken = b.taken();
+            stalled_ticks = waited && taken != taken_before ? 0 : stalled_ticks + 1;
+            taken_before = taken;
         }
         if (stalled_ticks > 3) {
             s_host_deaf.store(true, std::memory_order_relaxed);

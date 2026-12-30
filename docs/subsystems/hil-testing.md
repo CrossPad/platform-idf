@@ -326,10 +326,10 @@ MIDI_LOOP [CAPTURE 0|1|SEND count rate|STOP]
             # the ESP's end of the loop test: numbered note-ons sent / counted in order
 PAD_STATS   # + stm= (presses parsed) at= (pressure samples) rxmsg= uart_ovf= sbuf_drop= usb_tx= usb_drop= usb_sent=
             #   usb_tx= messages (a note, a SysEx frame) that went into TinyUSB's FIFO, usb_drop= those that did
-            #   not fit, usb_sent= bytes the host took out of it. usb_tx= and usb_sent= both grow and a program
-            #   hears nothing: the host lost its input, not the board. usb_tx= alone grows with usb_drop=0
-            #   for longer than the FIFO holds (256 notes): the board. A message a bus reset cut in the FIFO
-            #   still counts in usb_tx=
+            #   not fit, usb_sent= bytes the other end took: the host, or the device on the port when the board
+            #   is the host. usb_tx= and usb_sent= both grow and a program hears nothing: the host lost its
+            #   input, not the board. usb_tx= alone grows with usb_drop=0 for longer than the FIFO holds (256
+            #   notes): the board. A message a bus reset cut in the FIFO still counts in usb_tx=
 SMPL_PEAK   # + rt_max_us= (longest render call) noblock= underrun= (engine error reports)
             #   rt_busy_max_us= (whole pass, I2S waits excluded; read-and-clear, its own copy) overruns=
 SMPL_LAST   # + opens/reads/closes per task, defer= (RT hand-offs), evict=, lat_us pad→engine last/avg/max

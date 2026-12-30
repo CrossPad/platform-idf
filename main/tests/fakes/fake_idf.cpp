@@ -67,6 +67,13 @@ BaseType_t xQueueReceive(QueueHandle_t q, void *item, TickType_t ticks) {
     return pdTRUE;
 }
 
+BaseType_t xQueueReset(QueueHandle_t q) {
+    std::lock_guard<std::mutex> lock(q->m);
+    q->items.clear();
+    q->cv.notify_all();
+    return pdTRUE;
+}
+
 UBaseType_t uxQueueMessagesWaiting(QueueHandle_t q) {
     std::lock_guard<std::mutex> lock(q->m);
     return static_cast<UBaseType_t>(q->items.size());

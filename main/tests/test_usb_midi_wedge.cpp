@@ -12,6 +12,8 @@
 #include "tusb.h"
 #include "class/midi/midi_device.h"
 #include "device/usbd_pvt.h"
+#include "host_midi.h"
+#include "usb_host_midi.h"
 
 #include <algorithm>
 #include <atomic>
@@ -178,6 +180,9 @@ bool usbd_edpt_xfer(uint8_t, uint8_t ep, uint8_t* buffer, uint16_t n, bool) {
     if (tu_edpt_dir(ep) == TUSB_DIR_IN) host.insert(host.end(), buffer, buffer + n);
     return true;
 }
+uint32_t tuh_midi_packet_read_n(uint8_t, uint8_t*, uint32_t) { return 0; }
+uint32_t tuh_midi_packet_write_n(uint8_t, const uint8_t* p, uint32_t n) { host.insert(host.end(), p, p + n); return n; }
+uint32_t tuh_midi_write_flush(uint8_t) { return 0; }
 bool usbd_edpt_xfer_fifo(uint8_t, uint8_t, tu_fifo_t*, uint16_t, bool) { return false; }
 }
 
@@ -278,6 +283,70 @@ TEST_CASE("usb midi out: a frame waits a bounded time while other messages take 
     CHECK(send(sysex));
     fake_on_delay = nullptr;
     CHECK(fake_delays == 11);
+}
+
+TEST_CASE("usb midi out: a host that reads is waited for although others take all the room it makes", "[usb-midi]") {
+    enumerate();
+    host_reads = false;
+    const Bytes note = {0x90, 60, 100}, sysex = frame(248);
+    const auto fill = [&] { while (tud_midi_n_write_available(0) >= 4) send(note); };
+    const auto host_takes_others_fill = [&] {
+        host_reads = true;
+        midid_xfer_cb(0, 0x81, XFER_RESULT_SUCCESS, 64);
+        host_reads = false;
+        fill();
+    };
+    fill();
+    fake_delays = 0;
+    fake_on_delay = host_takes_others_fill;
+    CHECK_FALSE(send(sysex));
+    CHECK(fake_delays == 20);
+
+    fake_delays = 0;                                                // the next note is not dropped at once
+    int looks = 0;
+    fake_on_delay = [&] {
+        if (++looks < 5) return host_takes_others_fill();
+        host_reads = true;
+        midid_xfer_cb(0, 0x81, XFER_RESULT_SUCCESS, 64);
+        host_reads = false;
+    };
+    CHECK(send(note));
+    fake_on_delay = nullptr;
+    CHECK(fake_delays == 5);
+}
+
+TEST_CASE("usb midi out: as a USB host, the bytes the device took are counted and waited for", "[usb-midi]") {
+    enumerate();
+    send({0x90, 60, 100});
+    midid_xfer_cb(0, 0x81, XFER_RESULT_SUCCESS, 4);
+    const uint32_t before = midi::EspTinyUsbMidiTransport::sentBytes();
+    midi::EspTinyUsbMidiTransport::setTxBlocked(true);
+    usb_host_midi_init();
+    CHECK(midi::EspTinyUsbMidiTransport::sentBytes() == before);     // goes on from there
+    tuh_midi_mount_cb_t device = {};
+    device.rx_cable_count = device.tx_cable_count = 1;
+    tuh_midi_mount_cb(0, &device);
+    host.clear();
+    const Bytes note = {0x90, 60, 100};
+    CHECK(send(note));
+    usb_host_midi_pump();
+    CHECK(host == Bytes{0x09, 0x90, 60, 100});
+    CHECK(midi::EspTinyUsbMidiTransport::sentBytes() == before);     // handed over, not taken yet
+    tuh_midi_tx_cb(0, 4);
+    CHECK(midi::EspTinyUsbMidiTransport::sentBytes() == before + 4);
+
+    // The device takes 16 packets a millisecond and other tasks fill the queue again.
+    const auto fill = [&] { while (midi::EspTinyUsbMidiTransport::room() > 0) send(note); };
+    fill();
+    fake_delays = 0;
+    fake_on_delay = [&] { tuh_midi_tx_cb(0, 64); };
+    CHECK_FALSE(send(frame(248)));
+    fake_on_delay = nullptr;
+    CHECK(fake_delays == 20);
+
+    usb_host_midi_deinit();
+    midi::EspTinyUsbMidiTransport::setTxBlocked(false);
+    CHECK(midi::EspTinyUsbMidiTransport::sentBytes() == before + 4 + 20 * 64);
 }
 
 TEST_CASE("usb midi out: a host that does not read costs one wait, then none", "[usb-midi]") {

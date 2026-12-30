@@ -38,6 +38,7 @@
 #include "stm32_reg_map.h"
 #include "include/usb_power.h"
 #include "midi_loop_test.h"
+#include "EspTinyUsbMidiTransport.h"
 
 #include <algorithm>
 #include <atomic>
@@ -161,7 +162,7 @@ extern std::atomic<uint32_t> g_stm_uart_ovf;      /* stm32_uart.cpp */
 extern std::atomic<uint32_t> g_stm_sbuf_drop;     /* EspStm32MidiTransport.cpp */
 extern std::atomic<uint32_t> g_usb_midi_tx_ok;    /* midi_esp_tinyusb_transport.cpp */
 extern std::atomic<uint32_t> g_usb_midi_tx_fail;
-static uint32_t s_usb_midi_sent_base;             /* tud_midi_n_sent_bytes() at PAD_STATS_RESET */
+static uint32_t s_usb_midi_sent_base;             /* sentBytes() at PAD_STATS_RESET */
 
 /* Serialises cdc_reply(). Two tasks write the same FIFO: the CDC drain loop
  * and PITCHED_BENCH's own task, which emits a row per measurement while the
@@ -1286,7 +1287,7 @@ static void handle_pad_stats(void)
              (unsigned)g_stm_sbuf_drop.load(),
              (unsigned)g_usb_midi_tx_ok.load(),
              (unsigned)g_usb_midi_tx_fail.load(),
-             (unsigned)(tud_midi_n_sent_bytes(0) - s_usb_midi_sent_base));
+             (unsigned)(MIDI_NAMESPACE::EspTinyUsbMidiTransport::sentBytes() - s_usb_midi_sent_base));
     cdc_reply(reply);
 }
 
@@ -2973,7 +2974,7 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         g_stm_sbuf_drop = 0;
         g_usb_midi_tx_ok = 0;
         g_usb_midi_tx_fail = 0;
-        s_usb_midi_sent_base = tud_midi_n_sent_bytes(0);
+        s_usb_midi_sent_base = MIDI_NAMESPACE::EspTinyUsbMidiTransport::sentBytes();
         stm32_get_rx_msg_count(true);
         g_note_lat_last_us = 0; g_note_lat_max_us = 0; g_note_lat_count = 0; g_note_lat_sum_us = 0;
         cdc_reply("OK\r\n");

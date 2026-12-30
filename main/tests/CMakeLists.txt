@@ -67,6 +67,7 @@ if(NOT MSVC)
     add_executable(usb_midi_wedge_tests
         test_usb_midi_wedge.cpp
         ${USB_MIDI_DIR}/midi_esp_tinyusb_transport.cpp
+        ${MAIN_DIR}/usb_host_midi.cpp
         ${TINYUSB_DIR}/class/midi/midi_device.c
         ${TINYUSB_DIR}/common/tusb_fifo.c
         ${TINYUSB_DIR}/tusb.c
@@ -78,11 +79,13 @@ if(NOT MSVC)
         ${TINYUSB_DIR}/common/tusb_fifo.c
         ${TINYUSB_DIR}/tusb.c
         PROPERTIES COMPILE_OPTIONS "-fsanitize=thread")
+    set_source_files_properties(${MAIN_DIR}/usb_host_midi.cpp PROPERTIES COMPILE_OPTIONS "-include;host_midi.h")
     target_include_directories(usb_midi_wedge_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/tinyusb
         ${TINYUSB_DIR}
         ${CMAKE_CURRENT_SOURCE_DIR}/fakes
         ${USB_MIDI_DIR}/include
+        ${MAIN_DIR}/include
     )
     target_include_directories(usb_midi_wedge_tests SYSTEM PRIVATE ${MAIN_DIR}/../components/arduino_midi_library/src)
     target_link_libraries(usb_midi_wedge_tests PRIVATE Catch2::Catch2WithMain)
