@@ -1,4 +1,5 @@
 #include "imu_midi.h"
+#include "imu_midi_tilt.h"
 
 #include "crosspad/imu/ImuMidiMapper.hpp"
 #include "crosspad/settings/CrosspadSettings.hpp"
@@ -27,7 +28,7 @@ uint32_t feed_job(void *)
 {
     bsp_imu_data_t d{};
     if (bsp_imu_get_data(&d) == ESP_OK) {
-        s_mapper.update(d.fused_pitch, d.fused_roll,
+        s_mapper.update(d.fused_pitch, imu_midi_tilt_left_right(d.fused_roll),
                         d.gyro_x, d.gyro_y, d.gyro_z,
                         (uint32_t)(esp_timer_get_time() / 1000));
     }

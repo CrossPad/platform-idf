@@ -13,6 +13,7 @@
 
 #include "OutputLevelsPort.hpp"
 
+#include "BatteryLimits.hpp"
 #include "NvsSettingsStore.hpp"
 
 #include "crosspad/audio/IOutputLevels.hpp"
@@ -23,6 +24,7 @@
 #include "crosspad_s3.h"
 #include "esp_log.h"
 
+#include <atomic>
 #include <cstring>
 
 namespace crosspad {
@@ -57,6 +59,7 @@ uint8_t* field(const Output& o)
 }
 
 bool s_jackMuted[kAll];
+std::atomic<bool> s_onBattery{false};
 
 int index_of(const Output& o) { return (int)(&o - kOutputs); }
 
@@ -69,13 +72,15 @@ bool is_muted(const Output& o)
     return s_jackMuted[index_of(o)];
 }
 
-/* The level the codec gets: the kept one, or its lowest step while muted.
+/* The level the codec gets: the kept one (the speakers' limited on battery),
+ * or its lowest step while muted.
  * Settings store 0..127 (kPercentMax clamps reads); the codec takes 0..100. */
 void hw(const Output& o)
 {
     const uint8_t* f = field(o);
     if (!o.pairs || !f) return;
-    const uint8_t level = is_muted(o) ? 0 : (*f > kMaxLevel ? kMaxLevel : *f);
+    uint8_t level = is_muted(o) ? 0 : (*f > kMaxLevel ? kMaxLevel : *f);
+    if (o.role == BoardOutput::Speakers) level = speakerLevel(level, s_onBattery.load());
     bsp_es8388_set_output_volume(o.codec == 0 ? BSP_I2S_INTERFACE_0 : BSP_I2S_INTERFACE_1,
                                  (bsp_es8388_dac_output_t)o.pairs, level);
 }
@@ -220,6 +225,12 @@ void output_levels_set(BoardOutput out, uint8_t level)
     if (!o) return;
     if (uint8_t* f = field(*o)) *f = level;
     hw(*o);
+}
+
+void output_levels_on_battery(bool onBattery)
+{
+    if (s_onBattery.exchange(onBattery) == onBattery) return;
+    if (const Output* o = find(BoardOutput::Speakers)) hw(*o);
 }
 
 } // namespace crosspad

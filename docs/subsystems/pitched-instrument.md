@@ -140,6 +140,10 @@ the file-reading ones share.
 - Mono or stereo 16-bit WAV; stereo is averaged to mono. A file not at the
   engine rate is converted once at load (the sampler engines play a file at
   its own rate, see [audio-engine-rate.md](audio-engine-rate.md)).
+- A save copies every zone's sample into the instrument's `SAMPLES/`
+  (`main/include/instrument_files.hpp`). A file already there is never written
+  over: the same bytes are used again, another file of that name makes the copy
+  `2_<name>.wav`.
 
 ## Real-time path
 

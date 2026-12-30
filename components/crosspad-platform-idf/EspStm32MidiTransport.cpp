@@ -155,6 +155,7 @@ void EspStm32MidiTransport::queueMidiData(const uint8_t* data, size_t length)
     }
     if (sent < length) {
         g_stm_sbuf_drop.fetch_add(length - sent, std::memory_order_relaxed);
+        stm32_uart_note_rx_loss();
         ESP_LOGW(TAG, "MIDI stream buffer full, dropped %d/%d bytes", (int)(length - sent), (int)length);
     }
 }

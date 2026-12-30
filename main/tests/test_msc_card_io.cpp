@@ -27,9 +27,20 @@ constexpr uint32_t kRun = SOC_SDMMC_PSRAM_DMA_CAPABLE ? 64 : 32;
 
 struct Access { bool write; uint32_t lba, sectors; };
 
+std::atomic<uint32_t> g_keepFrom{UINT32_MAX};   // the card keeps transfers from this sector on until the process ends
+
+// Destroyed after everything declared below it: the card lets go then, and its
+// thread has the time to finish while the process ends.
+struct ProcessEnd {
+    ~ProcessEnd() {
+        if (g_keepFrom.exchange(UINT32_MAX) != UINT32_MAX) std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+} g_processEnd;
+
 std::mutex            g_m;
-std::vector<uint8_t>  g_card(kCapacity * kSec);
-std::vector<Access>   g_log;
+// Never destroyed: the card's thread runs until the process is gone.
+std::vector<uint8_t>& g_card = *new std::vector<uint8_t>(kCapacity * kSec);
+std::vector<Access>&  g_log = *new std::vector<Access>;
 uint32_t              g_badSector = UINT32_MAX;
 int                   g_delayMs = 0;
 std::atomic<bool>     g_hang{false};       // the card keeps the transfer it was given
@@ -99,7 +110,9 @@ esp_err_t read10(uint32_t lba, uint32_t sectors, std::vector<uint8_t>& out, uint
     return ESP_OK;
 }
 
-void hang() { while (g_hang) std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+void hang(size_t lba) {
+    while (g_hang || lba >= g_keepFrom) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+}
 
 // The host's side of a late card: the command again, until it is taken.
 template <class Command>
@@ -131,7 +144,7 @@ void *heap_caps_malloc(size_t size, uint32_t) {
 void heap_caps_free(void *p) { std::free(p); }
 
 esp_err_t sdmmc_write_sectors(sdmmc_card_t *, const void *src, size_t start, size_t count) {
-    hang();
+    hang(start);
     std::lock_guard<std::mutex> l(g_m);
     const esp_err_t e = access(true, (uint32_t)start, (uint32_t)count);
     if (e == ESP_OK) std::memcpy(g_card.data() + start * kSec, src, count * kSec);
@@ -139,7 +152,7 @@ esp_err_t sdmmc_write_sectors(sdmmc_card_t *, const void *src, size_t start, siz
 }
 
 esp_err_t sdmmc_read_sectors(sdmmc_card_t *, void *dst, size_t start, size_t count) {
-    hang();
+    hang(start);
     std::lock_guard<std::mutex> l(g_m);
     const esp_err_t e = access(false, (uint32_t)start, (uint32_t)count);
     if (e == ESP_OK) std::memcpy(dst, g_card.data() + start * kSec, count * kSec);
@@ -318,4 +331,12 @@ TEST_CASE("reads go on after a late card") {
     REQUIRE(std::equal(r.begin(), r.end(), g_card.begin() + 1200 * kSec));
     REQUIRE(read10(3200, 128, r) == ESP_OK);
     REQUIRE(std::equal(r.begin(), r.end(), g_card.begin() + 3200 * kSec));
+}
+
+// Under ctest every case is a process of its own: this one is judged by how it ends.
+TEST_CASE("a run the card still has when the process ends finds the card there") {
+    started();
+    g_keepFrom = 128;
+    std::vector<uint8_t> r;
+    REQUIRE(read10(0, 128, r) == ESP_OK);        // the card has the run read ahead behind it
 }
