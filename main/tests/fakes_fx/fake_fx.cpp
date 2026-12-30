@@ -86,6 +86,8 @@ esp_err_t esp_partition_read(const esp_partition_t *, size_t off, void *dst, siz
     return ESP_OK;
 }
 
+std::atomic<int> fake_fx_extra_gives{0};
+
 SemaphoreHandle_t xSemaphoreCreateCounting(UBaseType_t max, UBaseType_t initial) {
     auto *s = new FakeSemaphore;
     s->count = initial;
@@ -102,7 +104,7 @@ BaseType_t xSemaphoreTake(SemaphoreHandle_t s, TickType_t ticks) {
 
 BaseType_t xSemaphoreGive(SemaphoreHandle_t s) {
     std::lock_guard<std::mutex> lock(s->m);
-    if (s->count >= s->max) return pdFALSE;
+    if (s->count >= s->max) { ++fake_fx_extra_gives; return pdFALSE; }
     s->count++;
     s->cv.notify_all();
     return pdTRUE;

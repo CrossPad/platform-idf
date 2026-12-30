@@ -12,9 +12,11 @@
 #include "esp_crc.h"
 #include "esp_partition.h"
 #include "esp_timer.h"
+#include "freertos/semphr.h"
 #include "tusb_cdc_acm.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -59,7 +61,7 @@ std::string replyWith(const char *want) {
         if (got.find(want) != std::string::npos) return got;
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
-    return got + "<no '" + want + "' within 5 s>";
+    return got + "<timeout>";   // never the wanted text: callers search for it
 }
 
 /** What the board sends when nothing more is expected of it. */
@@ -77,9 +79,10 @@ bool hostSends(const std::string &bytes, int64_t lateUs = 0) {
     const int64_t quietUs = arrivedUs - lastUs;
     lastUs = arrivedUs;
     fake_fx_advance_us(lateUs);
-    fx_stream_settle(arrivedUs, quietUs);
+    const auto *data = reinterpret_cast<const uint8_t *>(bytes.data());
+    fx_stream_settle(arrivedUs, quietUs, data, bytes.size());
     if (fx_stream_active()) {
-        fx_process_data(reinterpret_cast<const uint8_t *>(bytes.data()), bytes.size());
+        fx_process_data(data, bytes.size());
         return false;
     }
     return fx_handle_cdc(bytes.data(), bytes.size());
@@ -179,14 +182,32 @@ TEST_CASE("a refused write in the middle of FS_PUT gives the pipe back to comman
     SECTION("the next command is answered once the host has been quiet") {
         CHECK(fx_stream_active());
         fake_fx_advance_us(kQuietUs);
+        fx_abort_timeout();
         CHECK(hostSends("FS_MKDIR " + cardPath("after-fail")));
         CHECK(replyWith("OK") == "OK\r\n");
         CHECK_FALSE(fx_stream_active());
         rmdir(cardPath("after-fail").c_str());
     }
 
-    SECTION("no second error line when the stall check runs") {
+    SECTION("a chunk a stalled host still owed is dropped to its end, and the next command answered") {
+        fake_fx_advance_us(4 * kQuietUs);
+        fx_abort_timeout();
+        const std::string owed = "le of a line\nFS_MKDIR " + cardPath("made-by-payload") + "\n" + payload(300);
+        CHECK_FALSE(hostSends(owed.substr(0, 13)));   // the next USB packet begins with the verb
+        CHECK_FALSE(hostSends(owed.substr(13)));
+        CHECK(replyAfterPause().empty());
+        CHECK_FALSE(exists(cardPath("made-by-payload")));
         fake_fx_advance_us(kQuietUs);
+        CHECK_FALSE(hostSends(std::string("\x12\0\xff\n", 4)));
+        fake_fx_advance_us(kQuietUs);
+        hostSends("FS_");                             // cut by USB: a line begins, nothing to answer yet
+        CHECK_FALSE(fx_stream_active());
+        CHECK(hostSends("FS_STAT " + cardPath("none")));
+        CHECK(replyWith("\r\n") == "FS_ERR stat_2\r\n");
+    }
+
+    SECTION("no second error line when the stall check runs") {
+        fake_fx_advance_us(20 * 1000 * 1000);
         fx_abort_timeout();
         CHECK_FALSE(fx_stream_active());
         fake_fx_advance_us(20 * 1000 * 1000);
@@ -204,7 +225,7 @@ TEST_CASE("a refused write in the middle of FS_PUT gives the pipe back to comman
         CHECK(exists(cardPath("b.wav")));
     }
 
-    fake_fx_advance_us(kQuietUs);
+    fake_fx_advance_us(16 * 1000 * 1000);
     fx_abort_timeout();
     REQUIRE_FALSE(fx_stream_active());
 }
@@ -253,13 +274,44 @@ TEST_CASE("the next FS_PUT may come while the worker is still ending a refused o
         };
         hostSends(data.substr(0, kChunk));
         hostSends(data.substr(kChunk));
-        seen = replyWith("FS_READY\r\n") + replyAfterPause();
+        seen = replyWith("FS_READY\r\n");
+        seen += replyAfterPause();
         fake_fx_on_tx = nullptr;
     }
     CHECK(count(seen, "FS_ERR") == 1);   // no "no_transfer" for the upload just begun
     hostSends(small);
     CHECK(replyWith("FS_OK").find("FS_OK ") != std::string::npos);
     CHECK(exists(cardPath("b.wav")));
+}
+
+TEST_CASE("a chunk the worker's queue has no room for gives its slot back once", "[file_transfer]") {
+    freshCard();
+    const std::string data = payload(3 * kChunk);
+    // The worker stays in its first reply until the queue has been full for
+    // longer than post() waits, and is free again for the abort after it.
+    std::atomic<bool> held{false}, go{false};
+    fake_fx_on_tx = [&](const std::string &reply) {
+        if (reply.find("FS_ERR stat_") != 0) return;
+        held = true;
+        while (!go) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    };
+    const std::string ask = "FS_STAT " + cardPath("none");
+    REQUIRE(hostSends(ask));
+    while (!held) std::this_thread::yield();
+    REQUIRE(hostSends(ask));
+    REQUIRE(hostSends(ask));
+    REQUIRE(hostSends(putLine(data, cardPath("a.wav"))));
+    const int extraBefore = fake_fx_extra_gives;
+    std::thread release([&] { std::this_thread::sleep_for(std::chrono::milliseconds(1500)); go = true; });
+    hostSends(data.substr(0, kChunk));   // the fourth in the queue
+    hostSends(data.substr(kChunk, kChunk));
+    release.join();
+    const std::string seen = replyWith("FS_ERR stall\r\n");
+    CHECK(count(seen, "FS_ERR stall\r\n") == 1);
+    replyAfterPause();
+    fake_fx_on_tx = nullptr;
+    CHECK(fake_fx_extra_gives == extraBefore);
+    CHECK_FALSE(exists(cardPath("a.wav.part")));
 }
 
 TEST_CASE("a file whose tail the card refused at close is not reported stored", "[file_transfer]") {
@@ -334,7 +386,8 @@ TEST_CASE("an assets stream given up while the worker erases", "[file_transfer][
         fx_abort_timeout();
     };
     hostSends(image.substr(0, kChunk));
-    const std::string seen = replyWith("ASSETS_ERROR") + replyAfterPause();
+    std::string seen = replyWith("ASSETS_ERROR timeout\r\n");
+    seen += replyAfterPause();
     CHECK(count(seen, "ASSETS_ERROR timeout\r\n") == 1);
     CHECK_FALSE(fx_stream_active());
 

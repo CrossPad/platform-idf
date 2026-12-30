@@ -832,7 +832,7 @@ static bool slot_flush(uint8_t op)
     r.op  = op;
     r.a   = (uint32_t)s_slot_fill;
     r.ptr = s_slot_buf[s_slot_next];
-    if (!post(&r)) { xSemaphoreGive(s_slots); return false; }
+    if (!post(&r)) return false;   /* still held: stream_fail() gives it back */
 
     s_slot_next = (uint8_t)((s_slot_next + 1) % FX_SLOTS);
     s_slot_fill = 0;
@@ -1063,10 +1063,25 @@ static void put_failed_end(void)
     s_slot_fill = 0;
 }
 
-void fx_stream_settle(int64_t arrived_us, int64_t quiet_us)
+/* Every verb is capitals, digits and underscores, then a space or the end of
+ * the line; the line may be cut anywhere by USB. */
+static bool may_begin_a_command(const uint8_t *data, size_t len)
+{
+    size_t i = 0;
+    while (i < len && (data[i] == '\r' || data[i] == '\n')) i++;
+    if (i == len) return true;
+    if (data[i] < 'A' || data[i] > 'Z') return false;
+    while (i < len && ((data[i] >= 'A' && data[i] <= 'Z') ||
+                       (data[i] >= '0' && data[i] <= '9') || data[i] == '_')) i++;
+    return i == len || data[i] == ' ' || data[i] == '\r' || data[i] == '\n';
+}
+
+void fx_stream_settle(int64_t arrived_us, int64_t quiet_us, const uint8_t *data, size_t len)
 {
     if (!put_failed_stream()) return;
     if (quiet_us < FX_FAIL_QUIET_US || arrived_us - s_put_fail_us < FX_FAIL_QUIET_US) return;
+    /* A host that stalled may still owe a chunk it was sending. */
+    if (!may_begin_a_command(data, len)) return;
     put_failed_end();
 }
 
@@ -1119,10 +1134,9 @@ void fx_process_data(const uint8_t *data, size_t len)
 
 void fx_abort_timeout(void)
 {
-    const int64_t now = esp_timer_get_time();
-    fx_stream_settle(now, now - s_last_rx_us);
     if (s_state == FX_IDLE) return;
     if (esp_timer_get_time() - s_last_rx_us < FX_STALL_US) return;
+    if (put_failed_stream()) { put_failed_end(); return; }
     ESP_LOGE(TAG, "transfer timed out at %u/%u", (unsigned)s_recv, (unsigned)s_total);
     stream_fail("timeout");
 }
