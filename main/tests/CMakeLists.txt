@@ -145,6 +145,13 @@ foreach(chip s3 p4)
 endforeach()
 target_compile_definitions(msc_card_io_p4_tests PRIVATE SOC_SDMMC_PSRAM_DMA_CAPABLE=1)
 
+# MSVC has no __attribute__; these two build sources that carry one.
+if(MSVC)
+    foreach(t hil_text_tests midi_parser_tests)
+        target_compile_options(${t} PRIVATE "/FI${CMAKE_CURRENT_SOURCE_DIR}/msvc_gnu_attributes.h")
+    endforeach()
+endif()
+
 include(CTest)
 include(Catch)
 catch_discover_tests(hil_text_tests)
