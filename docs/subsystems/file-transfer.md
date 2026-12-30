@@ -172,12 +172,16 @@ pulled, `fwrite` (or the `fclose` that flushes the tail) fails on the worker:
 the `.part` file is removed, the host gets `FS_ERR write` once and the pads
 flash the error. The host stops sending at that line, so the announced byte
 count never arrives. The drain loop drops what the host had already sent (up
-to its ack window, one chunk for `fs_transfer.py`) and reads lines again once
-the host has been silent for 250 ms (`FX_FAIL_QUIET_US`, `fx_stream_settle()`,
-run before each received buffer is routed, on the time the buffer reached the
-board: a loop kept waiting by the screen does not take the rest of the file for
-commands) or the announced count is complete; no `FS_ERR timeout` follows. The payload in flight is dropped, never
-framed: a text file's lines would otherwise run as commands. A host that
+to its ack window, one chunk for `fs_transfer.py`): it is never framed, or a
+text file's lines would run as commands. It reads lines again once the host has
+been silent for 250 ms (`FX_FAIL_QUIET_US`, `fx_stream_settle()`, run before
+each received buffer is routed, on the time the buffer reached the board: a
+loop kept waiting by the screen does not take the rest of the file for
+commands) and then sends something that begins like a command, a verb in
+capitals. A host that stalled may still owe a chunk; that is dropped like the
+rest, unless it happens to begin with such a word itself. The state also ends
+when the announced count is complete or when nothing came for 15 s, with no
+`FS_ERR timeout` after it. A host that
 streams must therefore wait 0.3 s after `FS_ERR` in the middle of a file
 before its next command; `fs_transfer.py` does. Up to v1.2.3 the board stayed
 in binary mode after `FS_ERR write`: every later command was stored as file
