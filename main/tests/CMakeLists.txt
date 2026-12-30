@@ -4,7 +4,7 @@
 #   ctest --test-dir main/tests/build --output-on-failure
 
 cmake_minimum_required(VERSION 3.14)
-project(crosspad-hil-text-tests CXX)
+project(crosspad-hil-text-tests C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -98,6 +98,24 @@ if(NOT MSVC)
     target_link_options(surface_map_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
+# Which bus a card is tried on, and what a failed mount says about the slot
+# (components/bsp/crosspad/bsp_sdmmc.c). Built from a copy: beside the original
+# its header would find the whole BSP. fakes_sd/sd_fake.h stands in for ESP-IDF,
+# so the headers the two include are empty here.
+set(SD_DIR ${CMAKE_CURRENT_BINARY_DIR}/bsp_sd)
+configure_file(${MAIN_DIR}/../components/bsp/crosspad/bsp_sdmmc.c ${SD_DIR}/bsp_sdmmc.c COPYONLY)
+configure_file(${MAIN_DIR}/../components/bsp/crosspad/include/bsp_sdmmc.h ${SD_DIR}/bsp_sdmmc.h COPYONLY)
+foreach(h esp_log esp_err esp_vfs_fat sdmmc_cmd freertos/FreeRTOS freertos/task sdkconfig config
+        crosspad_s3 driver/gpio driver/sdmmc_host lvgl esp_lvgl_port)
+    file(WRITE ${SD_DIR}/${h}.h "")
+endforeach()
+if(NOT MSVC)
+    add_executable(sd_mount_tests test_sd_mount.cpp ${SD_DIR}/bsp_sdmmc.c)
+    target_include_directories(sd_mount_tests PRIVATE ${SD_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/fakes_sd)
+    set_source_files_properties(${SD_DIR}/bsp_sdmmc.c PROPERTIES COMPILE_OPTIONS "-include;sd_fake.h")
+    target_link_libraries(sd_mount_tests PRIVATE Catch2::Catch2WithMain)
+endif()
+
 # The settings write queue (crosspad-platform-idf/NvsWriteQueue.cpp): the part
 # of the store's deferral that is pure policy, so the cooldown, the read-back,
 # the erase and the retry rules are pinned without a board and without NVS.
@@ -154,6 +172,9 @@ catch_discover_tests(cdc_line_tests)
 catch_discover_tests(kit_pc_tests)
 catch_discover_tests(host_midi_tests)
 catch_discover_tests(surface_map_tests)
+if(NOT MSVC)
+    catch_discover_tests(sd_mount_tests)
+endif()
 catch_discover_tests(nvs_write_queue_tests)
 catch_discover_tests(fw_dl_progress_tests)
 catch_discover_tests(msc_card_io_s3_tests TEST_PREFIX "S3: ")

@@ -292,7 +292,8 @@ the box, exFAT, in a build without `CROSSPAD_SD_EXFAT`. `card=` stays 0, a toast
 says "Card not readable: format it as FAT32" once per insertion, and the
 Firmware app and the kit list say the same where they said there was no card.
 A card with a bad contact can answer and still fail the mount, so the text does
-not name exFAT. Such a mount is not retried narrower or slower: the bus worked.
+not name exFAT, and such a mount is still retried slower and on 1 bit before the
+card is called unreadable (host test `main/tests/test_sd_mount.cpp`).
 
 ## Traps
 
