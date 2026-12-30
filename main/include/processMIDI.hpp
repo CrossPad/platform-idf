@@ -31,9 +31,8 @@ void bleMidi_stop();
 bool bleMidi_deferred_for_wifi();
 
 /// WiFi takes the radio: from here to bleMidi_wifi_release() no start is made,
-/// only remembered. A running stack is stopped after replyDelayMs (a reply
-/// still leaving over BLE). True = it was running.
-bool bleMidi_wifi_hold(uint32_t replyDelayMs);
+/// only remembered, and a running stack is stopped. True = it was running.
+bool bleMidi_wifi_hold();
 
 /// The radio is off again: makes the start asked for meanwhile, else, with
 /// restore (it was running at the hold) and BLE enabled in settings, restarts

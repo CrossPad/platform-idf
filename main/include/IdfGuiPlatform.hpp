@@ -24,9 +24,7 @@
 #endif
 #include "esp_err.h"
 #include "bsp_sdmmc.h"
-#include "wifi_link.h"
-#include "fw_updater.h"
-#include "cp_account.h"
+#include "factory_reset.h"
 #include "lv_async_safe.h"
 #include "../audio/audio_task.h"
 extern "C" esp_err_t bsp_display_brightness_set(int brightness_percent);
@@ -271,17 +269,8 @@ public:
     bool usbTransferSupported() override { return true; }
     void requestUsbTransfer() override { usb_transfer_request(); }
 
-    // Saved WiFi networks live outside CrosspadSettings (shared by both A/B
-    // slots), so the reset forgets them here; the reset has turned WiFi off,
-    // which stops a running radio. The updater's result and choices live in
-    // NVS "fwupd" the same way, and its RAM copies would write them back, so
-    // it forgets under its own lock. The crosspad.app link (NVS "cpacct") goes
-    // too: a board that changes hands must not stay on the owner's account.
-    void onFactoryReset() override {
-        wifi_factory_reset();
-        fw_updater_forget();
-        cp_account_forget();
-    }
+    bool factoryResetErasesAll() override { return true; }
+    bool eraseAllAndRestart() override { return factory_reset_start(); }
 
     /* LVGL is built without an OS layer here, so a callback posted from the
      * pad task goes through the display-lock forwarder, which never makes the

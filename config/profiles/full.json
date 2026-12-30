@@ -13,7 +13,7 @@
     "dawcontrol": { "track": "pinned", "commit": "0ca81394812e800f16df3ac7db6373f3aee2ca75" },
     "arrange": { "track": "pinned", "commit": "f464a38b1cdc71adc3da22d970d9baddfce0a524" },
     "pad-mixer": { "track": "pinned", "commit": "b0504f39239647a1ca4544b630ca3c31c539807c" },
-    "sequencer": { "track": "pinned", "commit": "dbc9acd635645a05767dc37d350f8133669cad7b" },
+    "sequencer": { "track": "pinned", "commit": "78f622759959f0071f0f2cc2352d7c0130eacac1" },
     "recorder": { "track": "pinned", "commit": "80ad78abdd9f67448aa035e538c297c90c123c2b" },
     "slicer": { "track": "pinned", "commit": "c8aae9869d63ef028111068e982aaae0f191ff76" }
   }

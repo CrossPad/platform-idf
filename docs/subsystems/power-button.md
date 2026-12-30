@@ -4,9 +4,10 @@
 
 ## In short
 
-Timing lives in `main/power_button.cpp`; resolution in crosspad-gui
-`components/power_gesture.cpp` (`powerBack()`, `powerToggleQuickSettings()`),
-portable to the PC simulator.
+`main/power_button.cpp` only samples the STM; click / hold timing lives in
+crosspad-gui `components/power_button_classifier.h` (`PowerButtonClassifier`)
+and resolution in `components/power_gesture.cpp` (`powerBack()`,
+`powerToggleQuickSettings()`), both portable to the PC simulator.
 
 | Gesture | Threshold | Effect |
 |---------|-----------|--------|
@@ -32,10 +33,15 @@ panics). HIL: `PWR_GESTURE CLICK|HOLD`.
 
 ## In detail
 
-Timing lives in `main/power_button.cpp` (reads `REG_IN_BUTTONS` alongside the
-STM power state, one 2-byte I2C transfer, 40 ms cadence); resolution lives in
-`components/crosspad-gui/src/components/power_gesture.cpp` (`powerBack()`,
-`powerToggleQuickSettings()`) so it's portable to the PC simulator too.
+`main/power_button.cpp` samples the button (reads `REG_IN_BUTTONS` alongside
+the STM power state, one 2-byte I2C transfer, 40 ms cadence) and feeds each
+sample to crosspad-gui's `PowerButtonClassifier`
+(`components/crosspad-gui/include/crosspad-gui/components/power_button_classifier.h`),
+which owns the timing: the click / hold threshold (`kPowerHoldMs`), the wake
+guard (`kPowerWakeGuardMs`) and the LIGHT-sleep cancel window. Resolution lives
+in `components/crosspad-gui/src/components/power_gesture.cpp` (`powerBack()`,
+`powerToggleQuickSettings()`). Both are portable, so the PC simulator runs the
+same classifier and gestures from its emulated button.
 
 | Gesture | Threshold | Effect |
 |---------|-----------|--------|
@@ -78,9 +84,10 @@ straight to the launcher instead of stepping back one level.
 From bundled STM **1.4** `power_btn.c` does not call `sleep_enter_light()`
 on the `BTN_ARMED_SLEEP` release, so the drawer hold only opens the drawer. On
 STM ≤1.3 the same hold also dims the screen and pads underneath it, and the
-ESP's `REG_CMD_USER_ACTIVITY` kick (`kLightCancelWindowMs`, 2.5 s,
-`main/power_button.cpp`) cancels that a beat later; against 1.4 the kick is a
-no-op. Auto-dim by idle timeout is a different path (`inactivity.c`).
+ESP's `REG_CMD_USER_ACTIVITY` kick (`kPowerLightCancelWindowMs`, 2.5 s, in
+crosspad-gui's `power_button_classifier.h`; sent from `main/power_button.cpp`)
+cancels that a beat later; against 1.4 the kick is a no-op. Auto-dim by idle
+timeout is a different path (`inactivity.c`).
 
 The soft-off threshold is `REG_CTL_LONG_PRESS`, which the ESP pushes from
 `Stm32Settings::longPressMs` on every `pushAll()` — the STM's own compile-time

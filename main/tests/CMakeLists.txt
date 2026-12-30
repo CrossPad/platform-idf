@@ -152,6 +152,29 @@ if(NOT MSVC)
     target_link_options(fw_dl_progress_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
+# The card behind the USB drive (main/msc_card_io.cpp) over a card in memory:
+# what reaches the card, in what lengths, and what the host is told. Once with
+# the ESP32-S3's runs and once with the ESP32-P4's.
+foreach(chip s3 p4)
+    set(t msc_card_io_${chip}_tests)
+    add_executable(${t}
+        test_msc_card_io.cpp
+        ${MAIN_DIR}/msc_card_io.cpp
+        fakes/fake_idf.cpp
+    )
+    target_include_directories(${t} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/fakes
+        ${MAIN_DIR}/include
+    )
+    target_compile_definitions(${t} PRIVATE MSC_CARD_WAIT_MS=1000)
+    target_link_libraries(${t} PRIVATE Catch2::Catch2WithMain)
+    if(NOT MSVC)
+        target_compile_options(${t} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+        target_link_options(${t} PRIVATE -fsanitize=address,undefined)
+    endif()
+endforeach()
+target_compile_definitions(msc_card_io_p4_tests PRIVATE SOC_SDMMC_PSRAM_DMA_CAPABLE=1)
+
 include(CTest)
 include(Catch)
 catch_discover_tests(hil_text_tests)
@@ -165,3 +188,5 @@ catch_discover_tests(host_midi_tests)
 catch_discover_tests(surface_map_tests)
 catch_discover_tests(nvs_write_queue_tests)
 catch_discover_tests(fw_dl_progress_tests)
+catch_discover_tests(msc_card_io_s3_tests TEST_PREFIX "S3: ")
+catch_discover_tests(msc_card_io_p4_tests TEST_PREFIX "P4: ")

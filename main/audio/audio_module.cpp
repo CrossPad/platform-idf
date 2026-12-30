@@ -86,6 +86,11 @@ static void pass_end(int64_t t0, int64_t t1)
     }
 }
 
+/* An app with an engine of its own (Beat Flow): its voices are refilled here
+ * too, on the one task the card's other readers give way to. */
+static std::atomic<void (*)(void)> s_appPass{nullptr};
+extern "C" void audio_bg_set_pass(void (*pass)(void)) { s_appPass.store(pass, std::memory_order_release); }
+
 void AudioModule_BG_Process(void)
 {
     /* Between passes: the one moment this task's file slot is not being read. */
@@ -103,6 +108,12 @@ void AudioModule_BG_Process(void)
         pass_end(t0, esp_timer_get_time());
     } else {
         native_sampler_service_io();
+    }
+    if (auto* pass = s_appPass.load(std::memory_order_acquire)) {
+        const int64_t t0 = esp_timer_get_time();
+        pass_begin(t0);
+        pass();
+        pass_end(t0, esp_timer_get_time());
     }
 
 #if CONFIG_CROSSPAD_SAMPLER_MARCEL
