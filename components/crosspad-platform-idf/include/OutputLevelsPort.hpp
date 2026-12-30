@@ -27,4 +27,8 @@ void output_levels_apply();
 /// field, without a store write: the caller that owns saving saves.
 void output_levels_set(BoardOutput out, uint8_t level);
 
+/// On battery the speakers stop at kBatterySpeakerMax (BatteryLimits.hpp); the
+/// kept level, which every control shows, does not change. The jacks stay.
+void output_levels_on_battery(bool onBattery);
+
 } // namespace crosspad

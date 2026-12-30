@@ -59,6 +59,7 @@ extern "C" void mixer_state_save_deferred(void);   /* CrosspadPlatform.cpp */
 static lv_obj_t* gate_app_container() { return app_c; }
 static bool gate_kit_scan_done() { return g_kit_scan_done.load(); }
 static bool gate_card_present() { return bsp_sdcard_get_handle() != nullptr; }
+static bool gate_card_unreadable() { return bsp_sdcard_unreadable(); }
 static void gate_log(const char* line) { ESP_LOGI(TAG, "%s", line); }
 
 // ── A kit picked away from Arrange (core SongSounds::kitChoiceTrack()) ──────
@@ -131,6 +132,7 @@ void InitializeAppRegistry() {
     gate.appContainer = gate_app_container;
     gate.kitScanDone  = gate_kit_scan_done;
     gate.cardPresent  = gate_card_present;
+    gate.cardUnreadable = gate_card_unreadable;
     gate.log          = gate_log;
     gate.selectorIcon = "/assets/notepick.png";
     crosspad_sampler::KitSelectorAppCallbacks kitSelector;

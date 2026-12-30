@@ -55,6 +55,8 @@ Master's driver was rewritten, holds both directions, and ships `audio_host`
   `tud_midi_n_write_available()` says how much of it is free. The card channel
   (`main/card_feed.cpp`) fills it with ready USB packets: 418 kB/s, 49 with 64
   bytes. 4096 was no faster and delayed the notes behind it.
+  `tud_midi_n_sent_bytes()` counts what the host took (`usb_sent=` in
+  `PAD_STATS`).
 
 - **The progress of a READ10/WRITE10** (`src/class/msc/msc_device.c`,
   `tud_msc_rdwr10_progress()`): the callbacks get one piece at a time and not

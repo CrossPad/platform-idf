@@ -31,12 +31,14 @@ public:
      * All its packets go in side by side: no other task's message lands inside
      * it. Waits for room outside the lock, up to three ticks without the host
      * taking anything (a channel message not at all while the host is not
-     * reading); nobody waits behind a waiting message.
+     * reading) and 20 in all; nobody waits behind a waiting message.
      * @return true when it is in the port's FIFO.
      */
     static bool send(const uint8_t *message, size_t length);
     /** Packets the port takes now, three SysEx bytes each; 0 while it is closed. */
     static size_t room();
+    /** Bytes the other end has taken since boot, over changes of backend. */
+    static uint32_t sentBytes();
 
     /* The MIDI library's way out, byte by byte, where two tasks' messages
      * mix, stays closed: everything goes through send(). */
@@ -92,6 +94,8 @@ public:
         uint32_t (*room)();
         /** @p count packets, no more than room() said. */
         void (*packetWrite)(const uint8_t *packets, uint32_t count);
+        /** Bytes the other end has taken, ever growing. */
+        uint32_t (*taken)();
     };
     static void setBackend(const Backend &backend);
     /** Back to TinyUSB's device MIDI class, when the host role ends. */

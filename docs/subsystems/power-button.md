@@ -29,7 +29,8 @@ back. A downward swipe from the top edge opens the quick-settings drawer
 level, returning `true`; a dynamically created overlay pushes its own handler with
 `ui_back_push()` / `ui_back_remove()`. **Never restore a saved encoder group
 unguarded** — use `lv_indev_restore_group()` (a freed group left on the indev
-panics). HIL: `PWR_GESTURE CLICK|HOLD`.
+panics). A window takes the encoder with crosspad-gui's `nav_group_open()` and
+gives it back with `nav_group_close()`. HIL: `PWR_GESTURE CLICK|HOLD`.
 
 ## In detail
 
@@ -148,6 +149,13 @@ LoadProhibited, taskLVGL. Use `lv_indev_restore_group(indev, saved)`
 (crosspad-gui `widgets/gui_helpers.h`), which checks the group against LVGL's
 live list (`lv_group_by_index`) and leaves the indev alone when it is gone.
 Reproduced as: Sampler → Edit → Browse → into a folder → power click.
+
+**A window over the app opens its group with `nav_group_open()` and closes it
+with `nav_group_close()`** (crosspad-gui `components/nav_group.h`). A saved
+pointer is not enough where windows close out of order: the dialog a firmware
+switch was confirmed in is gone before the switch's own window, and pairing or
+a scan can end under a USB prompt. The saved group is then dead, and the
+encoder is left on none, or it is taken from the window on top.
 
 **HIL:** `PWR_GESTURE CLICK|HOLD` over CDC drives the whole chain without a
 finger. PC sim: Space/Ctrl fire `power_click`/`power_hold`.

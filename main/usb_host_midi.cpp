@@ -18,6 +18,7 @@ QueueHandle_t s_rx;   // USB-MIDI event packets from the device, 4 bytes each
 QueueHandle_t s_tx;   // the same, for the device
 std::atomic<bool> s_mounted{false};
 std::atomic<uint32_t> s_in, s_out, s_dropped;
+std::atomic<uint32_t> s_taken;   // bytes of finished transfers to the device
 
 // The host task's alone.
 uint8_t s_idx;
@@ -46,8 +47,13 @@ void host_packet_write(const uint8_t *packets, uint32_t count)
         if (xQueueSend(s_tx, packets + 4 * i, 0) != pdTRUE) s_dropped.fetch_add(1, std::memory_order_relaxed);
 }
 
+uint32_t host_taken()
+{
+    return s_taken.load(std::memory_order_relaxed);
+}
+
 const midi::EspTinyUsbMidiTransport::Backend kBackend = {
-    host_mounted, host_packet_read, host_room, host_packet_write,
+    host_mounted, host_packet_read, host_room, host_packet_write, host_taken,
 };
 
 }  // namespace
@@ -121,4 +127,9 @@ extern "C" void tuh_midi_umount_cb(uint8_t idx)
 {
     ESP_LOGI(TAG, "MIDI device unmounted: idx %u", idx);
     if (idx == s_idx) s_mounted.store(false, std::memory_order_release);
+}
+
+extern "C" void tuh_midi_tx_cb(uint8_t, uint32_t xferred_bytes)
+{
+    s_taken.fetch_add(xferred_bytes, std::memory_order_relaxed);
 }

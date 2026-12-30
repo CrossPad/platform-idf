@@ -1,6 +1,5 @@
 #include "include/usb_transfer.h"
 
-#include <atomic>
 #include <string.h>
 
 #include "bsp_sdmmc.h"
@@ -12,6 +11,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "include/msc_card_io.h"
+#include "include/usb_transfer_state.h"
 #include "tusb.h"
 
 static const char *TAG = "usb_transfer";
@@ -27,25 +27,27 @@ RTC_NOINIT_ATTR static uint32_t s_bootMagic;
  * carries the sense keys but not the ASC table. */
 static constexpr uint8_t kScsiAscInvalidCommand = 0x20;
 
-/* A write this recent means the host may still have more on the way. */
-static constexpr int64_t kBusyUs = 2 * 1000 * 1000;
 /* Enough for a CDC reply to leave before the controller is reset. */
 static constexpr uint32_t kRestartDelayMs = 150;
 
 static bool s_active;
 static sdmmc_card_t *s_card;
 
-/* Written from the TinyUSB task (the MSC callbacks below), read from the LVGL
- * timer and from the CDC loop. Sectors rather than bytes so the counters stay
- * 32-bit and lock-free on this core. */
-static std::atomic<uint32_t> s_readSectors{0};
-static std::atomic<uint32_t> s_writeSectors{0};
-static std::atomic<int64_t>  s_lastWriteUs{0};
-static std::atomic<bool>     s_ejected{false};
+/* Written from the TinyUSB task (the callbacks below), read from the LVGL
+ * timer and from the CDC loop. */
+static UsbDriveActivity s_activity;
 
 static uint32_t sector_size(void)
 {
     return s_card ? (uint32_t)s_card->csd.sector_size : 0;
+}
+
+/* What the host is told: a card in the slot that it has not ejected. Every
+ * callback that fails on this leaves TinyUSB's default sense, NOT READY /
+ * MEDIUM NOT PRESENT, which is the answer of an empty card reader. */
+static bool medium_present(void)
+{
+    return s_card != nullptr && s_activity.mediumPresent();
 }
 
 bool usb_transfer_boot_claim(void)
@@ -95,27 +97,11 @@ void usb_transfer_get_status(usb_transfer_status_t *out)
     if (!out) return;
 
     const uint32_t sec  = sector_size();
-    const uint32_t read = s_readSectors.load(std::memory_order_relaxed);
-    const uint32_t written = s_writeSectors.load(std::memory_order_relaxed);
     out->cardPresent = s_card != nullptr;
     out->cardBytes   = out->cardPresent ? (uint64_t)s_card->csd.capacity * sec : 0;
-    out->readKiB     = (uint32_t)((uint64_t)read * sec / 1024);
-    out->writeKiB    = (uint32_t)((uint64_t)written * sec / 1024);
-
-    if (!out->cardPresent) {
-        out->state = USB_TRANSFER_NO_CARD;
-    } else if (s_ejected.load(std::memory_order_relaxed)) {
-        out->state = USB_TRANSFER_EJECTED;
-    } else if (written &&
-               esp_timer_get_time() - s_lastWriteUs.load(std::memory_order_relaxed) < kBusyUs) {
-        /* The timestamp starts at zero, so "no write yet" has to be excluded
-         * explicitly or the first two seconds of every boot read as busy. */
-        out->state = USB_TRANSFER_BUSY;
-    } else if (tud_mounted() && (read || written)) {
-        out->state = USB_TRANSFER_MOUNTED;
-    } else {
-        out->state = USB_TRANSFER_WAITING;
-    }
+    out->readKiB     = (uint32_t)((uint64_t)s_activity.readSectors() * sec / 1024);
+    out->writeKiB    = (uint32_t)((uint64_t)s_activity.writeSectors() * sec / 1024);
+    out->state       = s_activity.state(out->cardPresent, tud_mounted(), esp_timer_get_time());
 }
 
 /* ── MSC callbacks ─────────────────────────────────────────────────────────
@@ -149,13 +135,13 @@ void tud_msc_inquiry_cb(uint8_t lun, uint8_t vendor_id[8], uint8_t product_id[16
 bool tud_msc_test_unit_ready_cb(uint8_t lun)
 {
     (void)lun;
-    return s_card != nullptr;
+    return medium_present();
 }
 
 void tud_msc_capacity_cb(uint8_t lun, uint32_t *block_count, uint16_t *block_size)
 {
     (void)lun;
-    *block_count = s_card ? (uint32_t)s_card->csd.capacity : 0;
+    *block_count = medium_present() ? (uint32_t)s_card->csd.capacity : 0;
     *block_size  = (uint16_t)sector_size();
 }
 
@@ -163,11 +149,17 @@ bool tud_msc_start_stop_cb(uint8_t lun, uint8_t power_condition, bool start, boo
 {
     (void)lun;
     (void)power_condition;
-    if (load_eject && !start) {
-        s_ejected.store(true, std::memory_order_relaxed);
-        ESP_LOGI(TAG, "Host ejected the drive");
-    }
+    s_activity.onStartStop(start, load_eject);
+    if (load_eject && !start) ESP_LOGI(TAG, "Host ejected the drive");
     return true;
+}
+
+/* Weak in TinyUSB and defined nowhere else in this firmware: the esp_tinyusb
+ * pair went out of the build with tusb_msc_storage.c. Called in every USB
+ * profile; outside transfer mode nothing reads what it clears. */
+void tud_mount_cb(void)
+{
+    s_activity.onConfigured();
 }
 
 int32_t tud_msc_read10_cb(uint8_t lun, uint32_t lba, uint32_t offset, void *buffer, uint32_t bufsize)
@@ -176,11 +168,11 @@ int32_t tud_msc_read10_cb(uint8_t lun, uint32_t lba, uint32_t offset, void *buff
     const uint32_t sec = sector_size();
     /* The transfer buffer is a whole number of sectors, so the class driver
      * never splits one: an offset here would mean a configuration change. */
-    if (!s_card || offset != 0 || sec == 0 || bufsize % sec != 0) return -1;
+    if (!medium_present() || offset != 0 || sec == 0 || bufsize % sec != 0) return -1;
     uint32_t done, total;
     tud_msc_rdwr10_progress(&done, &total);
     if (msc_card_io_read(lba, buffer, bufsize / sec, done, total) != ESP_OK) return -1;
-    s_readSectors.fetch_add(bufsize / sec, std::memory_order_relaxed);
+    s_activity.onRead(bufsize / sec);
     return (int32_t)bufsize;
 }
 
@@ -188,13 +180,11 @@ int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, uint8_t *
 {
     (void)lun;
     const uint32_t sec = sector_size();
-    if (!s_card || offset != 0 || sec == 0 || bufsize % sec != 0) return -1;
+    if (!medium_present() || offset != 0 || sec == 0 || bufsize % sec != 0) return -1;
     uint32_t done, total;
     tud_msc_rdwr10_progress(&done, &total);
     if (msc_card_io_write(lba, buffer, bufsize / sec, done, total) != ESP_OK) return -1;
-    s_writeSectors.fetch_add(bufsize / sec, std::memory_order_relaxed);
-    s_lastWriteUs.store(esp_timer_get_time(), std::memory_order_relaxed);
-    s_ejected.store(false, std::memory_order_relaxed);
+    s_activity.onWrite(bufsize / sec, esp_timer_get_time());
     return (int32_t)bufsize;
 }
 

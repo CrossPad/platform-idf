@@ -102,6 +102,8 @@ class Stm32MidiOutput : public crosspad::WholeMessageMidiOutput {
 static Stm32MidiOutput s_stm32Output;
 #endif
 
+/* One whole message to the USB host, from any task: nothing another task sends
+ * lands inside it. */
 static void usb_send(const uint8_t* message, size_t len)
 {
     if (s_usbMidiBegun.load(std::memory_order_acquire)) MIDI_NAMESPACE::EspTinyUsbMidiTransport::send(message, len);
