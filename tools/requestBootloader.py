@@ -19,6 +19,11 @@ ESPRESSIF_BOOTLOADER_PIDS = [0x1001, 0x0009]  # Bootloader mode PIDs
 # skips enter_bootloader()'s USB-OTG reset. Never send the ESP request there.
 STM_MIDI_PORT_MARK = "midi+serial"
 
+# Windows writes a pipe in the ANSI code page, which has no tick or cross.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(errors="replace")
+
 def install_package(package_name, import_name=None):
     """Automatically installs Python package if not available"""
     if import_name is None:

@@ -83,7 +83,7 @@ def _profile_meta(profile):
     profile = Path(profile)
     if not profile.is_file():
         raise SystemExit(f"{profile}: no such profile")
-    prof = json.loads(profile.read_text())
+    prof = json.loads(profile.read_text(encoding="utf-8"))
     if prof.get("icon") != fw_icon.profile_icon(profile.stem):
         raise SystemExit(f"{profile}: icon must be {fw_icon.profile_icon(profile.stem)!r}")
     meta = {"display_name": prof["display_name"], "description": prof["description"],
@@ -160,7 +160,7 @@ def build(build_dir, out_root, name, *, tag=None, channel=None, tier="official",
                 "board_rev": desc["board_rev"], "stm_proto_min": desc["stm_proto_min"],
                 "assets_id": assets_id, "channel": channel, "tier": tier, "tag": tag or "",
                 **meta, "files": files}
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+    (out / "manifest.json").write_bytes((json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
     if sign:
         sig.write_bytes(fw_sign.sign(out / "manifest.json", Path(sign)))
     return out
