@@ -1,60 +1,64 @@
 <section class="chapter">
-<h1 id="midi">MIDI</h1>
-<p>CrossPad wysyła i odbiera MIDI na trzy sposoby naraz: przez USB, Bluetooth LE i klasyczne gniazda MIDI (jack 3,5 mm).</p>
+<h1 id="midi">MIDI: granie z innymi urządzeniami</h1>
+<p><b>MIDI</b> to język, którym rozmawiają instrumenty. Nie przenosi dźwięku, tylko polecenia: „zagraj tę nutę tak mocno”, „jedziemy w tym tempie”. Syntezator albo program na komputerze zamienia je na dźwięk.</p>
 
 <table>
-<tr><th style="width:22%">Połączenie</th><th>Jak używać</th></tr>
-<tr><td><b>USB MIDI</b></td><td>Działa w obu trybach USB. Pady wysyłają nuty z siłą uderzenia i naciskiem (aftertouch), CrossPad odbiera nuty i zegar.</td></tr>
-<tr><td><b>Bluetooth LE MIDI</b></td><td>Settings › BLE MIDI: <span class="lbl">Enabled</span> (domyślnie wyłączone), <span class="lbl">Role</span>: Server (CrossPad widoczny dla komputera, tabletu, telefonu) albo Host (CrossPad sam łączy się z urządzeniem: <span class="lbl">Find devices</span> › <span class="lbl">Scan</span> › <span class="lbl">Connect</span>). <span class="lbl">Send transpose</span> przesuwa nuty padów, np. pod Drum Rack albo FPC.</td></tr>
-<tr><td><b>MIDI IN / OUT (jack)</b></td><td>Syntezatory, automaty, inne kontrolery. Typ wyjścia ustaw zgodnie z przejściówką: Settings › MIDI › <span class="lbl">MIDI Out Type</span> = <b>Type A</b> albo <b>Type B</b>. Co trafia na gniazda i skąd, ustawiasz w Settings › MIDI (Routing).</td></tr>
+<tr><th style="width:26%">Połączenie</th><th>Co zrobić</th></tr>
+<tr><td><b>USB</b></td><td>Podłącz kabel. Działa od razu, w obu <a href="#komputer">trybach USB</a>.</td></tr>
+<tr><td><b>Bluetooth</b></td><td>Włącz Settings › BLE MIDI › <span class="lbl">Enabled</span>. Dalej zależy od <span class="lbl">Role</span>: przy Server CrossPada szuka komputer, tablet albo telefon, przy Host to CrossPad szuka urządzenia (<span class="lbl">Scan</span>, potem <span class="lbl">Connect</span>).</td></tr>
+<tr><td><b>Gniazda MIDI IN i OUT</b></td><td>Podłącz kabel mini-jack. Są dwa sposoby ułożenia styków, A i B. Gdy urządzenie na wyjściu milczy, zmień Settings › MIDI › <span class="lbl">MIDI Out Type</span>.</td></tr>
 </table>
 <div class="tip"><b>Bluetooth i Wi-Fi nie działają naraz</b>
-Gdy pracuje Wi-Fi, Bluetooth czeka; CrossPad pokazuje <i>BLE starts when WiFi stops</i>.</div>
+Napis <i>BLE starts when WiFi stops</i> znaczy, że Bluetooth ruszy, gdy Wi-Fi skończy pracę.</div>
 
-<h2>Zmiana kitu komunikatem Program Change</h2>
-<p>Program na komputerze może zmienić kit CrossPada tak, jak zmienia barwę brzmienia w syntezatorze: przez <b>Program Change</b> (0xC0–0xCF), a gdy kitów jest więcej niż 128 — także przez <b>Bank Select</b> (CC 0). Działa przez USB i przez gniazdo MIDI IN (jeśli routing niesie USB do CrossPada).</p>
+<h2>Co wysyłają i przyjmują pady</h2>
 <ul>
-  <li><b>flat</b> (tak jest domyślnie): numer programu to miejsce w zestawie kitów na karcie, w tej samej kolejności, którą pokazuje przeglądarka kitów; CC 0 (bank MSB) przestawia na następny blok 128 kitów.</li>
-  <li><b>group</b>: CC 0 wybiera rodzaj kitu — 0 PERFORMANCE, 1 DRUMS, 2 SLICE, 3 PITCH, 4 USER — a numer programu jest miejscem w tym rodzaju. Dzięki temu setlista nie zależy od tego, ile kitów danego rodzaju jest na karcie.</li>
-  <li>Zmiana kitu działa tak samo jak wybranie go w przeglądarce: kładzie się w tle, to co właśnie gra kończy się na starym próbce, a stuknięcie w przeładowywany pad zagra zaraz po przeładowaniu.</li>
-  <li>Jeśli CrossPad ma trafić w konkretny kit, sprawdź kolejność na karcie: nowe kity wchodzą do listy po restarcie, a numery kitów są liczone od początku listy.</li>
-</ul>
-<div class="tip"><b>Program Change nie pyta o zapis</b>
-Wczytanie innego kitu porzuca niezapisane zmiany padów w samplach — tak samo jak kliknięcie nazwy kitu w przeglądarce (rozdział <i>Sampler</i>). Ten sam komunikat z programów na komputerze przywracających bank na starcie sesji potrafi zmienić kit niechcący; jeśli CrossPad ma być tylko kontrolerem, zmiana kitu komunikatem Program Change daje się wyłączyć.</div>
-<p>CrossPad mówi też, w którym kicie sam się znalazł. Jeśli kit zmienił się przy instrumencie — w przeglądarce kitów, w Samplerze, z polecenia <span class="lbl">KIT_LOAD</span> albo kiedy piosenka wczyta swój kit — board wysyła dokładnie ten Bank Select (CC 0) i Program Change, które pokazuje tabela <span class="lbl">KIT_PC MAP</span> dla tego kitu, więc strona z kitami w programie na komputerze idzie za palcami muzyka. Przy starcie CrossPad mówi to raz, sam z siebie. Kit, o który host sam poprosił komunikatem Program Change, nie jest powtarzany z powrotem do niego. <span class="lbl">KIT_PC ECHO off</span> wyłącza te komunikaty (są włączone domyślnie i nie są zapamiętywane; <span class="lbl">announced=</span> i <span class="lbl">ann=</span> w <span class="lbl">KITPC:</span> pokazują, co board ogłosił). Numer LSB banku (CC 32) nie jest wysyłany, bo żaden z trybów go nie używa.</p>
-<p>Szczegóły dla narzędzi i konfiguracja (tryb, kanał, który ma reagować, lista „który numer znaczy który kit"): <i>docs/subsystems/midi-input.md</i> w repozytorium firmware i https://crosspad.app/docs/subsystems/midi-input/.</p>
-
-<h2>Poziomy i kolory padów z komputera</h2>
-<p>CrossPad podłącza się do konsolety programu na komputerze tak jak inny kontroler — także w drugą stronę, jako to, co da się miksować.</p>
-<ul>
-  <li><b>Poziomy (Control Change 7, balans — CC 10).</b> CrossPad przyjmuje je na kanał miksera (np. „Sampler”), na magistralę wyjścia, na głośniki w sprzęcie (poziom po przetworniku, więc razem z nim spada szum) albo na poziom jednego pada. Który komunikat co obecnie znaczy i jaką ma wartość, pokazuje narzędzie <span class="lbl">MIDI_CC MAP</span>, a przypisać własny suwak można poleceniem <span class="lbl">MIDI_CC SET</span>. Ustawienia wracają tam, gdzie były, jeśli komputer odeśle wartość, którą CrossPad pokazał przy <span class="lbl">cur=</span>, albo kiedy powie, że już nie steruje — poleceniem <span class="lbl">MIDI_CC GIVE</span>; usunięcie mapy (<span class="lbl">MIDI_CC NONE</span>) też zwraca poziomy, które komputer ustanowił. CrossPad pamięta własną wartość sprzed pierwszej takiej zmiany, więc kolejne komunikaty tego „co cofnąć” nie przesuwają. Poziom pada zmieniony suwakiem jest poziomem „na teraz” — nie zmienia kitu i nie pojawi się przez to pytanie o zapisanie zmian. CrossPad oddaje też ruch w drugą stronę: kiedy poziom zmieni się przy samym instrumencie albo kiedy host zwróci sterowanie, board wysyła ten sam Control Change z nową wartością, więc suwak w programie na komputerze idzie za tym, co zrobił muzyk (<span class="lbl">MIDICC: … echoed= echo=1</span>). Jeśli to przeszkadza, <span class="lbl">MIDI_CC ECHO off</span> to milczenie włącza; komunikat idzie tą samą drogą co noty z padów (Settings → routing: USB / TRS / BLE).</li>
-  <li><b>Kolory padów (jak w Launchpadzie).</b> Komputer może nadpisać kolory padów, pojedynczo albo całą siatką w jednej ramce, i odtwarzać w ten sposób animacje. CrossPad zapamiętuje własne kolory — także te, które ustawił aktualnie otwarty program — i oddaje je z powrotem na polecenie <span class="lbl">give back</span> (<code>F0 7D 1D 0F F7</code> albo <span class="lbl">LED_HOST OFF</span>). Jeśli host przestanie cokolwiek wysyłać, CrossPad sam odzyska kolory — domyślnie po 5 sekundach ciszy; odległość liczy się od ostatniego komunikatu z tego poziomu (ramki kolorów i ruchy suwaków odnawiają ją), a ustawia to <span class="lbl">LED_HOST LEASE &lt;ms&gt;</span>, <span class="lbl">LEASE AUTO</span> (z powrotem 5000) albo <span class="lbl">LEASE 0</span> (trzymać, dopóki host nie powie inaczej).</li>
-  <li><b>Adresy SysEx zamiast numerów CC (jak w Rolandzie).</b> Panel hosta może pisać wprost pod adresem, bez przypisywania każdego suwaka do osobnego numeru CC: <code>F0 7D 1D 11 &lt;sekcja&gt; &lt;adres&gt; &lt;ile&gt; &lt;wartości…&gt; F7</code>. Sekcje: kolor pada z palety, którą host wczytał ramką <code>F0 7D 1D 13</code> (0x01), kolor wprost w ramce RGB (<code>F0 7D 1D 12</code>, 7 bitów na składową), „ten pad trzymam” (0x00 — pad nie wraca sam z siebie po ciszy), poziomy (0x03 kanał, 0x04 balans, 0x05 magistrala wyjścia, 0x06 głośność po przetworniku), animacja (0x07), para bank + program dla kitu (0x08) i czas, po którym host traci pady (0x09). Siatka szesnastu padów z palety to jedna ramka 24 bajtów, zamiast 144 bajtów przy jednym padzie na ramkę i 192 przy NRPN; pełna tabelka adresów i te liczby są na stronie <i>docs/subsystems/surface-sysex.md</i>. Druga ramka, <code>F0 7D 1D 14 &lt;sekcja&gt; &lt;adres&gt; &lt;ile&gt; F7</code>, zwraca to, co host ustawił — ale tylko tam, gdzie CrossPad od tego czasu sam czegoś nie zmienił: pad, który zaświecił się od właśnie granego dźwięku, zostaje taki, jaki jest, a narzędzie <span class="lbl">SURFACE</span> liczy takie odmowy (<span class="lbl">skipped=</span>). <code>F0 7D 1D 15 F7</code> odpowiada tymi licznikami hostowi, który nie ma CDC. Uczciwie poza zasięgiem są dwie rzeczy: bieżącego poziomu jednego pada (0x02) nie da się cofnąć, bo silnik nie udostępnia odczytu, a cofnięcia kitu (0x08) ta powierzchnia nie oferuje — przeładowanie kitu należy do wątku interfejsu.</li>
-  <li>Obie rzeczy nastawia się na razie narzędziami (CDC <span class="lbl">MIDI_CC</span>, <span class="lbl">LED_HOST</span>, <span class="lbl">SURFACE</span>, ramki SysEx <code>F0 7D 1D …</code>), nie w Settings — wiersz w Settings › MIDI jest do dodania. Pełna tabela „co CrossPad wysyła, co przyjmuje, na których kanałach" jest na stronie <i>docs/subsystems/midi-implementation-chart.md</i> (https://crosspad.app/docs/subsystems/midi-implementation-chart/).</li>
+  <li>Pady wysyłają <b>nuty 36–51 na kanale 1</b> razem z siłą uderzenia: przez USB i Bluetooth. Pad 1 to nuta 36.</li>
+  <li><b>Kanał</b> to numer od 1 do 16, dzięki któremu kilka instrumentów na jednym kablu wie, które nuty są dla nich.</li>
+  <li>Nuty z komputera grają na CrossPadzie tak samo jak palce. Żeby grały też nuty z gniazda MIDI IN, włącz <span class="lbl">MIDI -&gt; CrossPad</span>.</li>
 </ul>
 
-<h2>Zegar MIDI i tempo</h2>
-<p>CrossPad ma jeden zegar MIDI dla wszystkiego, co jest do niego podłączone. Skąd go bierze, ustawiasz w Settings › MIDI, w sekcji <span class="lbl">MIDI Clock</span>:</p>
+<h2 id="zegar">Wspólne tempo: zegar MIDI</h2>
+<p><b>Zegar MIDI</b> to równe tykanie, które jedno urządzenie wysyła, a pozostałe za nim idą. Dzięki niemu CrossPad i np. automat perkusyjny grają równo i razem ruszają oraz stają.</p>
+<p>Kogo słucha CrossPad, wybierasz w Settings › MIDI › <span class="lbl">Clock Source</span>:</p>
 <table>
-<tr><th style="width:26%"><span class="lbl">Clock Source</span></th><th>Za czyim zegarem idzie CrossPad</th></tr>
-<tr><td><span class="lbl">Auto</span> (domyślnie)</td><td>Za zegarem programu na komputerze przez USB, gdy komputer go wysyła; bez niego CrossPad gra na własnym.</td></tr>
-<tr><td><span class="lbl">Internal</span></td><td>Zawsze na własnym zegarze. Zegar z zewnątrz jest pomijany.</td></tr>
-<tr><td><span class="lbl">USB</span></td><td>Tylko za zegarem z USB.</td></tr>
-<tr><td><span class="lbl">MIDI In</span></td><td>Tylko za zegarem z gniazda MIDI IN, a na płytce 2.1 także z urządzenia MIDI podłączonego do drugiego gniazda USB. Wybranie tego źródła włącza przełącznik <span class="lbl">MIDI -&gt; CrossPad</span> (niżej, w <span class="lbl">STM32 Routing</span>); po zmianie źródła zostaje włączony, wyłączasz go tym przełącznikiem.</td></tr>
-<tr><td><span class="lbl">BLE</span></td><td>Tylko za zegarem z Bluetooth LE MIDI.</td></tr>
+<tr><th style="width:26%">Wybór</th><th>Za czym idzie CrossPad</th></tr>
+<tr><td><span class="lbl">Auto</span> (na początku)</td><td>Za komputerem, jeśli wysyła zegar przez USB. Jeśli nie, gra we własnym tempie.</td></tr>
+<tr><td><span class="lbl">Internal</span></td><td>Zawsze za własnym tempem.</td></tr>
+<tr><td><span class="lbl">USB</span></td><td>Tylko za komputerem.</td></tr>
+<tr><td><span class="lbl">MIDI In</span></td><td>Tylko za gniazdem MIDI IN, a na płytce 2.1 także za urządzeniem w drugim gnieździe USB. Ten wybór sam włącza <span class="lbl">MIDI -&gt; CrossPad</span>.</td></tr>
+<tr><td><span class="lbl">BLE</span></td><td>Tylko za urządzeniem połączonym przez Bluetooth.</td></tr>
 </table>
 <ul>
-  <li>Gdy CrossPad idzie za zegarem z zewnątrz, podąża za jego tempem, a Start i Stop startują i zatrzymują odtwarzanie. Pole BPM jest wtedy niedostępne do edycji.</li>
-  <li><span class="lbl">Clock Fallback</span> mówi, jak długo CrossPad czeka na zegar, który ucichł: <span class="lbl">1 s</span> (domyślnie), <span class="lbl">2 s</span>, <span class="lbl">5 s</span>, <span class="lbl">10 s</span>, <span class="lbl">30 s</span>. Potem sam generuje zegar w ostatnim tempie. Przy <span class="lbl">Never</span> nie przejmuje zegara i czeka, aż źródło wróci.</li>
-  <li>Zmiana źródła w trakcie gry zatrzymuje odtwarzanie i wysyła Stop dalej, żeby nic podłączonego nie grało na zegarze, którego już nie ma.</li>
-  <li>Zegar CrossPada, własny albo przejęty, idzie na Bluetooth, na wyjście MIDI OUT i na płytce 2.1 do urządzenia w drugim gnieździe USB, więc możesz nim synchronizować automat perkusyjny albo syntezator. Nie wraca tam, skąd przyszedł, a do komputera przez USB nie idzie nigdy.</li>
+  <li>Gdy tempo podaje ktoś inny, nie zmienisz go na CrossPadzie. Zobaczysz napis <i>Tempo follows the host's MIDI clock</i>.</li>
+  <li>Gdy obcy zegar ucichnie, CrossPad czeka tyle, ile ustawisz w <span class="lbl">Clock Fallback</span> (na początku 1 s), i gra dalej w ostatnim tempie. <span class="lbl">Never</span> każe mu czekać bez końca.</li>
+  <li>Swoje tempo CrossPad wysyła przez Bluetooth, gniazdo MIDI OUT i, na płytce 2.1, drugie gniazdo USB. Do komputera przez USB go nie wysyła.</li>
+  <li>Zmiana źródła podczas grania zatrzymuje odtwarzanie.</li>
 </ul>
 
-<h2>Ustawienia MIDI w skrócie</h2>
+<h2>Co idzie dokąd: Settings › MIDI</h2>
+<table>
+<tr><th style="width:30%">Przełącznik</th><th>Co robi</th><th style="width:20%">Na początku</th></tr>
+<tr><td><span class="lbl">Send to USB</span></td><td>Pady wysyłają nuty przez USB.</td><td>włączony</td></tr>
+<tr><td><span class="lbl">Send to BLE</span></td><td>Pady wysyłają nuty przez Bluetooth.</td><td>włączony</td></tr>
+<tr><td><span class="lbl">Send CC</span></td><td>Pady wysyłają wartości sterujące (CC) zamiast nut.</td><td>wyłączony</td></tr>
+<tr><td><span class="lbl">MIDI -&gt; Thru</span></td><td>MIDI IN przechodzi prosto na MIDI OUT.</td><td>wyłączony</td></tr>
+<tr><td><span class="lbl">MIDI -&gt; USB</span></td><td>MIDI IN idzie do komputera.</td><td>włączony</td></tr>
+<tr><td><span class="lbl">MIDI -&gt; BLE</span></td><td>MIDI IN idzie przez Bluetooth.</td><td>włączony</td></tr>
+<tr><td><span class="lbl">MIDI -&gt; CrossPad</span></td><td>MIDI IN gra na CrossPadzie.</td><td>wyłączony</td></tr>
+<tr><td><span class="lbl">USB -&gt; MIDI</span></td><td>To, co przychodzi z komputera, idzie na MIDI OUT.</td><td>wyłączony</td></tr>
+<tr><td><span class="lbl">ESP -&gt; MIDI</span></td><td>To, co wysyła sam CrossPad, np. tempo, idzie na MIDI OUT.</td><td>włączony</td></tr>
+</table>
+<p><span class="lbl">STM MIDI Channel</span> i <span class="lbl">Note Offset</span> dotyczą układu pomocniczego. Nie zmieniają tego, co wysyłają pady, więc zostaw je bez zmian. Nuty wysyłane przez Bluetooth przesuniesz w BLE MIDI › <span class="lbl">Send transpose</span>.</p>
+
+<h2>Zmiana kitu z komputera</h2>
+<p>Program na komputerze może sam zmieniać kity w trakcie utworu. Służy do tego polecenie <b>Program Change</b>, czyli „przełącz na brzmienie numer…”. Numer to miejsce kitu na liście wszystkich kitów. Gdy kitów jest więcej niż 128, następną setkę z okładem wybiera Bank Select (CC 0).</p>
 <ul>
-  <li><b>Keypad Routing:</b> czy pady wysyłają na BLE, na USB i czy wysyłają CC.</li>
-  <li><b>MIDI Clock:</b> źródło zegara i czas oczekiwania na nie (wyżej).</li>
-  <li><b>Routing gniazd:</b> MIDI IN → przelot na MIDI OUT (Thru), MIDI IN → USB, MIDI IN → CrossPad, USB → MIDI OUT, CrossPad → MIDI OUT.</li>
-  <li><b>Pad MIDI Output</b> (Settings › Pads &amp; LEDs) i <b>Motion MIDI</b>: komunikaty MIDI z przechyłu i obrotu CrossPada.</li>
+  <li>Działa przez USB, a przez gniazdo MIDI IN po włączeniu <span class="lbl">MIDI -&gt; CrossPad</span>.</li>
+  <li>Dodanie kitu na kartę przesuwa numery kitów, które są na liście za nim.</li>
+  <li>Gdy zmienisz kit na CrossPadzie, komputer dostaje jego numer.</li>
 </ul>
+<div class="warn"><b>Bez pytania o zapis</b>
+Zmiana kitu z komputera porzuca niezapisane zmiany padów. Niektóre programy wysyłają Program Change same przy otwieraniu projektu.</div>
+<p class="small">CrossPadem można sterować z komputera dużo szerzej, np. poziomami i kolorami padów. Pełny opis dla twórców oprogramowania: crosspad.app/docs, strona MIDI implementation chart.</p>
 </section>

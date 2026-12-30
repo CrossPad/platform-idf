@@ -1,27 +1,86 @@
 <section class="chapter">
 <h1 id="ustawienia">Ustawienia</h1>
-<div class="shots2"><figure class="shot"><img src="img/settings.png" alt=""><figcaption>Settings: kategorie</figcaption></figure><figure class="shot"><img src="img/settings_audio.png" alt=""><figcaption>Settings › Audio</figcaption></figure></div>
+<div class="shots2"><figure class="shot"><img src="img/settings.png" alt=""><figcaption>Settings: lista kategorii</figcaption></figure><figure class="shot"><img src="img/settings_audio.png" alt=""><figcaption>Settings › Audio</figcaption></figure></div>
+<p><b>MODE → pad 16 „Setup”.</b> Lista kategorii jest dłuższa niż ekran, więc ją przewiń. Tutaj są zebrane w cztery grupy, a w nawiasach są wartości początkowe. Przycisk zasilania cofa o poziom. Zmiany zapisują się same.</p>
 
-<p><b>MODE → pad 16 „Setup”.</b> Ustawienia są podzielone na kategorie. Wybierasz je enkoderem albo dotykiem; przycisk zasilania cofa o poziom.</p>
+<h2>Na co dzień</h2>
 <table>
-<tr><th style="width:22%">Kategoria</th><th>Najważniejsze opcje</th></tr>
-<tr><td><b>Display</b></td><td><span class="lbl">Brightness</span>, <span class="lbl">Theme Color</span> (kolor motywu), <span class="lbl">Home screen</span> (mapa padów / siatka ikon / lista), <span class="lbl">Touch Sensitivity</span>, <span class="lbl">Quick Settings Drawer</span> (szuflada włączona / wyłączona), <span class="lbl">Perf Stats</span>.</td></tr>
-<tr><td><b>Audio</b></td><td><span class="lbl">Sample Rate</span>: zostaw 44100, w tej częstotliwości są wszystkie kity, więc grają bez przeliczania. 48000 wybierz, gdy komputer gra i nagrywa przez USB w 48 kHz. Kity brzmią wtedy tak samo (ta sama wysokość i długość), CrossPad przelicza je w trakcie gry, a Sampler przy pierwszym otwarciu kitu proponuje przekonwertować go na stałe: <span class="lbl">Convert</span> / <span class="lbl">Not now</span> / <span class="lbl">Never</span>. Zmiana działa po restarcie. <span class="lbl">Output Volume</span>: <span class="lbl">Speakers (auto on play)</span> (wyłączone = głośniki milczą), poziomy Speakers, Phones i Line out.</td></tr>
-<tr><td><b>USB</b></td><td><span class="lbl">Mode</span> (MIDI + Audio / MIDI + Serial), <span class="lbl">Ask before USB serial</span>, <span class="lbl">SD card as USB drive</span>, <span class="lbl">DAW Output dB</span>.</td></tr>
-<tr><td><b>USB host</b></td><td><span class="lbl">Computer</span>: Auto (zalecane), macOS, Linux.</td></tr>
-<tr><td><b>Pads &amp; LEDs</b></td><td><span class="lbl">RGB Brightness</span>, <span class="lbl">Pad MIDI Output</span>.</td></tr>
-<tr><td><b>Analog / Velocity</b></td><td>Czułość padów: krzywa (<span class="lbl">Linear</span>, <span class="lbl">Exp Soft</span>, <span class="lbl">Exp Hard</span>), próg (<span class="lbl">Floor</span>), <span class="lbl">Hit window</span>, nacisk jako CC, strojenie każdego padu osobno (<span class="lbl">Per-Pad Tuning</span>).</td></tr>
-<tr><td><b>Vibration</b></td><td>Wibracje: włączenie, przy dotyku, wibracje z dźwięku.</td></tr>
-<tr><td><b>MIDI</b></td><td><span class="lbl">Clock Source</span> (<span class="lbl">Auto</span> / <span class="lbl">Internal</span> / <span class="lbl">USB</span> / <span class="lbl">MIDI In</span> / <span class="lbl">BLE</span>) i <span class="lbl">Clock Fallback</span> (<span class="lbl">1 s</span> … <span class="lbl">30 s</span> / <span class="lbl">Never</span>): za czyim zegarem idzie CrossPad i jak długo czeka na zegar, który ucichł (rozdział <a href="#midi">MIDI</a>). Routing padów i gniazd MIDI, <span class="lbl">MIDI Out Type</span> (Type A / Type B), kanał i przesunięcie nut.</td></tr>
-<tr><td><b>Motion MIDI</b></td><td>MIDI z ruchu: przechył i obrót CrossPada.</td></tr>
-<tr><td><b>BLE MIDI</b></td><td>Bluetooth MIDI (rozdział <a href="#midi">MIDI</a>).</td></tr>
-<tr><td><b>WiFi</b></td><td><span class="lbl">WiFi allowed</span>, wyszukiwanie sieci (<span class="lbl">Find networks</span> › <span class="lbl">Scan</span>), test połączenia. Domyślnie wyłączone. Gdy jest dozwolone, włącza się tylko na czas, gdy jest potrzebne, i wyłącza 30 s później. Wyjątek: CrossPad połączony z kontem (<span class="lbl">Link this CrossPad</span>) z włączonym <span class="lbl">Remote management</span> trzyma Wi-Fi cały czas, a Bluetooth MIDI jest wtedy wyłączone.</td></tr>
-<tr><td><b>Backup (SD)</b></td><td><span class="lbl">Export</span> i <span class="lbl">Import</span> ustawień na kartę.</td></tr>
-<tr><td><b>Updates</b></td><td><span class="lbl">Check at startup</span>, kanał (<span class="lbl">Stable</span> / <span class="lbl">Beta</span>), <span class="lbl">Check now</span>. Sprawdzanie idzie przez Wi-Fi (rozdział <a href="#aktualizacje">Aktualizacje</a>).</td></tr>
-<tr><td><b>Info</b></td><td>Wersje oprogramowania, numer seryjny, adres MAC.</td></tr>
-<tr><td><b>System</b></td><td><span class="lbl">Dim After</span>, <span class="lbl">Sleep After</span>, <span class="lbl">Auto Sleep</span>, <span class="lbl">Power Long-Press</span> (czas przytrzymania do wyłączenia: 1–3 s, domyślnie 2,4 s), <span class="lbl">USB Suspend Off</span> (domyślnie 30 s: gdy podłączony komputer zaśnie, CrossPad wyłącza się po tym czasie; <span class="lbl">Never</span> to wyłącza), <span class="lbl">Factory Reset</span>.</td></tr>
-<tr><td><b>Programming</b></td><td>Oprogramowanie pomocniczego procesora STM32 (<span class="lbl">Co-processor</span>): wersja działająca i dołączona, aktualizacja, tryb <span class="lbl">DFU Mode</span> dla serwisu.</td></tr>
+<tr><th style="width:32%">Display</th><th>Ekran</th></tr>
+<tr><td><span class="lbl">Brightness</span></td><td>Jasność (100).</td></tr>
+<tr><td><span class="lbl">Theme Color</span></td><td>Kolor wyróżnionych elementów.</td></tr>
+<tr><td><span class="lbl">Home screen</span></td><td>Ekran główny: mapa padów (na początku), siatka ikon albo lista.</td></tr>
+<tr><td><span class="lbl">Touch Sensitivity</span></td><td>Czułość dotyku (Low). Podnieś, gdy ekran nie reaguje na lekkie stuknięcia.</td></tr>
+<tr><td><span class="lbl">Encoder speed-up</span></td><td>Czy szybkie kręcenie enkoderem robi większe kroki: nigdy, przy zmianie wartości (na początku) albo zawsze.</td></tr>
+<tr><td><span class="lbl">Quick Settings Drawer</span></td><td><a href="#szuflada">Szuflada</a> wysuwana od góry (włączona).</td></tr>
+<tr><td><span class="lbl">Perf Stats</span></td><td>Liczniki pracy procesora i pamięci na ekranie (wyłączone).</td></tr>
+</table>
+<table>
+<tr><th style="width:32%">Audio</th><th>Dźwięk</th></tr>
+<tr><td><span class="lbl">Buffer</span></td><td>Zapas dźwięku. Mniejszy to krótsze opóźnienie między uderzeniem a dźwiękiem, większy jest bezpieczniejszy, gdy słychać trzaski.</td></tr>
+<tr><td><span class="lbl">Sample Rate</span></td><td>Zostaw 44100: tak nagrane są kity. 48000 wybierz tylko wtedy, gdy program na komputerze musi pracować w 48 kHz. Kity brzmią wtedy tak samo, a CrossPad zaproponuje ich <a href="#konwersja">przekonwertowanie</a>. Działa po restarcie.</td></tr>
+<tr><td><span class="lbl">Speakers (auto on play)</span></td><td>Głośniki grają (na początku) albo milczą.</td></tr>
+<tr><td>Speakers, Phones, Line out</td><td>Głośność każdego wyjścia, 0–100.</td></tr>
+</table>
+<table>
+<tr><th style="width:32%">USB</th><th>Połączenie z komputerem</th></tr>
+<tr><td><span class="lbl">Mode</span></td><td>MIDI + Audio albo MIDI + Serial, patrz <a href="#komputer">CrossPad i komputer</a>. Wiersz niżej mówi, który tryb działa teraz.</td></tr>
+<tr><td><span class="lbl">Ask before USB serial</span></td><td>Pyta o zgodę, gdy komputer chce przełączyć tryb (włączone). Zostaw włączone.</td></tr>
+<tr><td><span class="lbl">Control from computer</span></td><td>Pozwala programowi na komputerze obsługiwać CrossPada (włączone).</td></tr>
+<tr><td><span class="lbl">SD card as USB drive</span></td><td>Karta jako <a href="#usbdysk">dysk w komputerze</a>.</td></tr>
+<tr><td><span class="lbl">DAW Output dB</span></td><td>Podgłaśnia to, co nagrywa komputer, 0–36 dB (0).</td></tr>
+<tr><td><i>Routing (advanced, until restart)</i></td><td>Wewnętrzne połączenia układów dźwięku, do testów. Omijają Mixer i wracają do normy po restarcie.</td></tr>
+</table>
+
+<h2>Pady, wibracje, MIDI</h2>
+<table>
+<tr><th style="width:32%">Pads &amp; LEDs · Vibration</th><th>Światło i wibracje</th></tr>
+<tr><td><span class="lbl">RGB Brightness</span></td><td>Jasność podświetlenia padów.</td></tr>
+<tr><td><span class="lbl">Pad MIDI Output</span></td><td>Pady wysyłają nuty do innych urządzeń (włączone).</td></tr>
+<tr><td><span class="lbl">Vibration Enable</span></td><td>Wszystkie wibracje naraz (włączone).</td></tr>
+<tr><td><span class="lbl">On Touch</span> · <span class="lbl">Audio to Vibe</span></td><td>Wibracja przy dotknięciu ekranu · wibracja w rytm muzyki.</td></tr>
+<tr><td><span class="lbl">Input Min</span>, <span class="lbl">Input Max</span>, <span class="lbl">Output Min</span>, <span class="lbl">Output Max</span></td><td>Od jakiej głośności muzyki zaczyna się wibracja i jak mocna jest.</td></tr>
+</table>
+<p>Wszystko z kategorii <b>MIDI</b> i <b>BLE MIDI</b> opisuje rozdział <a href="#midi">MIDI</a>.</p>
+<table>
+<tr><th style="width:32%">Analog / Velocity</th><th>Jak pady czują uderzenie</th></tr>
+<tr><td><span class="lbl">Curve</span></td><td>Jak siła uderzenia przekłada się na głośność: wprost (Linear), głośniej przy lekkim graniu (Exp Soft) albo dopiero przy mocnym (Exp Hard).</td></tr>
+<tr><td><span class="lbl">Floor</span></td><td>Najcichszy możliwy dźwięk. Podnieś, gdy lekkie uderzenia giną.</td></tr>
+<tr><td><span class="lbl">Hit window (ms)</span></td><td>Jak długo CrossPad mierzy siłę uderzenia (6). Krócej to mniejsze opóźnienie, dłużej to dokładniejsza siła.</td></tr>
+<tr><td><span class="lbl">Mode</span>, <span class="lbl">Adaptive min (ms)</span>, <span class="lbl">Peak drop</span>, <span class="lbl">Peak samples</span></td><td>Pomiar o stałej długości albo kończony wcześniej, gdy siła już opada. Pozostałe trzy dostrajają ten drugi sposób.</td></tr>
+<tr><td><span class="lbl">Pressure CC base</span>, <span class="lbl">Pan -&gt; CC</span>, <span class="lbl">Pan CC base</span>, <span class="lbl">Min interval (ms)</span>, <span class="lbl">Min delta</span></td><td>Wysyłanie nacisku i położenia palca jako wartości MIDI: które numery i jak często.</td></tr>
+<tr><td><span class="lbl">Per-Pad Tuning</span></td><td>To samo dla jednego padu, np. gdy któryś gra ciszej od reszty: czułość, równowaga lewej i prawej strony, krzywa i próg.</td></tr>
+</table>
+<p><b>Motion MIDI</b> zamienia ruch CrossPada na MIDI (wyłączone). Są cztery miejsca. W każdym wybierasz ruch (<span class="lbl">Source</span>), to, co ma wysyłać (<span class="lbl">Sends</span>: wartość sterującą albo wysokość dźwięku), numer <span class="lbl">CC</span> i kanał.</p>
+
+<h2 id="wifi">Wi-Fi i aktualizacje</h2>
+<ol class="steps">
+  <li>Włącz Settings › WiFi › <span class="lbl">WiFi allowed</span>.</li>
+  <li>Przy <span class="lbl">Find networks</span> naciśnij <span class="lbl">Scan</span>, wybierz sieć i wpisz hasło.</li>
+  <li>Naciśnij <span class="lbl">Test</span>, żeby sprawdzić połączenie.</li>
+</ol>
+<p>Wi-Fi włącza się tylko wtedy, gdy jest potrzebne, i gaśnie 30 sekund później. Zapisane sieci są niżej na liście, a <b>...</b> obok nazwy pozwala połączyć się albo ją usunąć.</p>
+<div class="tip"><b>CrossPad proponuje restart</b>
+Wczytany kit zajmuje pamięć, której potrzebuje Wi-Fi. <span class="lbl">Restart</span> uruchamia CrossPada bez kitu, w trybie sieciowym. Po skończonej pracy uruchom go ponownie, a wróci do grania.</div>
+<table>
+<tr><th style="width:32%">Pozycja</th><th>Co robi</th></tr>
+<tr><td><span class="lbl">Link this CrossPad</span></td><td>Łączy CrossPada z Twoim kontem na crosspad.app.</td></tr>
+<tr><td><span class="lbl">Remote management</span></td><td>Pozwala zarządzać nim z konta przez internet (wyłączone). Wi-Fi działa wtedy cały czas, a Bluetooth jest wyłączony.</td></tr>
+<tr><td>Updates</td><td><span class="lbl">Check at startup</span>: szuka nowszej wersji przy włączeniu (włączone). <span class="lbl">Channel</span>: Stable to wersje gotowe, Beta próbne. <span class="lbl">Check now</span>: szuka od razu. Nic nie instaluje się samo, patrz <a href="#aktualizacje">Aktualizacje</a>.</td></tr>
+</table>
+
+<h2>Kopia, informacje, system</h2>
+<table>
+<tr><th style="width:32%">Pozycja</th><th>Co robi</th></tr>
+<tr><td>Backup (SD)</td><td><span class="lbl">Export</span> zapisuje na kartę wszystkie ustawienia albo samo dostrojenie padów, <span class="lbl">Import</span> je przywraca.</td></tr>
+<tr><td>Programming</td><td>Oprogramowanie układu pomocniczego STM32, który obsługuje pady i zasilanie. <span class="lbl">DFU Mode</span> jest dla serwisu.</td></tr>
+<tr><td>Info</td><td>Wersje oprogramowania, stan baterii, numer seryjny, wersja płytki.</td></tr>
+<tr><td>System › <span class="lbl">Auto Sleep</span></td><td>Oszczędzanie baterii (włączone): przyciemnienie po czasie <span class="lbl">Dim After</span> (10 min) i wyłączenie po <span class="lbl">Sleep After</span> (30 min). Drugi czas musi być dłuższy.</td></tr>
+<tr><td>System › <span class="lbl">STM Keypad Scan</span></td><td>Pady działają (włączone). Po wyłączeniu przestają reagować.</td></tr>
+<tr><td>System › <span class="lbl">Power Long-Press</span></td><td>Ile trzymać przycisk, żeby wyłączyć CrossPada (2,4 s).</td></tr>
+<tr><td>System › <span class="lbl">USB Suspend Off</span></td><td>Po jakim czasie CrossPad wyłącza się, gdy podłączony komputer zaśnie (30 s).</td></tr>
+<tr><td>USB host › <span class="lbl">Computer</span></td><td>Dopasowuje dźwięk USB do komputera. Zostaw Auto.</td></tr>
+<tr><td>USB power (płytka 2.1)</td><td>Wykres prądu w drugim gnieździe USB i to, kto kogo zasila.</td></tr>
 </table>
 <div class="warn"><b>Factory Reset</b>
-Kasuje wszystko, co CrossPad ma zapisane w sobie: ustawienia (także USB i Motion MIDI), sieci Wi-Fi i połączenie z kontem crosspad.app, a potem uruchamia się ponownie (pyta najpierw: <i>Factory reset?</i>). Zostaje cała zawartość karty SD: kity, nagrania, utwory. Zrób go przed oddaniem lub sprzedażą urządzenia. Przed resetem możesz zrobić kopię ustawień w Backup (SD) › <span class="lbl">Export</span>.</div>
+System › <span class="lbl">Factory Reset</span> kasuje wszystko, co CrossPad pamięta: ustawienia, sieci Wi-Fi i połączenie z kontem. Karta SD zostaje nietknięta. Zrób to, zanim oddasz albo sprzedasz urządzenie.</div>
 </section>
