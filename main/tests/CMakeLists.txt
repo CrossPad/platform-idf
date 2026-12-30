@@ -145,6 +145,19 @@ foreach(chip s3 p4)
 endforeach()
 target_compile_definitions(msc_card_io_p4_tests PRIVATE SOC_SDMMC_PSRAM_DMA_CAPABLE=1)
 
+# What a saved instrument keeps of its zones' samples
+# (main/include/instrument_files.hpp) over files of the host.
+FetchContent_Declare(
+    ArduinoJson
+    GIT_REPOSITORY https://github.com/bblanchon/ArduinoJson.git
+    GIT_TAG        v7.3.0
+)
+FetchContent_MakeAvailable(ArduinoJson)
+add_subdirectory(${CORE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/crosspad-core EXCLUDE_FROM_ALL)
+add_executable(instrument_files_tests test_instrument_files.cpp)
+target_include_directories(instrument_files_tests PRIVATE ${MAIN_DIR}/include)
+target_link_libraries(instrument_files_tests PRIVATE crosspad-core Catch2::Catch2WithMain)
+
 include(CTest)
 include(Catch)
 catch_discover_tests(hil_text_tests)
@@ -156,5 +169,6 @@ catch_discover_tests(host_midi_tests)
 catch_discover_tests(surface_map_tests)
 catch_discover_tests(nvs_write_queue_tests)
 catch_discover_tests(fw_dl_progress_tests)
+catch_discover_tests(instrument_files_tests)
 catch_discover_tests(msc_card_io_s3_tests TEST_PREFIX "S3: ")
 catch_discover_tests(msc_card_io_p4_tests TEST_PREFIX "P4: ")
