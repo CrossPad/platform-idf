@@ -58,6 +58,7 @@ the others link to it:
 | MIDI clock | `17-midi.html`: `zegar` |
 | Wi-Fi, a backup of the settings | `18-ustawienia.html`: `wifi`, `kopia` |
 | folders on the card | `19-pliki.html`: `pliki` |
+| copying your own work to a computer, recordings a kit points at | `19-pliki.html`: `kopiapracy` |
 | slots, what an update keeps, More | `20-aktualizacje.html`: `aktualizacje`, `przed`, `more` |
 | no sound | `21-problemy.html`: `cisza` |
 

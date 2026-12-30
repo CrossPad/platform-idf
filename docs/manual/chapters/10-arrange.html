@@ -13,7 +13,7 @@
 <div>
 <h3>Perkusja z padów</h3>
 <ol class="steps">
-  <li><span class="lbl">+ ADD TRACK</span> → <span class="lbl">KITS</span> → <span class="lbl">DRUMS</span> i wybierz kit.</li>
+  <li><span class="lbl">+ ADD TRACK</span> → <span class="lbl">KITS</span> → <span class="lbl">DRUMS</span>, wybierz kit i naciśnij <span class="lbl">PICK</span>.</li>
   <li>Naciśnij REC na pasku u góry i graj.</li>
   <li>Skończ przyciskiem PLAY. Żeby utwór grał dalej, zobacz <a href="#recdub">REC, DUB, PLAY</a>.</li>
 </ol>
@@ -23,7 +23,7 @@
 <ol class="steps">
   <li><span class="lbl">+ ADD TRACK</span> → <span class="lbl">AUDIO</span>. Ścieżka jest od razu gotowa do nagrywania z mikrofonu.</li>
   <li>Inne źródło? Stuknij nagłówek ścieżki i wybierz <span class="lbl">Input</span>.</li>
-  <li>Naciśnij REC, graj, skończ przyciskiem PLAY.</li>
+  <li>Naciśnij REC, graj i skończ przyciskiem PLAY, zanim część zacznie się od nowa.</li>
 </ol>
 </div>
 </div>
@@ -31,13 +31,15 @@
 
 <h2>Jak działa nagrywanie</h2>
 <ul>
-  <li><b>Uzbrojenie.</b> Nagrywa ta ścieżka, przy której świeci czerwona kropka (<b>ARM</b>). Zmienisz ją w menu ścieżki: stuknij nagłówek i wybierz <span class="lbl">Arm for REC</span>.</li>
+  <li><b>Uzbrojenie.</b> Nagrywa ta ścieżka, której kropka jest wypełniona na czerwono (<b>ARM</b>). Sama czerwona obwódka znaczy, że ścieżka nie jest uzbrojona. Zmienisz ją w menu ścieżki: stuknij nagłówek i wybierz <span class="lbl">Arm for REC</span>.</li>
   <li><b>Ścieżka kitu:</b> REC nagrywa nowy blok, DUB dogrywa do tego, co już jest. W pętli po pierwszym przejściu REC sam zmienia się w DUB, tak jak w Seq.</li>
-  <li><b>Ścieżka audio:</b> REC zastępuje to, co było w tym miejscu. Gdy utwór już gra, nagranie zaczyna się od następnego taktu. W pętli zostaje ostatnie przejście. DUB tu nie działa.</li>
+  <li><b>Ścieżka audio:</b> REC zastępuje to, co było w tym miejscu. Gdy utwór już gra, nagranie zaczyna się od następnego taktu. W pętli na ścieżce zostaje <b>ostatnie pełne przejście</b>, a to, co po nim, przepada. Wcześniejsze znajdziesz przez <span class="lbl">EDIT</span> → <span class="lbl">Add a clip from the library ...</span>. DUB tu nie działa.</li>
   <li><b>PLAY</b> zatrzymuje w miejscu, a przytrzymany wraca na początek. Miejsce startu ustawisz stuknięciem w linijkę nad ścieżkami.</li>
 </ul>
 <div class="tip"><b>Płatek śniegu na ścieżce</b>
 Na żywo gra tylko uzbrojona ścieżka kitu. Pozostałe CrossPad po zatrzymaniu zgrywa („zamraża”) na kartę i odtwarza z pliku, a o tym mówi napis <i>FREEZING TRACK n</i>. Gdy przełączasz ARM na inny kit, przez chwilę widać okno <i>ARM</i>. Poczekaj, aż zniknie: pady, PLAY i REC jeszcze nie działają.</div>
+<div class="tip"><b>CrossPad pyta „Kit changed”</b>
+Tak jest, gdy poza Arrange wczytasz inny kit. <span class="lbl">New track</span> zostawia ścieżkę bez zmian i dodaje nową, <span class="lbl">Replace on T1</span> daje nowy kit ścieżce 1.</div>
 
 <h2>Górny rząd</h2>
 <table>
@@ -48,7 +50,7 @@ Na żywo gra tylko uzbrojona ścieżka kitu. Pozostałe CrossPad po zatrzymaniu 
 <tr><td><span class="lbl">EDIT</span></td><td>Menu edycji (niżej). <b>Przytrzymanie cofa ostatnią zmianę.</b></td></tr>
 <tr><td><span class="lbl">SYNC</span></td><td>Seq gra razem z utworem.</td></tr>
 <tr><td><span class="lbl">1/16</span></td><td>Do jakiej siatki wyrównują się nagrywane nuty, to samo co <span class="lbl">REC QUANT</span> w Seq. Kolejne stuknięcia zmieniają siatkę, <span class="lbl">free</span> nie wyrównuje.</td></tr>
-<tr><td><span class="lbl">LOOP</span></td><td>Gra w kółko zaznaczony fragment (region), a bez niego wszystko.</td></tr>
+<tr><td><span class="lbl">LOOP</span></td><td>Gra w kółko region (niżej), a bez niego wszystko. Po otwarciu części jest włączony.</td></tr>
 <tr><td><span class="lbl">ZOOM</span></td><td>Trzy stopnie przybliżenia.</td></tr>
 </table>
 
@@ -95,7 +97,7 @@ Na żywo gra tylko uzbrojona ścieżka kitu. Pozostałe CrossPad po zatrzymaniu 
 <h2>Zapis i eksport</h2>
 <p>Utwór zapisuje się sam. Stuknij jego nazwę, żeby go wyeksportować:</p>
 <ul>
-  <li><span class="lbl">Export mix to WAV</span> zapisuje cały utwór jako jeden plik dźwiękowy.</li>
+  <li><span class="lbl">Export mix to WAV</span> zapisuje cały utwór jako jeden plik dźwiękowy. <b>Następny eksport zastępuje ten plik bez pytania</b>: jeśli chcesz zachować poprzedni, najpierw go skopiuj.</li>
   <li><span class="lbl">Export to Ableton Live</span> zapisuje projekt, który otworzysz w Ableton Live 12, ze ścieżkami osobno.</li>
 </ul>
 <p>Pliki trafiają na kartę, do folderu utworu. Na komputer przeniesiesz je <a href="#usbdysk">kablem USB</a>.</p>

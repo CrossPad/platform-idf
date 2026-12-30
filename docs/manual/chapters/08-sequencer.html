@@ -18,7 +18,7 @@
 <table>
 <tr><th style="width:20%">Klawisz</th><th>Co robi</th></tr>
 <tr><td><span class="lbl">MODE</span></td><td>Przełącza rząd: <span class="lbl">SEQ</span> do grania albo <span class="lbl">EDIT</span> do poprawiania nut. To nie jest MODE z paska u góry.</td></tr>
-<tr><td><span class="lbl">LOOP</span></td><td>Długość pętli, np. <i>4b</i> to 4 takty. Otwiera okno Tempo.</td></tr>
+<tr><td><span class="lbl">LOOP</span></td><td>Długość pętli, np. <i>4b</i> to 4 takty. Otwiera okno Tempo. <b>Skrócenie pętli kasuje nuty za jej nowym końcem</b> i nie da się tego cofnąć.</td></tr>
 <tr><td><span class="lbl">GRID</span></td><td>Gęstość siatki, od <span class="lbl">1/8</span> do <span class="lbl">1/32</span>. 1/16 to cztery kratki na jedno uderzenie metronomu: dobry wybór na początek. 1/32 jest dwa razy gęstsza. T przy liczbie to <b>triole</b>, czyli trzy nuty w miejscu dwóch.</td></tr>
 <tr><td><span class="lbl">SWING</span></td><td>Swing: co druga nuta spóźnia się trochę, więc rytm się kołysze. Otwiera okno Swing.</td></tr>
 <tr><td><span class="lbl">POS</span></td><td>Widoczny takt; stuknięcie pokazuje następny. W trakcie grania <span class="lbl">LIVE</span> znaczy, że ekran idzie za muzyką, a <span class="lbl">FREE</span>, że stoi na wybranym takcie. Przytrzymanie otwiera okno sceny.</td></tr>
@@ -86,10 +86,10 @@
 <tr><td><span class="lbl">KIT</span></td><td>Czym grają pady: wczytanym kitem albo instrumentem z Pitch. Z instrumentem pady grają nuty, a <span class="lbl">16 LEVELS</span> nie działa.</td></tr>
 <tr><td><span class="lbl">SYNC</span> · <span class="lbl">16 LEVELS</span></td><td>Pętla startuje razem z utworem w Arrange · ostatni pad w 16 głośnościach albo wysokościach, <a href="#levels">jak w Samplerze</a>.</td></tr>
 <tr><td><span class="lbl">◀ ARR</span> · <span class="lbl">EDIT ▶</span></td><td>Przejście do Arrange / do Samplera albo Pitch, żeby zmienić brzmienie padów.</td></tr>
-<tr><td><span class="lbl">BOUNCE</span></td><td>Zamienia scenę na nagranie (plik dźwiękowy) i kładzie go na wybranej ścieżce w Arrange. <span class="lbl">PRE</span> obok to odliczanie, jak <span class="lbl">COUNT-IN</span>.</td></tr>
+<tr><td><span class="lbl">BOUNCE</span></td><td>Zamienia scenę na nagranie i kładzie je w Arrange na ścieżce audio albo pustej. W oknie <span class="lbl">TRACK</span> zamienia całą ścieżkę. <span class="lbl">PRE</span> obok to odliczanie, jak <span class="lbl">COUNT-IN</span>.</td></tr>
 </table>
 
-<h2>Gdy otwarty jest utwór</h2>
-<p>Jeśli w <a href="#arrange">Arrange</a> ścieżka kitu jest uzbrojona, czyli wybrana do nagrywania, Seq pokazuje blok tej ścieżki zamiast sceny. Na pasku taktów widać wtedy <i>T1</i> (ścieżka 1), a okno sceny nazywa się <span class="lbl">TRACK</span>. PLAY steruje wtedy całym utworem, a sceny i długości nie zmienisz.</p>
-<p class="small">Limity: 8 scen, 8 taktów i 192 nuty na scenę. Sceny zapisują się same, razem z otwartym utworem (<a href="#rytm">jak do nich wrócić</a>).</p>
+<h2>Gdy utwór ma ścieżkę kitu</h2>
+<p>Jeśli otwarty utwór ma w <a href="#arrange">Arrange</a> ścieżkę kitu, Seq pokazuje jej blok zamiast sceny, a REC zastępuje jego nuty. Gdy takich ścieżek jest kilka, wybiera uzbrojoną, czyli tę, na którą nagrywasz. Na pasku taktów widać wtedy <i>T1</i> (ścieżka 1), a okno sceny nazywa się <span class="lbl">TRACK</span>. PLAY steruje wtedy całym utworem, a sceny i długości nie zmienisz. Na osobne rytmy załóż nowy utwór.</p>
+<p class="small">Limity: 8 scen, 8 taktów i 192 nuty na scenę. Sceny zapisują się same, razem z otwartym utworem (<a href="#rytm">kiedy i jak do nich wrócić</a>).</p>
 </section>

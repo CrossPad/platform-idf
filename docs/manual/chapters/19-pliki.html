@@ -7,17 +7,22 @@
 <tr><td><span class="lbl">/crosspad/drums/</span></td><td>Zestawy perkusyjne (lista DRUMS).</td></tr>
 <tr><td><span class="lbl">/crosspad/slicer/</span></td><td>Slice kity ze Slicera (lista SLICE).</td></tr>
 <tr><td><span class="lbl">/crosspad/pitchplay/</span></td><td>Instrumenty z Pitch (lista PITCH).</td></tr>
-<tr><td><span class="lbl">/crosspad/recordings/</span></td><td>Nagrania z Record, ich kopie z efektami i zapisane pętle.</td></tr>
+<tr><td><span class="lbl">/crosspad/recordings/</span></td><td>Nagrania z Record i z padów (REC MODE), ich kopie z efektami i zapisane pętle.</td></tr>
 <tr><td><span class="lbl">/crosspad/mixer/</span></td><td>Presety Mixera.</td></tr>
 <tr><td><span class="lbl">/crosspad/firmware/</span></td><td>Wersje firmware, każda w swoim folderze.</td></tr>
 <tr><td><span class="lbl">/SONGS/&lt;nazwa&gt;/</span></td><td>Utwory: jeden folder na utwór, razem z nagraniami i wyeksportowanym plikiem WAV.</td></tr>
 </table>
 <p>Kopię ustawień (<span class="lbl">crosspad-settings.json</span>) znajdziesz poza folderami, na samym początku karty.</p>
 
+<h2 id="kopiapracy">Kopia Twojej pracy</h2>
+<p>Skopiuj na komputer całe foldery <span class="lbl">crosspad</span> i <span class="lbl">SONGS</span>. Jeśli trzymasz sample w innym folderze na karcie, skopiuj go też.</p>
+<div class="warn"><b>Nie usuwaj nagrań, których używa kit</b>
+Kit zrobiony w edytorze padu nie ma w sobie dźwięków, tylko pamięta, gdzie leżą. Gdy usuniesz albo przeniesiesz nagranie, pad zamilknie. Na inną kartę kopiuj więc kit razem z jego nagraniami, do tych samych folderów. Kity ze Slicera mają dźwięki u siebie.</div>
+
 <h2>Własny kit z komputera</h2>
 <ol class="steps">
-  <li>Skopiuj na komputerze folder kitu, który już działa, i zmień jego nazwę. Polskie litery są w porządku.</li>
-  <li>W podfolderze <span class="lbl">SAMPLES/</span> podmień pliki WAV, zachowując ich nazwy. Najlepsze są pliki <b>44,1 kHz, 16 bitów</b>, mono albo stereo.</li>
+  <li>Skopiuj na komputerze folder kitu, który ma podfolder <span class="lbl">SAMPLES/</span>, i zmień jego nazwę. Polskie litery są w porządku.</li>
+  <li>W tym podfolderze podmień pliki WAV, zachowując ich nazwy. Najlepsze są pliki <b>44,1 kHz, 16 bitów</b>, mono albo stereo.</li>
   <li>W pliku <span class="lbl">kit.json</span> popraw nazwę kitu. To zwykły tekst.</li>
   <li>Wgraj folder na kartę i uruchom CrossPada ponownie. Kit będzie na liście.</li>
 </ol>
