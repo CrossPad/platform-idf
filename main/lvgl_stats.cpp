@@ -15,6 +15,7 @@
 
 namespace {
 
+std::atomic<uint32_t> s_frames{0};   // since the start; LVGL_STATS does not clear it
 std::atomic<uint32_t> s_refr{0}, s_refrMaxUs{0}, s_refrTotalUs{0};
 std::atomic<uint32_t> s_renderMaxUs{0}, s_renderTotalUs{0};
 std::atomic<uint32_t> s_flushes{0}, s_flushWaitMaxUs{0}, s_flushWaitTotalUs{0};
@@ -89,6 +90,7 @@ void on_event(lv_event_t* e) {
         s_frameCpu0 = task_cpu_us();
         break;
     case LV_EVENT_REFR_READY:
+        s_frames.fetch_add(1, std::memory_order_relaxed);
         s_refr.fetch_add(1, std::memory_order_relaxed);
         bump(s_refrMaxUs, s_refrTotalUs, now - s_refrStart);
         s_invPxFrame = 0;
@@ -162,6 +164,8 @@ void on_event(lv_event_t* e) {
 }
 
 } // namespace
+
+uint32_t lvgl_stats_frames(void) { return s_frames.load(std::memory_order_relaxed); }
 
 #if LV_USE_PROFILER && LV_USE_PROFILER_BUILTIN
 void (*s_profEmit)(const char*) = nullptr;

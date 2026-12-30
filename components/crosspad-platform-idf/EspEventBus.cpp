@@ -5,6 +5,7 @@
 
 #include "EspEventBus.hpp"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include <cstring>
 
 static const char* TAG = "EspEventBus";
@@ -12,6 +13,10 @@ static const char* TAG = "EspEventBus";
 #include <atomic>
 /* Posted, and through their handlers: esp_event_bus_pending(). */
 static std::atomic<uint32_t> s_posted{0}, s_dispatched{0};
+/* Posts that found the queue full, and the longest one had its caller wait
+ * (PAD_STATS bus_full / bus_wait_us). */
+std::atomic<uint32_t> g_event_bus_full{0};
+std::atomic<uint32_t> g_event_bus_wait_max_us{0};
 
 // Event base for ESP-IDF event system
 ESP_EVENT_DEFINE_BASE(CROSSPAD_EVENTS);
@@ -95,9 +100,19 @@ bool EspEventBus::postEvent(EventType type, const void* data, size_t dataSize) {
     if (!eventLoop_) return false;
 
     s_posted.fetch_add(1, std::memory_order_release);
-    esp_err_t err = esp_event_post_to(
-        eventLoop_, CROSSPAD_EVENTS, static_cast<int32_t>(type),
-        const_cast<void*>(data), dataSize, portMAX_DELAY);
+    const auto post = [&](TickType_t wait) {
+        return esp_event_post_to(eventLoop_, CROSSPAD_EVENTS, static_cast<int32_t>(type),
+                                 const_cast<void*>(data), dataSize, wait);
+    };
+    esp_err_t err = post(0);
+    if (err == ESP_ERR_TIMEOUT) {   // the queue is full: the caller waits for it, counted
+        const int64_t t0 = esp_timer_get_time();
+        err = post(portMAX_DELAY);
+        const uint32_t us = static_cast<uint32_t>(esp_timer_get_time() - t0);
+        g_event_bus_full.fetch_add(1, std::memory_order_relaxed);
+        uint32_t longest = g_event_bus_wait_max_us.load(std::memory_order_relaxed);
+        while (us > longest && !g_event_bus_wait_max_us.compare_exchange_weak(longest, us)) {}
+    }
     if (err != ESP_OK) s_dispatched.fetch_add(1, std::memory_order_release);   // never queued
 
     if (err != ESP_OK) {

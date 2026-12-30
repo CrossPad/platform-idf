@@ -11,7 +11,7 @@
 
 namespace {
 
-// Channel 1: the STM's MIDI stream is parsed listening on channel 1 only.
+// The test's own notes: channel 1, 0..31, under the pads'.
 constexpr uint8_t  kStatus    = 0x90;      // note-on, channel 1
 constexpr uint8_t  kChannel   = 1;
 constexpr uint32_t kNotes     = 32;

@@ -11,6 +11,8 @@ extern "C" {
 #endif
 
 void lvgl_stats_install(lv_display_t* disp);
+/// Refreshes since the start, for a rate over any stretch of time.
+uint32_t lvgl_stats_frames(void);
 /// Formats one `LVGLSTATS: ...` line into buf and clears the counters.
 void lvgl_stats_report(char* buf, size_t len);
 /// Emits one `LVGLINV: x1 y1 x2 y2` row per invalidated area since the last

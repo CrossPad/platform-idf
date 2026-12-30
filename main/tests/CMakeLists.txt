@@ -96,6 +96,21 @@ if(NOT MSVC)
     target_link_libraries(usb_midi_wedge_tests PRIVATE Catch2::Catch2WithMain)
 endif()
 
+# The event bus (crosspad-platform-idf/EspEventBus.cpp) over a stand-in for
+# esp_event: what a full queue costs its caller is counted.
+add_executable(event_bus_tests
+    test_event_bus_full.cpp
+    ${PLATFORM_DIR}/EspEventBus.cpp
+    ${CORE_DIR}/src/event/SubscriptionTable.cpp
+    fakes/fake_idf.cpp
+)
+target_include_directories(event_bus_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/fakes
+    ${PLATFORM_DIR}/include
+    ${CORE_DIR}/include
+)
+target_link_libraries(event_bus_tests PRIVATE Catch2::Catch2WithMain)
+
 # The CDC line assembler (main/include/cdc_line.h), header-only.
 add_executable(cdc_line_tests test_cdc_line.cpp)
 target_include_directories(cdc_line_tests PRIVATE ${MAIN_DIR}/include)
@@ -346,6 +361,7 @@ include(Catch)
 catch_discover_tests(hil_text_tests)
 catch_discover_tests(lv_async_safe_tests)
 catch_discover_tests(midi_parser_tests)
+catch_discover_tests(event_bus_tests)
 if(NOT MSVC)
     catch_discover_tests(usb_midi_wedge_tests)
 endif()

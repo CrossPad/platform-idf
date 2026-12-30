@@ -162,6 +162,8 @@ extern std::atomic<uint32_t> g_stm_uart_ovf;      /* stm32_uart.cpp */
 extern std::atomic<uint32_t> g_stm_sbuf_drop;     /* EspStm32MidiTransport.cpp */
 extern std::atomic<uint32_t> g_usb_midi_tx_ok;    /* midi_esp_tinyusb_transport.cpp */
 extern std::atomic<uint32_t> g_usb_midi_tx_fail;
+extern std::atomic<uint32_t> g_event_bus_full;    /* EspEventBus.cpp */
+extern std::atomic<uint32_t> g_event_bus_wait_max_us;
 static uint32_t s_usb_midi_sent_base;             /* sentBytes() at PAD_STATS_RESET */
 
 /* Serialises cdc_reply(). Two tasks write the same FIFO: the CDC drain loop
@@ -1271,10 +1273,11 @@ static void handle_pad_stats(void)
 {
     /* Every stage a pad hit crosses here, so a missing burst can be placed:
      * STM link → parsed presses → sampler → USB MIDI. */
-    char reply[256];
+    char reply[352];
     snprintf(reply, sizeof(reply),
              "PADSTATS: press=%u release=%u inj_drop=%u played=%u last=%u:%u freeslots=%d stm=%u at=%u rxmsg=%u "
-             "uart_ovf=%u sbuf_drop=%u usb_tx=%u usb_drop=%u usb_sent=%u\r\n",
+             "uart_ovf=%u sbuf_drop=%u usb_tx=%u usb_drop=%u usb_sent=%u outside=%u "
+             "bus_full=%u bus_wait_us=%u\r\n",
              (unsigned)g_hil_pad_press_count.load(),
              (unsigned)g_hil_pad_release_count.load(),
              (unsigned)g_hil_pad_inject_drop.load(),
@@ -1288,7 +1291,10 @@ static void handle_pad_stats(void)
              (unsigned)g_stm_sbuf_drop.load(),
              (unsigned)g_usb_midi_tx_ok.load(),
              (unsigned)g_usb_midi_tx_fail.load(),
-             (unsigned)(MIDI_NAMESPACE::EspTinyUsbMidiTransport::sentBytes() - s_usb_midi_sent_base));
+             (unsigned)(MIDI_NAMESPACE::EspTinyUsbMidiTransport::sentBytes() - s_usb_midi_sent_base),
+             (unsigned)g_hil_stm_outside_count.load(),
+             (unsigned)g_event_bus_full.load(),
+             (unsigned)g_event_bus_wait_max_us.load());
     cdc_reply(reply);
 }
 
@@ -2977,6 +2983,9 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         g_hil_last_note_on = 0;
         g_hil_stm_press_count = 0;
         g_hil_stm_at_count = 0;
+        g_hil_stm_outside_count = 0;
+        g_event_bus_full = 0;
+        g_event_bus_wait_max_us = 0;
         g_stm_uart_ovf = 0;
         g_stm_sbuf_drop = 0;
         g_usb_midi_tx_ok = 0;
@@ -3081,7 +3090,8 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         // STM-side virtual pads: STM_VPAD <rate_hz> <count> [hold_ms] [mode]
         // | STOP | (no args = status). Hits leave the STM on the physical
         // pad's own path — note-on, pressure stream, note-off — so the whole
-        // link is measured.
+        // link is measured. No PAD_TOUCH comes with them: the parser takes
+        // them for a finger's without one for as long as the run lasts.
         if (strncmp(cmd + 8, " STOP", 5) == 0) {
             cdc_reply(stm32_i2c_write_u8(REG_CMD_VPAD, 0) == ESP_OK ? "OK\r\n" : "ERR i2c\r\n");
             return true;
@@ -3100,6 +3110,7 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
                 cdc_reply("ERR i2c\r\n");
                 return true;
             }
+            midi_stm_pads_untouched(count * 1000u / rate + hold + 1000);
         }
         uint8_t d[36];
         if (stm32_i2c_read(REG_DEBUG_VPAD, d, sizeof(d)) != ESP_OK) {
