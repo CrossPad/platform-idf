@@ -1531,6 +1531,18 @@ extern "C" void app_main(void)
             }
         }
 
+        // A card that answers but cannot be mounted (exFAT, unformatted): said
+        // once per insertion, or every screen would call the slot empty.
+        static bool s_cardUnreadableSaid = false;
+        if (!bsp_sdcard_unreadable()) {
+            s_cardUnreadableSaid = false;
+        } else if (!s_cardUnreadableSaid && !transferMode && !chargeMode && status.isGuiInitialised) {
+            s_cardUnreadableSaid = true;
+            lv_async_call_locked([](void *) {
+                ui_toast_show("Card not readable: format it as FAT32", 6000, UI_TOAST_WARNING);
+            }, nullptr);
+        }
+
         // fw_assets_sync() found no matching assets.bin on the card for the
         // slot booted this time — one toast, once the launcher has painted.
         static bool s_fwAssetsToastDone = false;

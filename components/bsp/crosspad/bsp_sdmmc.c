@@ -56,6 +56,15 @@ sdmmc_card_t *bsp_sdcard_get_handle(void)
     return bsp_sdcard;
 }
 
+/* Written by the task that mounts (boot, then the hotplug probe), read by the
+ * LVGL thread and the CDC loop: one byte, no lock. */
+static volatile bool s_unreadable;
+
+bool bsp_sdcard_unreadable(void)
+{
+    return s_unreadable && bsp_sdcard == NULL;
+}
+
 void bsp_sdcard_get_sdmmc_host(const int slot, sdmmc_host_t *config)
 {
     assert(config);
@@ -143,7 +152,11 @@ esp_err_t bsp_sdcard_mount_ex(bool thorough)
     esp_log_level_set("sdmmc_sd", ESP_LOG_NONE);
     esp_log_level_set("vfs_fat_sdmmc", ESP_LOG_NONE);
     esp_err_t ret = bsp_sdcard_sdmmc_mount(&cfg);
-    if (ret != ESP_OK && thorough && BSP_SD_WIDTH > 1)
+    /* ESP_FAIL is f_mount()'s (or a card-init step's) answer after the card
+     * replied to its commands; an empty slot ends in a timeout. The bus is
+     * fine then, so the narrower and slower attempts would only repeat it. */
+    const bool answered = (ret == ESP_FAIL);
+    if (ret != ESP_OK && !answered && thorough && BSP_SD_WIDTH > 1)
     {
         /* Once more wide, at half the clock and on a fresh host (a failed
          * esp_vfs_fat_sdmmc_mount() deinits its own), before the width is
@@ -163,7 +176,7 @@ esp_err_t bsp_sdcard_mount_ex(bool thorough)
     }
     esp_log_level_set("sdmmc_sd", ESP_LOG_INFO);
     esp_log_level_set("vfs_fat_sdmmc", ESP_LOG_INFO);
-    if (ret != ESP_OK && BSP_SD_WIDTH > 1)
+    if (ret != ESP_OK && !answered && BSP_SD_WIDTH > 1)
     {
         /* CMD and D0 answered but the wide transfer did not (a card that sits
          * badly in the socket, D1-D3 marginal): a slow card beats no card. */
@@ -174,7 +187,12 @@ esp_err_t bsp_sdcard_mount_ex(bool thorough)
         bsp_sdcard_cfg_t cfg1 = { .slot.sdmmc = &slot1 };
         ret = bsp_sdcard_sdmmc_mount(&cfg1);
     }
-    if (ret != ESP_OK)
+    s_unreadable = (ret == ESP_FAIL);
+    if (s_unreadable)
+    {
+        ESP_LOGE(TAG, "SD Card answered but has no filesystem FatFs can mount (exFAT?): format it as FAT32");
+    }
+    else if (ret != ESP_OK)
     {
         ESP_LOGE(TAG, "SD Card mount failed, error: %s", esp_err_to_name(ret));
     }

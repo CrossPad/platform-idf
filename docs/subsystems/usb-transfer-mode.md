@@ -285,6 +285,15 @@ The first version, on a 29.8 GB card on the 1-bit bus under Linux: 668 kB/s read
 `USB_MSC` reports the bus the card came up on
 (`width= freq=`, kept at the mount, 0 0 without a card).
 
+`unreadable=1` is a card that is in the slot and answers its commands but that
+FatFs could not mount (`bsp_sdcard_unreadable()`: the mount ended in `ESP_FAIL`,
+where an empty slot ends in a timeout). It is what a card over 32 GB is out of
+the box, exFAT, in a build without `CROSSPAD_SD_EXFAT`. `card=` stays 0, a toast
+says "Card not readable: format it as FAT32" once per insertion, and the
+Firmware app and the kit list say the same where they said there was no card.
+A card with a bad contact can answer and still fail the mount, so the text does
+not name exFAT. Such a mount is not retried narrower or slower: the bus worked.
+
 ## Traps
 
 | Trap | What you see | Why |

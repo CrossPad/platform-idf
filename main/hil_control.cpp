@@ -581,10 +581,11 @@ static void handle_usb_msc(const char *args)
         bsp_sdcard_get_bus(&width, &khz);
         char reply[144];
         snprintf(reply, sizeof(reply),
-                 "USB_MSC: active=%d card=%d state=%s size_mb=%llu read_kb=%u write_kb=%u width=%d freq=%d\r\n",
+                 "USB_MSC: active=%d card=%d state=%s size_mb=%llu read_kb=%u write_kb=%u width=%d freq=%d unreadable=%d\r\n",
                  active ? 1 : 0, card ? 1 : 0, usb_msc_state_name(st.state),
                  (unsigned long long)(st.cardBytes >> 20),
-                 (unsigned)st.readKiB, (unsigned)st.writeKiB, width, khz);
+                 (unsigned)st.readKiB, (unsigned)st.writeKiB, width, khz,
+                 bsp_sdcard_unreadable() ? 1 : 0);
         cdc_reply(reply);
         return;
     }
