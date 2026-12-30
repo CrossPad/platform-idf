@@ -145,6 +145,19 @@ foreach(chip s3 p4)
 endforeach()
 target_compile_definitions(msc_card_io_p4_tests PRIVATE SOC_SDMMC_PSRAM_DMA_CAPABLE=1)
 
+# The state line of the USB drive screen (main/include/usb_transfer_state.h),
+# header-only for exactly this test: what ends an eject and what does not.
+add_executable(usb_transfer_state_tests test_usb_transfer_state.cpp)
+target_include_directories(usb_transfer_state_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/fakes
+    ${MAIN_DIR}/include
+)
+target_link_libraries(usb_transfer_state_tests PRIVATE Catch2::Catch2WithMain)
+if(NOT MSVC)
+    target_compile_options(usb_transfer_state_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(usb_transfer_state_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
 include(CTest)
 include(Catch)
 catch_discover_tests(hil_text_tests)
@@ -158,3 +171,4 @@ catch_discover_tests(nvs_write_queue_tests)
 catch_discover_tests(fw_dl_progress_tests)
 catch_discover_tests(msc_card_io_s3_tests TEST_PREFIX "S3: ")
 catch_discover_tests(msc_card_io_p4_tests TEST_PREFIX "P4: ")
+catch_discover_tests(usb_transfer_state_tests)
