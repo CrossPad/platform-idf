@@ -6,6 +6,7 @@
 #include "SongEnginePort.hpp"
 #include "engine_arena.hpp"
 #include "engine_handoff.h"
+#include "instrument_files.hpp"
 #include "lv_async_safe.h"
 #include "song_sounds.h"
 
@@ -59,12 +60,6 @@ std::string parent(const std::string& path)
 {
     const size_t slash = path.rfind('/');
     return slash == std::string::npos ? std::string() : path.substr(0, slash);
-}
-
-std::string base(const std::string& path)
-{
-    const size_t slash = path.rfind('/');
-    return slash == std::string::npos ? path : path.substr(slash + 1);
 }
 
 /// mkdir -p, on the mount.
@@ -387,27 +382,10 @@ private:
             return false;
         }
         spec.engine = crosspad::KitEngine::Pitched;
-        /* Every zone's sample inside the instrument: a take the Recorder
-         * reuses or a file someone deletes must not take a zone with it. */
-        std::vector<std::string> taken;
-        for (size_t i = 0; i < spec.instrument.zones.size(); ++i) {
-            auto& z = spec.instrument.zones[i];
-            const std::string from = crosspad::resolveKitSamplePath(spec.path, z.sample);
-            if (from.compare(0, dir.size() + 1, dir + "/") == 0) {
-                z.sample = from.substr(dir.size() + 1);
-                taken.push_back(base(from));
-                continue;
-            }
-            std::string name = base(from);
-            for (const auto& t : taken) {
-                if (t == name) { name = std::to_string(i + 1) + "_" + name; break; }
-            }
-            if (!copy_file(fs(from), fs(dir + "/SAMPLES/" + name))) {
-                fail("Cannot copy " + base(from));
-                return false;
-            }
-            taken.push_back(name);
-            z.sample = "SAMPLES/" + name;
+        const std::string lost = instrument_files::keep_samples(spec, BSP_SD_MOUNT_POINT, copy_file);
+        if (!lost.empty()) {
+            fail("Cannot copy " + lost);
+            return false;
         }
         crosspad::PortableKitLoader writer(BSP_SD_MOUNT_POINT);
         if (!writer.saveKit(spec)) {

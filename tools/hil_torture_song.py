@@ -58,8 +58,9 @@ import sys
 import time
 from pathlib import Path
 
-from hil_perf_song import (BenchError, Board, asong, current_kit, fields, kit_ids, load_kit, num, song_name,
-                           wait_song_ready)
+import hil_perf_song as perf
+from hil_perf_song import (GATE_LOGIC, SEQS_LOGIC, BenchError, Board, asong, current_kit, fields, kit_ids, load_kit,
+                           num, song_name, wait_song_ready)
 from hil_stress_song import reset_log_head
 
 SONG = "ZZ_TORTURE"
@@ -72,8 +73,6 @@ INSTRUMENTS = ["BASS_Reese", "LEAD_Bright", "808_Bright", "BELL_Magic", "BASS_Mo
 WAVS = ["/sdcard/crosspad/recordings/loop_006.wav", "/sdcard/crosspad/recordings/rec_064.wav",
         "/sdcard/crosspad/recordings/rec_061.wav", "/sdcard/crosspad/recordings/rec_062.wav"]
 MAX_LEN = 32           # bars: no DUPREGION/PASTE past it
-SEQS_LOGIC = "ArrangeSeqs"   # the pad logic of Arrange's SEQS screens: pads are buttons there
-GATE_LOGIC = "ArrangeArmGate"   # up while the track ARM left freezes: pads do nothing
 SEQ_SLOTS = 4          # the seqs action stays on the bottom row: 4 sequences of 8 bars are MAX_LEN
 TOOLS = Path(__file__).resolve().parent
 
@@ -115,19 +114,7 @@ class Torture:
         return int(num(fields(self.b.cmd("PAD_STATS", "PADSTATS:")).get("stm")))
 
     def rows(self, verb: str, last: str, secs: float = 2.0) -> list[str]:
-        """A reply of several rows, read until the one containing @p last:
-        Board.cmd() stops at the first whole line."""
-        assert self.b.s
-        self.b.s.reset_input_buffer()
-        self.b.s.write((verb + "\r\n").encode())
-        buf = b""
-        end = time.time() + secs
-        while time.time() < end:
-            buf += self.b.s.read(4096)
-            i = buf.find(last.encode())
-            if i >= 0 and b"\n" in buf[i:]:
-                break
-        return [l.strip() for l in buf.decode(errors="replace").splitlines() if l.strip()]
+        return perf.rows(self.b, verb, last, secs)
 
     def tracks(self) -> tuple[list[dict[str, str]], dict[str, str]]:
         rows = [r for r in self.rows("ASONG_TRK", "ATRK: used=") if r.startswith("ATRK:")]
@@ -202,37 +189,13 @@ class Torture:
     # ── the screen ──────────────────────────────────────────────────────────
 
     def pad_logic(self) -> str:
-        return fields(self.b.cmd("TOPBAR", "TOPBAR:")).get("pads", "")
-
-    def widgets(self) -> list[dict[str, str]]:
-        """UI_TREE's rows under the top bar, text and all."""
-        out = []
-        for r in self.rows("UI_TREE", "UITREE: end", 4.0):
-            if not r.startswith("UITREE: i="):
-                continue
-            head, _, text = r.partition(" text=")
-            w = fields(head)
-            w["text"] = text.strip()
-            if int(num(w.get("y"))) >= 40:
-                out.append(w)
-        return out
+        return perf.pad_logic(self.b)
 
     def tap(self, match, settle_s: float = 0.8) -> bool:
-        """A finger on the smallest widget it can reach whose text @p match
-        accepts: a row and its label carry the same text."""
-        hit = [w for w in self.widgets() if w.get("hit") == "1" and match(w["text"])]
-        if not hit:
-            return False
-        w = min(hit, key=lambda w: num(w.get("w")) * num(w.get("h")))
-        x = int(num(w.get("x")) + num(w.get("w")) / 2)
-        y = int(num(w.get("y")) + num(w.get("h")) / 2)
-        self.b.cmd(f"TOUCH_TAP {x} {y}", "OK")
-        time.sleep(settle_s)
-        return True
+        return perf.tap(self.b, match, settle_s)
 
     def used_seqs(self) -> list[int]:
-        rows = [fields(r) for r in self.rows("ASEQS", "SEQS: mode=") if r.startswith("SEQS: slot=")]
-        return [int(r["slot"]) for r in rows if num(r.get("bars")) > 0]
+        return perf.used_seqs(self.b)
 
     def finger(self, pad: int, hold_s: float = 0.15) -> None:
         self.burst([f"PAD_PRESS {pad} 100"])
@@ -240,45 +203,13 @@ class Torture:
         self.burst([f"PAD_RELEASE {pad}"])
 
     def lanes(self) -> str:
-        """Out of the songs and SEQS into the lanes of a sequence, where the
-        pads play the kit. Returns the sequence opened, "" when already there."""
-        if self.pad_logic() != SEQS_LOGIC:
-            return ""
-        self.b.cmd("ASONG STOP", "ASONG:")
-        self.b.cmd("ASEQS CANCEL", "")
-        if any("SONGS" in w["text"] for w in self.widgets() if w.get("hit") == "1"):
-            if not self.tap(lambda s: s == SONG, 1.5):       # the songs list opens on the open song
-                raise BenchError(f"{SONG} is not on the songs list Arrange shows")
-        used = self.used_seqs()
-        if used:
-            k = self.rng.choice(used)
-            if not self.tap(lambda s: s == str(k + 1) or s.startswith(f"{k + 1} ")):   # its cell: picked, not launched
-                raise BenchError(f"sequence {k + 1} has no cell on SEQS")
-        else:
-            k = 0
-            self.finger(k)                                    # an empty slot's pad makes the sequence
-            time.sleep(1.0)
-        self.b.cmd("ASONG STOP", "ASONG:")
-        self.tap(lambda s: s.startswith("OPEN"), 0.5)
-        end = time.time() + 5
-        while time.time() < end:
-            if self.pad_logic() != SEQS_LOGIC:
-                return f"seq {k + 1}"
-            time.sleep(0.3)
-        raise BenchError(f"Arrange stayed on SEQS after OPEN of sequence {k + 1}: the pads would play nothing")
+        """Into the lanes of a sequence, a random one of those the song has."""
+        return perf.lanes(self.b, self.rng.choice)
 
     # ── waiting ─────────────────────────────────────────────────────────────
 
     def wait_gate(self, timeout_s: float) -> float:
-        """ARM's gate gone: while the track ARM left freezes, the pads do
-        nothing and a player waits for the screen. Seconds waited, -1 when
-        it is still up."""
-        start = time.time()
-        while self.pad_logic() == GATE_LOGIC:
-            if time.time() - start > timeout_s:
-                return -1
-            time.sleep(0.5)
-        return time.time() - start
+        return perf.wait_gate(self.b, timeout_s)
 
     def wait_edit(self, what: str, timeout_s: float = 120.0) -> bool:
         end = time.time() + timeout_s

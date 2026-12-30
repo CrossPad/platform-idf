@@ -230,6 +230,7 @@ unsigned NvsWriteQueue::drain(bool all)
     const uint64_t takeUs = clock_(clockCtx_);
     {
         std::lock_guard<std::mutex> lock(mtx_);
+        if (held_) return 0;
         for (size_t i = 0; i < capacity_ && nItems < kMaxBatch; ++i) {
             Entry& e = slots_[i];
             if (e.state != kDirty) continue;
@@ -315,10 +316,18 @@ unsigned NvsWriteQueue::drain(bool all)
 unsigned NvsWriteQueue::flushDue() { return drain(false); }
 unsigned NvsWriteQueue::flushAll() { return drain(true); }
 
+void NvsWriteQueue::hold(bool on)
+{
+    std::lock_guard<std::mutex> flushLock(flushMtx_);
+    std::lock_guard<std::mutex> lock(mtx_);
+    held_ = on;
+}
+
 bool NvsWriteQueue::hasDue() const
 {
     if (!slots_) return false;
     std::lock_guard<std::mutex> lock(mtx_);
+    if (held_) return false;
     const uint64_t now = clock_(clockCtx_);
     for (size_t i = 0; i < capacity_; ++i) {
         const Entry& e = slots_[i];

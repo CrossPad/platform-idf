@@ -19,11 +19,11 @@
 #include "crosspad/fw/FwAccount.hpp"
 #include "crosspad/net/WifiTypes.hpp"
 #include "crosspad/settings/CrosspadSettings.hpp"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/power_gesture.h"
 #include "crosspad-gui/components/settings_ui.h"
 #include "crosspad-gui/components/ui_modal.h"
 #include "crosspad-gui/components/ui_text_prompt.h"
-#include "crosspad-gui/widgets/gui_helpers.h"
 #include "esp_attr.h"
 #include "esp_err.h"
 #include "esp_heap_caps.h"
@@ -32,8 +32,6 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/idf_additions.h"
-
-extern lv_indev_t * indev_encoderTop;
 
 /* One page at a time (Settings and network mode never share a boot), so the
  * state is static. In Settings the page is deleted when the category closes:
@@ -113,7 +111,6 @@ static bool s_offered;       // one network-mode offer per page
 /* The scan list overlay, while it is open. */
 static lv_obj_t * s_list;
 static lv_group_t * s_list_group;
-static lv_group_t * s_list_prev;
 static uint32_t s_list_back;
 EXT_RAM_BSS_ATTR static wifi_ap_t s_shown[WIFI_LINK_SCAN_MAX];
 EXT_RAM_BSS_ATTR static wifi_ap_t s_picked;
@@ -334,11 +331,9 @@ static void list_close(void)
 {
     if (!s_list) return;
     crosspad_gui::ui_back_remove(s_list_back);
-    lv_indev_restore_group(indev_encoderTop, s_list_prev);
-    lv_group_delete_deferred(s_list_group);
+    crosspad_gui::nav_group_close(s_list_group);
     lv_obj_delete_async(s_list);
     s_list = nullptr;
-    s_list_group = nullptr;
 }
 
 static bool list_back_cb(void * user)
@@ -398,8 +393,7 @@ static void list_open(int count)
     lv_obj_set_style_text_font(title, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(title, lv_color_white(), 0);
 
-    s_list_prev = lv_indev_get_group(indev_encoderTop);
-    s_list_group = lv_group_create();
+    s_list_group = crosspad_gui::nav_group_open();
     for (int i = 0; i < count; ++i) {
         char row[kRowTextMax];
         snprintf(row, sizeof(row), "%.*s   %d dBm  %s", kSsidPrec, s_shown[i].ssid, (int)s_shown[i].rssi,
@@ -407,7 +401,6 @@ static void list_open(int count)
         lv_obj_add_event_cb(list_button(row), ap_clicked_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
     }
     lv_obj_add_event_cb(list_button("Close"), list_close_clicked_cb, LV_EVENT_CLICKED, nullptr);
-    lv_indev_set_group(indev_encoderTop, s_list_group);
     s_list_back = crosspad_gui::ui_back_push(list_back_cb, nullptr);
 }
 

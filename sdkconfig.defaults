@@ -6,7 +6,12 @@
 CONFIG_IDF_TARGET="esp32s3"
 
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y
-CONFIG_COMPILER_CXX_EXCEPTIONS=y
+# No C++ exceptions: their tables were 264 kB of the image, four 64 kB pages of
+# PSRAM, for three catches. A container that finds no memory restarts the board
+# either way; code that must live with that asks first (crosspad-core
+# util/HeapRoom.hpp) or uses new (std::nothrow), which is crosspad-platform-idf's
+# nothrow_new.cpp (libstdc++'s needs exceptions).
+CONFIG_COMPILER_CXX_EXCEPTIONS=n
 
 # Memory
 CONFIG_SPIRAM=y

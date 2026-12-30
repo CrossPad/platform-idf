@@ -37,7 +37,7 @@ struct Align16Allocator {
     template <typename U> Align16Allocator(const Align16Allocator<U>&) {}
     T* allocate(size_t n) {
         void* p = heap_caps_aligned_alloc(16, n * sizeof(T), MALLOC_CAP_DEFAULT);
-        if (!p) throw std::bad_alloc();
+        if (!p) std::abort();
         return static_cast<T*>(p);
     }
     void deallocate(T* p, size_t) { heap_caps_free(p); }
