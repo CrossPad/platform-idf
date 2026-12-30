@@ -1,6 +1,7 @@
 """The retention workflow's shell step, run against a stub tool: --apply only
 when apply is asked for, RETENTION is on and the ref is main."""
 import subprocess
+import sys
 import textwrap
 from pathlib import Path
 
@@ -10,6 +11,8 @@ WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "rele
 
 
 def run_step(tmp_path, **env):
+    if sys.platform == "win32":
+        pytest.skip("the step runs on a Linux runner")
     text = WORKFLOW.read_text()
     script = textwrap.dedent(text.split("        run: |\n", 1)[1])
     (tmp_path / "tools").mkdir()

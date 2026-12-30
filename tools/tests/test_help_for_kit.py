@@ -79,3 +79,12 @@ def test_the_studio_kit_reads_the_page_as_it_was_written():
     assert "<!--" not in out and "## Home" not in out
     for pad in range(1, 17):
         assert f"\n- {pad}" in out, pad
+
+
+def test_the_staged_page_is_the_same_bytes_on_every_system(tmp_path, monkeypatch):
+    # The assets id is a hash of this file: a CRLF from Windows gave the same commit another id.
+    src, out = tmp_path / "in.md", tmp_path / "out.md"
+    src.write_bytes("# Page\n\n- one\n".encode())
+    monkeypatch.setattr(sys, "argv", ["help_for_kit.py", str(src), str(out), "--has", "home-pads"])
+    assert not help_for_kit.main()
+    assert out.read_bytes() == src.read_bytes()
