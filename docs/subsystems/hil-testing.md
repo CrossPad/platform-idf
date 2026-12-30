@@ -319,6 +319,9 @@ physical hit uses, so what the ESP sees is what a player produces: note-on,
 then while the pad is held a pressure stream through the pad's own analog
 mode at the real streamer's cadence and change threshold (`REG_CTL_ANALOG_*`),
 then note-off. `hold_ms` (default 100) is how long the finger stays down.
+No PAD_TOUCH comes with these hits; `STM_VPAD` has the parser take them for a
+finger's while the run lasts. A run started past that verb (`STM_REGW`) counts
+under `outside=` and plays like a host's notes.
 
 ```
 STM_VPAD <rate_hz> <count> [hold_ms] [mode]   # start; mode bits 1:0 pad rr/single/random, 3:2 vel sweep/random/fixed
@@ -336,6 +339,8 @@ PAD_STATS   # + stm= (presses parsed) at= (pressure samples) rxmsg= uart_ovf= sb
             #   is the host. usb_tx= and usb_sent= both grow and a program hears nothing: the host lost its
             #   input, not the board. usb_tx= alone grows with usb_drop=0 for longer than the FIFO holds (256
             #   notes): the board. A message a bus reset cut in the FIFO still counts in usb_tx=
+            #   outside= (notes on the STM's link that are no finger's: TRS MIDI IN, the STM's USB)
+            #   bus_full= (event bus posts that found its queue full) bus_wait_us= (longest such wait)
 SMPL_PEAK   # + rt_max_us= (longest render call) noblock= underrun= (engine error reports)
             #   rt_busy_max_us= (whole pass, I2S waits excluded; read-and-clear, its own copy) overruns=
 SMPL_LAST   # + opens/reads/closes per task, defer= (RT hand-offs), evict=, lat_us pad→engine last/avg/max

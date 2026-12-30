@@ -15,6 +15,7 @@
 #include "bsp_worker.h"
 #include "crosspad/event/SyncEventBus.hpp"
 #include "crosspad/net/WifiTypes.hpp"
+#include "crosspad/pad/PadManager.hpp"
 #include "esp_app_desc.h"
 #include "freertos/task.h"
 #include "fw_catalog.h"
@@ -84,12 +85,14 @@ Bytes bytes() {
 }
 
 crosspad::SyncEventBus s_bus;
+crosspad::PadManager s_pads;
 
 }  // namespace
 
 // ── the seams of fw_updater.cpp ──
 namespace crosspad {
 IEventBus& getEventBus() { return s_bus; }
+PadManager& getPadManager() { return s_pads; }
 }
 
 static const fw_image_desc_t s_desc = {FW_DESC_MAGIC, FW_DESC_VERSION, 2, 0, "full", {}};
@@ -526,6 +529,21 @@ TEST_CASE("updater: a pad press still abandons a background check that fetches",
     CHECK(w.fetchToldToStop);
     CHECK(w.releases == 1);
     CHECK(fw_updater_state() == FWU_IDLE);
+}
+
+/* Under a kit's pad logic a press posts no event: the idle job finds it. */
+TEST_CASE("updater: a press the bus does not carry abandons a background check too", "[fw][updater]") {
+    Updater u;
+    w.idle = true;
+    w.at = [&](const std::string& s) {
+        if (s != "fetch") return;
+        REQUIRE(s_idleFn);
+        s_pads.handlePadPress(3, 100);
+        s_idleFn(nullptr);
+    };
+    fw_updater_launcher_ready();
+    CHECK(w.fetchToldToStop);
+    CHECK(w.releases == 1);
 }
 
 TEST_CASE("updater: the download after a cancelled one works", "[fw][updater]") {
