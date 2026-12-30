@@ -59,15 +59,6 @@ add_executable(midi_parser_tests test_midi_parser.cpp)
 target_include_directories(midi_parser_tests SYSTEM PRIVATE ${MAIN_DIR}/../components/arduino_midi_library/src)
 target_link_libraries(midi_parser_tests PRIVATE Catch2::Catch2WithMain)
 
-# The ranged-read length of ASSETS_DUMP (main/include/fx_range.h), header-only.
-add_executable(fx_range_tests test_fx_range.cpp)
-target_include_directories(fx_range_tests PRIVATE ${MAIN_DIR}/include)
-target_link_libraries(fx_range_tests PRIVATE Catch2::Catch2WithMain)
-if(NOT MSVC)
-    target_compile_options(fx_range_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
-    target_link_options(fx_range_tests PRIVATE -fsanitize=address,undefined)
-endif()
-
 # The CDC line assembler (main/include/cdc_line.h), header-only.
 add_executable(cdc_line_tests test_cdc_line.cpp)
 target_include_directories(cdc_line_tests PRIVATE ${MAIN_DIR}/include)
@@ -75,6 +66,15 @@ target_link_libraries(cdc_line_tests PRIVATE Catch2::Catch2WithMain)
 if(NOT MSVC)
     target_compile_options(cdc_line_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
     target_link_options(cdc_line_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
+# The ranged-read length of ASSETS_DUMP (main/include/fx_range.h), header-only.
+add_executable(fx_range_tests test_fx_range.cpp)
+target_include_directories(fx_range_tests PRIVATE ${MAIN_DIR}/include)
+target_link_libraries(fx_range_tests PRIVATE Catch2::Catch2WithMain)
+if(NOT MSVC)
+    target_compile_options(fx_range_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(fx_range_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
 # What a host's Program Change + Bank Select names (main/include/kit_pc.h),
@@ -182,8 +182,8 @@ catch_discover_tests(hil_text_tests)
 catch_discover_tests(lv_async_safe_tests)
 catch_discover_tests(midi_parser_tests)
 catch_discover_tests(cdc_line_tests)
-catch_discover_tests(fx_range_tests)
 catch_discover_tests(kit_pc_tests)
+catch_discover_tests(fx_range_tests)
 catch_discover_tests(host_midi_tests)
 catch_discover_tests(surface_map_tests)
 catch_discover_tests(nvs_write_queue_tests)
