@@ -1,0 +1,4 @@
+# LF in every checkout, on Windows too (Git for Windows turns text into CRLF by
+# default): the files staged into the assets partition and the shell scripts
+# are then the same bytes on every machine.
+* text=auto eol=lf

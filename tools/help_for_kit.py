@@ -77,7 +77,8 @@ def main(argv: list[str] | None = None) -> int:
     except MarkError as e:
         print(f"{args.page}: {e}", file=sys.stderr)
         return 1
-    args.out.write_text(page, encoding="utf-8")
+    # Bytes, not text: text mode writes CRLF on Windows, and the assets id is a hash of this file.
+    args.out.write_bytes(page.encode("utf-8"))
     return 0
 
 

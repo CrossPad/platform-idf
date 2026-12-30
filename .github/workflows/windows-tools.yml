@@ -1,0 +1,44 @@
+name: Tools on Windows
+
+# The Python tools a developer runs on Windows (bench.py, ota_flash.py, the
+# checkers, the push hook) under Windows' own Python: main.yml runs the same
+# suite on Linux, where a backslash in a path, a CRLF or a missing python3
+# never shows. It builds no firmware and is not a required check.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'tools/**'
+      - 'config/**'
+      - '.gitattributes'
+      - '.github/workflows/**'
+  pull_request:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-tools-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tools-windows:
+    name: tools (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Submodules the tests read
+        run: git submodule update --init --depth 1 components/crosspad-core components/crosspad-gui
+      - name: Python tools (pytest)
+        shell: pwsh
+        run: |
+          python -m venv "$env:RUNNER_TEMP\venv"
+          & "$env:RUNNER_TEMP\venv\Scripts\python.exe" -m pip install --quiet pytest==9.1.0 pytest-xdist==3.9.0 PyYAML==6.0.3 pyserial==3.5
+          & "$env:RUNNER_TEMP\venv\Scripts\python.exe" -m pytest -q -p no:cacheprovider -n auto tools/tests

@@ -3,6 +3,7 @@ executed with bash against a fake crosspad-hil (bench claim / run / release) and
 a fake curl. Red must mean "not checked on hardware" as well as "failed"."""
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -75,6 +76,8 @@ def test_job_comment_states_trust_model_and_red_meaning():
 def bench(tmp_path):
     """Run the step's script. `claims` is the exit code of each successive
     `bench claim` (the last repeats). Returns (process, hil calls, curl payload)."""
+    if sys.platform == "win32":
+        pytest.skip("the step runs on a Linux runner")
     def run(claims=(0,), run_rc=0, mode="check", webhook="https://example.invalid/hook",
             tag=TAG, hil_bin=None, shared="/srv/crosspad-bench"):
         bindir = tmp_path / "bin"
