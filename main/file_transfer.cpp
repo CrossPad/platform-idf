@@ -28,6 +28,7 @@
 #include "wear_levelling.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/idf_additions.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "tusb_cdc_acm.h"
@@ -47,7 +48,7 @@ static const char *TAG = "file_xfer";
 static_assert(sizeof("FS_GET 4294967295 4294967295 ") - 1 + FX_PATH_MAX <= CDC_LINE_MAX,
               "an FS_* line with the longest path must fit the CDC line buffer");
 #define FX_CHUNK         4096         /* host chunk == flash page == ack unit */
-#define FX_WORKER_STACK  5120         /* internal RAM: the worker writes flash */
+#define FX_WORKER_STACK  5120
 #define FX_SLOTS         2            /* staging slots: fill one, write other */
 #define FX_IO_BUF        2048         /* device->host read buffer             */
 #define FX_STALL_US      (15 * 1000 * 1000)
@@ -799,25 +800,16 @@ static bool worker_ready(void)
     if (!s_req_q || !s_slots) return false;
     /* Priority 4: above the priority-1 drain loop that feeds it, below the
      * audio tasks it must never stall. */
-    if (xTaskCreatePinnedToCore(fx_worker_task, "fx_worker", FX_WORKER_STACK, nullptr, 4,
-                                &s_worker, 0) != pdPASS) {
+    /* PSRAM stack: the worker writes flash, but code and constants run from
+     * PSRAM too (CONFIG_SPIRAM_FETCH_INSTRUCTIONS, CONFIG_SPIRAM_RODATA), so a
+     * write leaves the cache on. Only a flash mmap would need an internal one. */
+    if (xTaskCreatePinnedToCoreWithCaps(fx_worker_task, "fx_worker", FX_WORKER_STACK, nullptr, 4,
+                                        &s_worker, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
         s_worker = nullptr;
         ESP_LOGE(TAG, "worker task create failed");
         return false;
     }
     return true;
-}
-
-/* The stack has to be internal RAM (the worker writes SPI flash, and a task on
- * a PSRAM stack cannot survive the cache being disabled for that), so this is
- * the one verb family that fails when the board is out of it — with BLE up
- * the launcher sits at ~8 kB free, largest block under 4 kB. Saying so in the
- * reply turns "no_worker" from a mystery into "stop BLE first". */
-static void reply_no_worker(const char *prefix)
-{
-    fx_replyf("%s no_worker int_largest=%u need=%u\r\n", prefix,
-              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-              (unsigned)FX_WORKER_STACK);
 }
 
 static bool post(const fx_req_t *r)
@@ -893,7 +885,7 @@ static bool handle_assets_begin(const char *cmd)
     const esp_partition_t *part = assets_partition();
     if (!part)             { fx_reply("ASSETS_ERROR no_partition\r\n"); return true; }
     if (size > part->size) { fx_replyf("ASSETS_ERROR too_big_%u\r\n", (unsigned)part->size); return true; }
-    if (!worker_ready())   { reply_no_worker("ASSETS_ERROR"); return true; }
+    if (!worker_ready())   { fx_reply("ASSETS_ERROR no_worker\r\n"); return true; }
     /* ASSETS_OK restarts the board, and a restart before the running image
      * confirmed itself rolls it back to the other slot. */
     if (fw_running_on_trial()) { fx_reply("ASSETS_ERROR trial\r\n"); return true; }
@@ -967,7 +959,7 @@ static bool handle_fs_put(const char *cmd)
     const char *path = cmd + 7 + consumed;
     if (*path == '\0') { fx_reply("FS_ERR usage\r\n"); return true; }
     if (!path_ok(path))  { fx_reply("FS_ERR bad_path\r\n"); return true; }
-    if (!worker_ready()) { reply_no_worker("FS_ERR"); return true; }
+    if (!worker_ready()) { fx_reply("FS_ERR no_worker\r\n"); return true; }
     if (s_put_f)         { fx_reply("FS_ERR busy\r\n"); return true; }
     if (!slots_alloc())  { fx_reply("FS_ERR nomem\r\n"); return true; }
 
@@ -1054,7 +1046,7 @@ bool fx_handle_cdc(const char *buff, size_t len)
     if (r.op != OP_ROOTS && r.op != OP_ASSETS_READ && !path_ok(r.path)) {
         fx_reply("FS_ERR bad_path\r\n"); return true;
     }
-    if (!worker_ready())                      { reply_no_worker("FS_ERR"); return true; }
+    if (!worker_ready())                      { fx_reply("FS_ERR no_worker\r\n"); return true; }
     if (!post(&r))                            { fx_reply("FS_ERR busy\r\n"); return true; }
     return true;
 }
