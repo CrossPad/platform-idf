@@ -1,42 +1,67 @@
 <section class="chapter">
-<h1 id="recorder">Recorder: nagrywanie</h1>
-<p><b>MODE → pad 5 „Record”.</b> Recorder nagrywa dźwięk na kartę: z mikrofonów, wejść liniowych, z padów (to, co grasz) albo z komputera przez USB. Z nagrania wycinasz pętlę, poprawiasz ją efektami i przekazujesz do Slicera albo na ścieżkę w Arrange.</p>
+<h1 id="recorder">Recorder: nagrywanie dźwięku</h1>
+<p><b>MODE → pad 5 „Record”.</b> Recorder nagrywa na kartę dźwięk z mikrofonów, z wejść, z padów albo z komputera. Z nagrania wycinasz pętlę i robisz z niej kit w Slicerze albo kładziesz ją na ścieżkę w Arrange.</p>
+
+<h2>Pierwsze nagranie</h2>
+<ol class="steps">
+  <li>Stukaj <b>przycisk wejścia</b> (obok strzałki ◀), aż pokaże źródło, np. <span class="lbl">MIC</span>.</li>
+  <li>Zagraj próbnie i spójrz na mierniki. Mają się wyraźnie ruszać, ale nie stać na końcu skali. Poziom wejścia ustawisz w <a href="#mixer">Mixerze</a>.</li>
+  <li>Naciśnij <span class="lbl">REC</span>, graj, naciśnij <span class="lbl">STOP</span>.</li>
+  <li>Ustaw znaczniki <span class="lbl">START</span> i <span class="lbl">END</span> tam, gdzie pętla ma się zaczynać i kończyć (<a href="#znaczniki">jak to zrobić</a>).</li>
+  <li>Posłuchaj w kółko i wybierz: <span class="lbl">SAVE</span>, <span class="lbl">SLICE ▸</span> albo <span class="lbl">▸ ARR</span>.</li>
+</ol>
+<p>Jedno nagranie trwa najwyżej 10 minut. Pliki trafiają do folderu <span class="lbl">/crosspad/recordings</span> i dostają kolejne numery: rec_001.wav, rec_002.wav.</p>
 
 <h2>Górny rząd</h2>
 <figure class="shot"><img src="img/recorder.png" alt=""><figcaption>Recorder przed nagraniem</figcaption></figure>
+<table class="beside">
+<tr><th style="width:27%">Klawisz</th><th>Co robi</th></tr>
+<tr><td>przycisk wejścia</td><td>Zmienia źródło, patrz tabela niżej.</td></tr>
+<tr><td><span class="lbl">REC</span> / <span class="lbl">STOP</span></td><td>Zaczyna i kończy nagranie. Obok widać jego czas i mierniki lewego i prawego kanału.</td></tr>
+<tr><td><span class="lbl">FILES</span></td><td>Otwiera nagranie albo inny plik WAV (16-bitowy) z karty. Po lewej są foldery, po prawej pliki. <span class="lbl">Load</span> albo przytrzymanie pliku otwiera go.</td></tr>
+<tr><td>zębatka</td><td><span class="lbl">Auto trim</span> sam stawia znaczniki na początku i końcu dźwięku, w tym nagraniu i w następnych. Druga pozycja odtwarza nagranie raz, tak jak zagrałby je pad.</td></tr>
+</table>
 
-<ul>
-  <li><span class="lbl">◀</span> wyjście.</li>
-  <li><b>Przycisk wejścia</b>: kolejne kliknięcia przełączają źródło nagrania. Najpierw dwa wejścia z pary ustawionej w Mikserze, np. <span class="lbl">MIC</span> i <span class="lbl">LINE 1/2</span> (para Mic + 1/2), <span class="lbl">MIC</span> i <span class="lbl">LINE 3/4</span>, albo <span class="lbl">LINE 3/4</span> i <span class="lbl">LINE 1/2</span>. Dalej <span class="lbl">PADS</span> (dźwięk padów), <span class="lbl">USB</span> (dźwięk z komputera, w trybie MIDI + Audio) i <span class="lbl">PITCH</span> (instrument Pitch Play; najpierw otwórz instrument w Pitch Play, inaczej ekran poprosi: <i>Open an instrument in Pitch Play first</i>). Gdy zmienisz parę w Mikserze, nazwy zmieniają się od razu.</li>
-  <li><span class="lbl">REC</span> / <span class="lbl">STOP</span> i czas nagrania. Mierniki L/P pokazują poziom wejścia cały czas, także przed nagraniem.</li>
-  <li><span class="lbl">FILES</span>: otwiera dowolny plik WAV z karty, folder po folderze.</li>
-  <li><b>Zębatka</b>: opcja <span class="lbl">Auto trim</span>. Włączona sama ustawia znaczniki początku i końca na dźwięku zaraz po nagraniu. Ustawienie zostaje po restarcie.</li>
-</ul>
-<p>Jedno nagranie trwa do 10 minut. Nagrania trafiają do <span class="lbl">/crosspad/recordings</span> (rec_001.wav, rec_002.wav, …).</p>
+<table>
+<tr><th style="width:24%">Źródło</th><th>Co nagrywa</th></tr>
+<tr><td><span class="lbl">MIC</span>, <span class="lbl">LINE 1/2</span>, <span class="lbl">LINE 3/4</span></td><td>Mikrofony i wejścia. Widać tylko dwa z nich, bo CrossPad słucha dwóch naraz. Które, wybierasz w Mixerze (<a href="#para">para wejść</a>).</td></tr>
+<tr><td><span class="lbl">PADS</span></td><td>To, co grasz na padach.</td></tr>
+<tr><td><span class="lbl">USB</span></td><td>Dźwięk z komputera. CrossPad musi być w trybie <a href="#komputer">MIDI + Audio</a>.</td></tr>
+<tr><td><span class="lbl">PITCH</span></td><td>Instrument z Pitch Play. Najpierw go tam otwórz.</td></tr>
+</table>
 
 <h2>Pętla z nagrania</h2>
-<ul>
-  <li><span class="lbl">START</span> / <span class="lbl">END</span>: pierwsze kliknięcie przesuwa znacznik zgrubnie, drugie co milisekundę z powiększeniem, trzecie kończy.</li>
-  <li>▶ odsłuch, przycisk pętli: odsłuch w kółko.</li>
-  <li><span class="lbl">1b</span> / <span class="lbl">2b</span> / <span class="lbl">4b</span> / <span class="lbl">8b</span>: ile taktów ma pętla; CrossPad pokazuje jej tempo w BPM.</li>
-  <li><span class="lbl">SAVE</span> zapisuje pętlę jako osobny plik, <span class="lbl">NORM</span> podnosi szczyt do −0,3 dB (jako kopię).</li>
-  <li><span class="lbl">SLICE ▸</span> przekazuje pętlę do Slicera.</li>
-</ul>
+<p>Pod przebiegiem dźwięku widać nazwę pliku, jego długość, długość pętli i jej tempo.</p>
+<table>
+<tr><th style="width:24%">Klawisz</th><th>Co robi</th></tr>
+<tr><td>▶ i przycisk pętli</td><td>Odtwarza fragment między znacznikami: raz albo w kółko.</td></tr>
+<tr><td><span class="lbl">1b</span></td><td>Ile taktów ma pętla. Kolejne stuknięcia: 1, 2, 4, 8. Z tego CrossPad liczy tempo.</td></tr>
+<tr><td><span class="lbl">SAVE</span></td><td>Zapisuje pętlę jako osobny plik.</td></tr>
+<tr><td><span class="lbl">NORM</span></td><td>Zapisuje kopię podgłośnioną tak, że najgłośniejsze miejsce sięga prawie maksimum (−0,3 dB).</td></tr>
+<tr><td><span class="lbl">SLICE ▸</span></td><td>Otwiera pętlę w <a href="#slicer">Slicerze</a>.</td></tr>
+</table>
 
-<h2>FX</h2>
-<p>Okno FX: <span class="lbl">PITCH</span> w półtonach (z zachowaną długością albo jak taśma), <span class="lbl">LOW PASS</span>, <span class="lbl">HIGH PASS</span>, <span class="lbl">LISTEN</span> (odsłuch na żywo) i <span class="lbl">APPLY</span>, które zapisuje kopię pliku z efektami obok oryginału. Oryginał zostaje nietknięty.</p>
+<h2 id="fx">FX: wysokość i filtry</h2>
+<p>To samo okno jest w Recorderze i w Slicerze. Oryginalny plik zawsze zostaje.</p>
+<table>
+<tr><th style="width:24%">Klawisz</th><th>Co robi</th></tr>
+<tr><td><span class="lbl">PITCH</span></td><td>Wyżej albo niżej, do 12 półtonów (jednej oktawy).</td></tr>
+<tr><td><span class="lbl">KEEP LENGTH</span> / <span class="lbl">TAPE</span></td><td>Jeden przycisk. KEEP LENGTH zmienia samą wysokość. TAPE działa jak taśma: wyżej znaczy też szybciej i krócej.</td></tr>
+<tr><td><span class="lbl">LOW PASS</span></td><td>Obcina wysokie tony powyżej ustawionej częstotliwości: brzmi ciemniej.</td></tr>
+<tr><td><span class="lbl">HIGH PASS</span></td><td>Obcina niskie tony poniżej ustawionej częstotliwości: brzmi cieniej.</td></tr>
+<tr><td><span class="lbl">LISTEN</span></td><td>Odtwarza pętlę z tym, co ustawione. Zmiana wysokości brzmi tu zawsze jak TAPE.</td></tr>
+<tr><td><span class="lbl">APPLY</span></td><td>Zapisuje kopię z efektami i otwiera ją.</td></tr>
+</table>
 
-<h2>Nagrywanie razem z utworem</h2>
-<ul>
-  <li><span class="lbl">SYNC</span>: <span class="lbl">REC</span> odtwarza otwarty utwór od taktu <span class="lbl">FROM</span>, a nagranie jest z nim zgrane w czasie.</li>
-  <li><span class="lbl">PRE</span>: odliczanie 1 albo 2 takty.</li>
-  <li><span class="lbl">▸ ARR</span>: kładzie zaznaczoną pętlę na ścieżce w Arrange (wybierasz ścieżkę i takt).</li>
-</ul>
-
+<h2>Nagrywanie do utworu</h2>
+<p>Recorder może odtwarzać otwarty utwór, gdy nagrywasz, np. gitarę do gotowej perkusji. Utwór musi już coś zawierać.</p>
 <ol class="steps">
-  <li>W Mikserze sprawdź parę wejść (np. Mic + 1/2) i wzmocnienie wejścia.</li>
-  <li>W Recorderze wybierz wejście, np. <span class="lbl">LINE 1/2</span>, i sprawdź poziom na miernikach.</li>
-  <li><span class="lbl">REC</span>, graj, <span class="lbl">STOP</span>.</li>
-  <li>Ustaw <span class="lbl">START</span> i <span class="lbl">END</span>, posłuchaj pętli, potem <span class="lbl">SLICE ▸</span> albo <span class="lbl">▸ ARR</span>.</li>
+  <li>Włącz <span class="lbl">SYNC</span>.</li>
+  <li>W polu <span class="lbl">FROM</span> ustaw takt, od którego utwór ma ruszyć.</li>
+  <li><span class="lbl">PRE</span> daje odliczanie: bez, 1 takt albo 2 takty.</li>
+  <li>Naciśnij <span class="lbl">REC</span> i graj. Gdy utwór już gra, nagranie zaczyna się od następnego taktu. <span class="lbl">STOP</span> zatrzymuje jedno i drugie.</li>
+  <li>Naciśnij <span class="lbl">▸ ARR</span>, wybierz ścieżkę i takt. Okno napisze, co zostanie zastąpione. <span class="lbl">PUT</span> kładzie pętlę na miejsce.</li>
 </ol>
+<div class="tip"><b>Gdy Recorder otworzył się z Arrange</b>
+Po <span class="lbl">CLIP EDIT</span> pracujesz na bloku z utworu: <span class="lbl">NORM</span> i <span class="lbl">APPLY</span> od razu zmieniają to, co gra ścieżka, a <span class="lbl">▸ ARR</span> odkłada tam przycięty blok.</div>
 </section>
