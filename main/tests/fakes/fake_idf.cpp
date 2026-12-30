@@ -105,8 +105,9 @@ TickType_t xTaskGetTickCount(void) {
 }
 
 BaseType_t xTaskCreatePinnedToCoreWithCaps(TaskFunction_t fn, const char *, uint32_t, void *arg,
-                                           UBaseType_t, TaskHandle_t *, BaseType_t, uint32_t) {
+                                           UBaseType_t, TaskHandle_t *handle, BaseType_t, uint32_t) {
     std::thread(fn, arg).detach();
+    if (handle) *handle = reinterpret_cast<TaskHandle_t>(fn);
     return pdPASS;
 }
 

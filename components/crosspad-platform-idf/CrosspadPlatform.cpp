@@ -668,8 +668,9 @@ CP_COLD void CrosspadPlatform_StartStm32() {
     if (!s_stm32Manager->isRunning()) {
         // Initial config push, routing + keep-alive, then the maintenance task
         s_stm32Manager->start();
-        if (xTaskCreate(stm32_maint_task, "stm32_maint", kStm32MaintStack, nullptr,
-                        kStm32MaintPriority, &s_stm32MaintTask) != pdPASS) {
+        if (xTaskCreatePinnedToCoreWithCaps(stm32_maint_task, "stm32_maint", kStm32MaintStack, nullptr,
+                                            kStm32MaintPriority, &s_stm32MaintTask, tskNO_AFFINITY,
+                                            MALLOC_CAP_SPIRAM) != pdPASS) {
             s_stm32Manager->stop();
         }
     }
@@ -679,7 +680,7 @@ CP_COLD void CrosspadPlatform_StartStm32() {
 
 CP_COLD void CrosspadPlatform_StopStm32() {
     if (s_stm32MaintTask) {
-        vTaskDelete(s_stm32MaintTask);
+        vTaskDeleteWithCaps(s_stm32MaintTask);
         s_stm32MaintTask = nullptr;
     }
     if (s_stm32Manager) s_stm32Manager->stop();

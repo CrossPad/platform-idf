@@ -110,13 +110,6 @@ BaseType_t xSemaphoreGive(SemaphoreHandle_t s) {
     return pdTRUE;
 }
 
-BaseType_t xTaskCreatePinnedToCore(TaskFunction_t fn, const char *, uint32_t, void *arg,
-                                   UBaseType_t, TaskHandle_t *handle, BaseType_t) {
-    std::thread(fn, arg).detach();
-    if (handle) *handle = reinterpret_cast<TaskHandle_t>(fn);
-    return pdPASS;
-}
-
 // Weak: a definition in fakes/fake_idf.cpp takes over where there is one.
 __attribute__((weak)) void vTaskDelay(TickType_t) {}
 
