@@ -1,103 +1,104 @@
 <section class="chapter">
 <h1 id="sequencer">Sequencer: rytmy i pętle</h1>
-<p><b>MODE → pad 2 „Seq”.</b> Sequencer nagrywa to, co grasz na padach, jako pętlę: scenę o długości 1, 2, 4 albo 8 taktów. Scen jest do ośmiu. Nuty możesz potem poprawiać na ekranie: dodawać, usuwać, przesuwać, zmieniać im siłę i długość. Pętla gra dalej, gdy wyjdziesz do innej aplikacji; Sequencer zamykasz przyciskiem zasilania.</p>
+<p><b>MODE → pad 2 „Seq”.</b> Sequencer zapamiętuje to, co grasz na padach, i powtarza to w kółko. Taka pętla nazywa się <b>scena</b>. Ma od 1 do 8 <b>taktów</b> (takt to cztery uderzenia metronomu), a scen możesz mieć osiem. Zagrane nuty poprawisz potem na ekranie.</p>
 
-<h2>Ekran</h2>
-<figure class="shot"><img src="img/sequencer.png" alt=""><figcaption>Sequencer: zielony rząd, linijka i pusta siatka GRID sceny S3</figcaption></figure>
-<p>Sequencer ma własny, zielony rząd klawiszy w miejscu paska transportu. Pod nim są kolejno:</p>
-<ul>
-  <li><b>Pasek taktów</b> (cienki, na dole zielonego rzędu): po lewej nazwa sceny (<i>S1</i>; czerwone <i>S1&gt;2</i>, gdy czeka zmiana sceny; <i>T1</i>, gdy edytujesz ścieżkę utworu), potem takty pętli, a po prawej jej długość (np. <i>4.4</i>). Jaśniejszy jest takt widoczny na ekranie, biała kreska to odtwarzanie. Stuknięcie taktu pokazuje go, stuknięcie jednego z końców paska otwiera okno sceny.</li>
-  <li><b>Linijka:</b> po lewej przełącznik widoku <b>GRID</b> / <b>STEP</b> (dwie małe ikonki), dalej miary widocznego taktu. W widoku GRID po prawej jest pozycja zaznaczenia (takt.miara.szesnastka), na bursztynowo z przesunięciem nuty.</li>
-  <li><b>Edytor</b>: siatka GRID albo STEP (niżej).</li>
-</ul>
-
-<h2>Zielony rząd</h2>
-<p>Pierwszy klawisz to zawsze PLAY / STOP (przytrzymanie zatrzymuje i wraca na początek), drugi to <span class="lbl">MODE</span>: przełącza rząd między <span class="lbl">SEQ</span> (granie i nagrywanie) a <span class="lbl">EDIT</span> (poprawianie nut).</p>
-<table>
-<tr><th style="width:22%">Klawisz (SEQ)</th><th>Co robi</th></tr>
-<tr><td><span class="lbl">REC</span> · <span class="lbl">DUB</span></td><td>Nagrywanie i dogrywanie (niżej). W trakcie odliczania klawisz jest bursztynowy i odlicza miary.</td></tr>
-<tr><td><span class="lbl">BPM</span></td><td>Tempo; stuknięcie otwiera okno <b>Tempo</b>. Niebieskie, gdy tempo podaje zegar MIDI z zewnątrz.</td></tr>
-<tr><td><span class="lbl">GRID</span></td><td>Gęstość siatki edytora: <span class="lbl">1/8</span>, <span class="lbl">1/8T</span>, <span class="lbl">1/16</span>, <span class="lbl">1/16T</span>, <span class="lbl">1/32</span>.</td></tr>
-<tr><td><span class="lbl">SWING</span></td><td>Swing w procentach; stuknięcie otwiera okno <b>Swing</b>.</td></tr>
-<tr><td><span class="lbl">POS</span></td><td>Widoczny takt. Przy zatrzymaniu stuknięcie przechodzi do następnego taktu. W trakcie gry klawisz pokazuje pozycję i <span class="lbl">LIVE</span> (ekran idzie za odtwarzaniem) albo <span class="lbl">FREE</span> (wybrałeś takt sam); stuknięcie wraca do LIVE. Przytrzymanie POS otwiera okno sceny.</td></tr>
-<tr><td><span class="lbl">REP</span></td><td>Powtarzanie nut (note repeat), niżej.</td></tr>
-<tr><td><span class="lbl">M</span> · <span class="lbl">S</span></td><td>Wycisza zaznaczony pad w pętli / gra solo tylko jego.</td></tr>
-</table>
-
-<h2>GRID i STEP</h2>
-<ul>
-  <li><b>GRID:</b> 16 rzędów, po jednym na pad (pad 1 na dole), jeden takt na ekranie. Po lewej nazwa pada (nazwa sampla, nuta instrumentu albo „Pad n”); stuknięcie zaznacza pad. Stuknięcie pustej kratki dodaje nutę (siła 100, długość 1/16) i ją zaznacza, stuknięcie zaznaczonej nuty ją usuwa, stuknięcie innej ją zaznacza. Im jaśniejsza nuta, tym mocniejsza.</li>
-  <li><b>STEP:</b> 8 padów na stronę (stuknięcie <i>1-8</i> / <i>9-16</i> na linijce zmienia stronę), 16 kroków po szesnastce. W trybie SEQ stuknięcie kroku włącza go albo wyłącza. Przed nazwą pada są: kropka (stuknięcie wycisza pad w pętli), gałka głośności (kolejne stuknięcia: ćwierć, pół, trzy czwarte, całość) i gałka panoramy (środek, prawo, lewo); obie zmieniają pad w kicie, jak Pad Mixer. Bursztynowa kropka na kroku znaczy, że nuta jest przesunięta względem siatki.</li>
-  <li><b>Enkoder:</b> kliknięcie na edytorze zaczyna edycję (lime ramka), obrót przesuwa kursor o kratkę (za końcem taktu na następny pad), kliknięcie działa jak stuknięcie kratki, przytrzymanie kończy edycję.</li>
-</ul>
-
-<h2>EDIT: poprawianie nut</h2>
-<p><span class="lbl">MODE</span> → <span class="lbl">EDIT</span> zmienia zielony rząd. Wszystko działa w widocznym takcie:</p>
-<table>
-<tr><th style="width:22%">Klawisz (EDIT)</th><th>Co robi</th></tr>
-<tr><td><span class="lbl">SCOPE</span></td><td>Czego dotyczą zmiany: <span class="lbl">NOTE</span> zaznaczonej nuty, <span class="lbl">ROW</span> wszystkich nut zaznaczonego pada, <span class="lbl">BAR</span> wszystkich nut taktu. Objęte nuty mają limonkową ramkę.</td></tr>
-<tr><td><span class="lbl">NUDGE</span> ◀ ▶</td><td>Przesuwa nuty o drobny krok, najwyżej o pół kratki siatki. Przy jednej nucie pokazuje jej przesunięcie.</td></tr>
-<tr><td><span class="lbl">VEL</span> ◀ ▶</td><td>Siła uderzenia ±10 (1–127).</td></tr>
-<tr><td><span class="lbl">LEN</span></td><td>Długość nut, kolejno 1/32, 1/16, 1/8, 1/4, 1/2.</td></tr>
-<tr><td><span class="lbl">QNT</span></td><td>Wyrównuje nuty do siatki (GRID).</td></tr>
-<tr><td><span class="lbl">BAR</span></td><td><span class="lbl">COPY</span> kopiuje widoczny takt (<span class="lbl">COPIED</span>; stuknięcie jeszcze raz porzuca kopię). Na innym takcie klawisz mówi <span class="lbl">PASTE</span> i zastępuje nuty tego taktu kopią.</td></tr>
-</table>
-
-<h2>Nagrywanie</h2>
-<ul>
-  <li><span class="lbl">REC</span> przy zatrzymaniu: start nagrania (z odliczaniem, jeśli jest włączone). <b>W pierwszym przejściu pętli</b> nowe uderzenia zastępują stare. Gdy pętla wróci na początek, nagrywanie samo przechodzi w dogrywanie (<span class="lbl">DUB</span>): kolejne przejścia dokładają nuty do tego, co już zagrałeś.</li>
-  <li>Nagranie kończysz przyciskiem <span class="lbl">DUB</span> (pętla gra dalej), PLAY albo STOP. <b>Nie kończ go przyciskiem REC</b> po pierwszym przejściu: REC wtedy znowu włącza zastępowanie i następne przejście skasuje to, co nagrałeś.</li>
-  <li>REC w trakcie samego odtwarzania: wejście w nagrywanie (punch-in), z tymi samymi zasadami. <span class="lbl">DUB</span> w trakcie odtwarzania dogrywa bez kasowania; ponowne DUB kończy.</li>
-  <li>Wyrównanie nagrywanych uderzeń ustawiasz w oknie Tempo (<span class="lbl">REC QUANT</span>, <span class="lbl">STRENGTH</span>).</li>
-</ul>
+<h2>Pierwszy rytm</h2>
 <ol class="steps">
-  <li>MODE → Seq. <span class="lbl">BPM</span> → <span class="lbl">LOOP</span> <span class="lbl">2</span>, <span class="lbl">COUNT-IN</span> <span class="lbl">1 BAR</span>, <span class="lbl">Done</span>.</li>
-  <li><span class="lbl">REC</span> → odliczanie → graj na padach.</li>
-  <li>Graj przez jedno przejście pętli; od drugiego dogrywasz kolejne warstwy. Skończ przyciskiem <span class="lbl">DUB</span> albo STOP.</li>
-  <li><span class="lbl">MODE</span> → <span class="lbl">EDIT</span> i popraw pojedyncze nuty w GRID.</li>
+  <li>Wczytaj kit, jeśli CrossPad o to poprosi. Potem w zielonym rzędzie stuknij <span class="lbl">LOOP</span>.</li>
+  <li>W oknie <b>Tempo</b> ustaw tempo, długość pętli (<span class="lbl">LOOP</span>, np. <span class="lbl">2</span>) i odliczanie (<span class="lbl">COUNT-IN</span>: <span class="lbl">1 BAR</span>). Zamknij je przyciskiem <span class="lbl">Done</span>.</li>
+  <li>Naciśnij REC (czerwona kropka u góry). Po odliczeniu graj na padach.</li>
+  <li>Gdy pętla wróci na początek, CrossPad sam przechodzi w dogrywanie. Dodawaj kolejne dźwięki, stare zostają.</li>
+  <li>Skończ przyciskiem <span class="lbl">DUB</span>, wtedy pętla gra dalej, albo PLAY, wtedy się zatrzyma.</li>
 </ol>
 
-<h2>Powtarzanie nut (REP)</h2>
-<p><span class="lbl">REP</span> pokazuje w zielonym rzędzie szybkości: <span class="lbl">OFF</span>, <span class="lbl">1/4</span>, <span class="lbl">1/8</span>, <span class="lbl">1/16</span>, <span class="lbl">1/32</span> oraz ich triole (<span class="lbl">TRIP</span>). Przytrzymany pad gra wtedy w kółko w tym rytmie: w trakcie gry na siatce, przy zatrzymaniu od chwili naciśnięcia. REC i DUB nagrywają powtórzenia. Klawisz ✓ chowa szybkości, wybrana zostaje (klawisz REP ją pokazuje). Poza Sequencerem pady nie powtarzają.</p>
+<h2>Ekran</h2>
+<figure class="shot"><img src="img/sequencer.png" alt=""><figcaption>Sequencer: pasek transportu, zielony rząd, linijka i pusta siatka</figcaption></figure>
+<ul>
+  <li><b><a href="#obsluga">Pasek transportu</a></b>: tempo, REC, DUB, PLAY, metronom.</li>
+  <li><b>Zielony rząd</b>: klawisze Sequencera (niżej).</li>
+  <li><b>Pasek taktów</b>, cienki: z lewej numer sceny (<i>S1</i>), w środku takty pętli, z prawej jej długość. Jaśniejszy takt to ten, który widać. Stuknij takt, żeby go pokazać, a koniec paska, żeby otworzyć <a href="#scena">okno sceny</a>.</li>
+  <li><b>Linijka</b>: z lewej trzy ikonki widoków (GRID, STEP, PAD), dalej miary taktu.</li>
+  <li><b>Nuty</b>: każda kratka z kolorem to jedno uderzenie. Im jaśniejsza, tym mocniejsze.</li>
+</ul>
+
+<h3>Zielony rząd</h3>
+<table>
+<tr><th style="width:20%">Klawisz</th><th>Co robi</th></tr>
+<tr><td><span class="lbl">MODE</span></td><td>Przełącza rząd: <span class="lbl">SEQ</span> do grania albo <span class="lbl">EDIT</span> do poprawiania nut. To nie jest MODE z paska u góry.</td></tr>
+<tr><td><span class="lbl">LOOP</span></td><td>Długość pętli, np. <i>4b</i> to 4 takty. Otwiera okno Tempo.</td></tr>
+<tr><td><span class="lbl">GRID</span></td><td>Gęstość siatki, od <span class="lbl">1/8</span> do <span class="lbl">1/32</span>. T przy liczbie to triole, czyli trzy nuty w miejscu dwóch.</td></tr>
+<tr><td><span class="lbl">SWING</span></td><td>Swing: co druga nuta spóźnia się trochę, więc rytm się kołysze. Otwiera okno Swing.</td></tr>
+<tr><td><span class="lbl">POS</span></td><td>Widoczny takt; stuknięcie pokazuje następny. W trakcie grania <span class="lbl">LIVE</span> znaczy, że ekran idzie za muzyką, a <span class="lbl">FREE</span>, że stoi na wybranym takcie. Przytrzymanie otwiera okno sceny.</td></tr>
+<tr><td><span class="lbl">REP</span></td><td>Powtarzanie nut: trzymany pad gra w kółko w wybranym rytmie, od <span class="lbl">1/4</span> do <span class="lbl">1/32</span>, także w triolach (<span class="lbl">TRIP</span>). Znak ✓ chowa listę i zostawia wybór, <span class="lbl">OFF</span> wyłącza. Nagrywanie zapisuje powtórzenia.</td></tr>
+<tr><td><span class="lbl">M</span> · <span class="lbl">S</span></td><td>Wycisza zaznaczony pad / zostawia tylko jego (solo).</td></tr>
+</table>
+
+<h2>Nagrywanie: REC i DUB</h2>
+<ul>
+  <li><b>REC nagrywa od nowa.</b> W pierwszym przejściu pętli to, co grasz, zastępuje stare nuty. Od drugiego CrossPad już tylko dogrywa i na pasku widać <span class="lbl">DUB</span>.</li>
+  <li><b>DUB dogrywa.</b> Naciśnij go w trakcie grania, żeby dodać dźwięki do pętli, i drugi raz, żeby skończyć.</li>
+</ul>
+<div class="warn"><b>Nie kończ nagrania przyciskiem REC</b>
+Gdy na pasku widać <span class="lbl">DUB</span>, naciśnięcie REC zaczyna nagrywanie od nowa i kolejne przejście skasuje dotychczasowe nuty. Kończ przyciskiem DUB albo PLAY.</div>
+
+<h2>Trzy widoki</h2>
+<table>
+<tr><th style="width:12%">Widok</th><th>Co pokazuje i jak działa</th></tr>
+<tr><td><b>GRID</b></td><td>Wszystkie 16 padów w jednym takcie, pad 1 na dole. Stuknij pustą kratkę, żeby dodać nutę. Stuknij nutę, żeby ją zaznaczyć, i drugi raz, żeby ją usunąć. Stuknięcie nazwy po lewej zaznacza pad.</td></tr>
+<tr><td><b>STEP</b></td><td>Osiem padów i 16 kroków taktu, jak w automacie perkusyjnym. Stuknięcie włącza i wyłącza krok. <i>1-8</i> / <i>9-16</i> na linijce zmienia stronę. Przed nazwą padu są: kropka (wycisza pad), gałka głośności i gałka panoramy. Obie zmieniają pad w kicie, tak jak <a href="#padmix">Pad Mixer</a>.</td></tr>
+<tr><td><b>PAD</b></td><td>Jeden pad z bliska, wygodny dla enkodera: takt w dwóch rzędach, siła każdej nuty jako słupek i wartości zaznaczonej nuty. Pod spodem mała mapa wszystkich padów w całej pętli; stuknij ją, żeby zmienić pad i takt.</td></tr>
+</table>
+<p>Uderzenie w pad zaznacza go i jego najbliższą nutę. <b>Enkoderem:</b> kliknij pole nut (dostanie limonkową ramkę), obrotem przesuwaj kursor po kratkach, kliknięciem dodawaj, zaznaczaj i usuwaj nuty, a przytrzymaniem skończ.</p>
+
+<h2>Poprawianie nut: EDIT</h2>
+<figure class="shot"><img src="img/sequencer_edit.png" alt=""><figcaption>Zielony rząd po przełączeniu MODE na EDIT</figcaption></figure>
+<p>Stuknij <span class="lbl">MODE</span> w zielonym rzędzie, aż pokaże <span class="lbl">EDIT</span>. Zmiany dotyczą widocznego taktu.</p>
+<table class="beside">
+<tr><th style="width:27%">Klawisz</th><th>Co robi</th></tr>
+<tr><td><span class="lbl">SCOPE</span></td><td>Co zmieniasz: zaznaczoną nutę (<span class="lbl">NOTE</span>), wszystkie nuty padu (<span class="lbl">ROW</span>) albo cały takt (<span class="lbl">BAR</span>). Wybrane nuty mają limonkową ramkę.</td></tr>
+<tr><td><span class="lbl">NUDGE</span> ◀ ▶</td><td>Przesuwa nuty odrobinę wcześniej albo później, najwyżej o pół kratki. Przesuniętą nutę oznacza w widoku STEP bursztynowa kropka.</td></tr>
+<tr><td><span class="lbl">VEL</span> ◀ ▶</td><td>Siła uderzenia, o 10 mniej albo więcej (1–127).</td></tr>
+<tr><td><span class="lbl">LEN</span></td><td>Długość nuty, od 1/32 do 1/2.</td></tr>
+<tr><td><span class="lbl">QNT</span></td><td>Kwantyzacja: wyrównuje nuty do siatki.</td></tr>
+<tr><td><span class="lbl">BAR</span></td><td><span class="lbl">COPY</span> kopiuje widoczny takt. Przejdź na inny takt i naciśnij <span class="lbl">PASTE</span>: kopia zastąpi jego nuty.</td></tr>
+</table>
 
 <h2>Okno Tempo</h2>
-<table>
-<tr><th style="width:24%">Wiersz</th><th>Co ustawia</th></tr>
-<tr><td><span class="lbl">BPM</span> · <span class="lbl">TAP</span></td><td>Tempo 20–300: − / +, obrót enkodera na wartości, albo wystukanie <span class="lbl">TAP</span>. Gdy tempo podaje zegar z zewnątrz, okno mówi <span class="lbl">HOST CLOCK</span> i tempa nie da się zmienić.</td></tr>
-<tr><td><span class="lbl">LOOP</span></td><td>Długość sceny: 1, 2, 4 albo 8 taktów.</td></tr>
-<tr><td><span class="lbl">METRONOME</span></td><td><span class="lbl">ON</span> / <span class="lbl">OFF</span>, dźwięk <span class="lbl">CLICK</span> / <span class="lbl">WOOD</span> / <span class="lbl">HAT</span>, głośność <span class="lbl">VOL 50</span> / <span class="lbl">VOL 75</span> / <span class="lbl">VOL 100</span>.</td></tr>
-<tr><td><span class="lbl">COUNT-IN</span></td><td>Odliczanie przed nagraniem: <span class="lbl">OFF</span>, <span class="lbl">1 BAR</span>, <span class="lbl">2 BAR</span>.</td></tr>
-<tr><td><span class="lbl">REC QUANT</span></td><td>Wyrównanie nagrywanych uderzeń: <span class="lbl">OFF</span>, <span class="lbl">1/4</span>, <span class="lbl">1/8</span>, <span class="lbl">1/8T</span>, <span class="lbl">1/16</span>, <span class="lbl">1/16T</span>, <span class="lbl">1/32</span>.</td></tr>
-<tr><td><span class="lbl">STRENGTH</span></td><td>Jak mocno: <span class="lbl">50%</span>, <span class="lbl">75%</span>, <span class="lbl">100%</span> (bez wyrównania nieaktywne).</td></tr>
-</table>
+<figure class="shot"><img src="img/sequencer_tempo.png" alt=""><figcaption>Okno Tempo</figcaption></figure>
+<ul>
+  <li><span class="lbl">BPM</span>: tempo, przyciskami − i + albo enkoderem. Możesz je też wystukać na <span class="lbl">TAP</span>.</li>
+  <li><span class="lbl">LOOP</span>: długość pętli w taktach.</li>
+  <li><span class="lbl">METRONOME</span>: włącznik, brzmienie (<span class="lbl">CLICK</span>, <span class="lbl">WOOD</span>, <span class="lbl">HAT</span>) i głośność.</li>
+  <li><span class="lbl">COUNT-IN</span>: odliczanie przed nagraniem. Dotyczy też nagrywania w Arrange. Na początku jest wyłączone.</li>
+  <li><span class="lbl">REC QUANT</span>: wyrównuje uderzenia już w trakcie nagrywania, do wybranej siatki.</li>
+  <li><span class="lbl">STRENGTH</span>: jak mocno wyrównuje. 100% ustawia nuty równo, 50% przesuwa je w pół drogi i zostawia trochę luzu.</li>
+</ul>
+<p>Napis <span class="lbl">HOST CLOCK</span> znaczy, że tempo podaje inne urządzenie (<a href="#zegar">Zegar MIDI</a>).</p>
 
 <h2>Okno Swing</h2>
 <ul>
-  <li><span class="lbl">AMOUNT</span> 50–75 % (− / +, obrót enkodera), <span class="lbl">STRAIGHT</span> wraca na prosto. <span class="lbl">PRESETS</span>: gotowe stopnie 50, 54, 58, 62, 66, 70, 75, jak w klasycznych samplerach.</li>
-  <li><span class="lbl">SWING ON</span>: swing ósemek, szesnastek albo trzydziestodwójek (<span class="lbl">1/8</span>, <span class="lbl">1/16</span>, <span class="lbl">1/32</span>).</li>
-  <li><span class="lbl">APPLY TO</span>: <span class="lbl">ALL PADS</span> albo <span class="lbl">THIS PAD</span> (tylko zaznaczony pad). <span class="lbl">GROOVE</span> pokazuje, jak swing przesuwa nuty.</li>
-  <li>Swing należy do sceny (w utworze: do ścieżki); wyłączony przywraca nuty na prosto.</li>
+  <li><span class="lbl">AMOUNT</span>: ile swingu, 50–75%. 50% to prosto, 66% to rytm triolowy. <span class="lbl">STRAIGHT</span> wraca na prosto, <span class="lbl">PRESETS</span> to gotowe stopnie.</li>
+  <li><span class="lbl">SWING ON</span>: które nuty się kołyszą: ósemki, szesnastki albo trzydziestodwójki.</li>
+  <li><span class="lbl">APPLY TO</span>: wszystkie pady czy tylko zaznaczony. <span class="lbl">GROOVE</span> pokazuje, jak przesuną się nuty.</li>
 </ul>
+<p>Każda scena ma własny swing. Po wyłączeniu nuty wracają na swoje miejsca.</p>
 
-<h2>Okno sceny</h2>
-<p>Otwierasz je stuknięciem końca paska taktów albo przytrzymaniem <span class="lbl">POS</span>. U góry napis <span class="lbl">SCENE</span> i <span class="lbl">Done</span>.</p>
+<h2 id="scena">Okno sceny</h2>
+<p>Otwierasz je stuknięciem końca paska taktów albo przytrzymaniem <span class="lbl">POS</span>.</p>
 <table>
 <tr><th style="width:24%">Klawisz</th><th>Co robi</th></tr>
-<tr><td>◀ <span class="lbl">Seq n/m</span> ▶</td><td>Poprzednia / następna scena. Zmiana czeka do końca pętli; do tego czasu napis jest bursztynowy, np. „Seq 1&gt;2”.</td></tr>
-<tr><td><span class="lbl">+ ADD</span> · <span class="lbl">− DEL</span></td><td>Nowa pusta scena / usunięcie bieżącej (ostatniej nie można).</td></tr>
-<tr><td><span class="lbl">x2</span> · <span class="lbl">/2</span></td><td>Podwaja scenę (kopiuje nuty na drugą połowę; nie ponad 8 taktów i 192 nuty) / zostawia jej pierwszą połowę.</td></tr>
-<tr><td><span class="lbl">ERASE</span></td><td>Trzymaj i uderzaj w pady: każdy uderzony pad traci wszystkie swoje nuty w scenie.</td></tr>
-<tr><td><span class="lbl">CLEAR</span></td><td>Pierwsze naciśnięcie zmienia napis na <span class="lbl">SURE?</span>, drugie w ciągu 3 s czyści nuty sceny. Długość i swing zostają.</td></tr>
-<tr><td><span class="lbl">KIT</span></td><td>Czym grają pady: kit albo instrument zapisany w Pitch Play (okno <i>What the pads record</i>).</td></tr>
-<tr><td><span class="lbl">SYNC</span></td><td>Start razem z utworem w Arrange.</td></tr>
-<tr><td><span class="lbl">16 LEVELS</span></td><td>Kolejne naciśnięcia: <span class="lbl">16 VEL</span> (ostatnio uderzony pad w 16 głośnościach), <span class="lbl">16 PITCH</span> (w 16 półtonach), wyłączone. Tylko gdy pady grają kitem.</td></tr>
-<tr><td><span class="lbl">◀ ARR</span></td><td>Przejście do Arrange.</td></tr>
-<tr><td><span class="lbl">EDIT ▶</span></td><td>Otwiera Sampler (kit) albo Pitch Play (instrument), żeby zmienić brzmienie padów.</td></tr>
-<tr><td><span class="lbl">BOUNCE</span></td><td>Zgrywa scenę do pliku WAV i kładzie go na wybranej ścieżce w Arrange (pyta: <i>on which track?</i>). Potrzebna karta SD.</td></tr>
-<tr><td><span class="lbl">PRE</span></td><td>Odliczanie przed nagraniem, kolejno: brak, 1 takt, 2 takty (to samo co COUNT-IN w oknie Tempo).</td></tr>
+<tr><td>◀ <span class="lbl">Seq n/m</span> ▶</td><td>Wybór sceny. W trakcie grania zmiana czeka na koniec pętli, wtedy widać np. „Seq 1&gt;2”.</td></tr>
+<tr><td><span class="lbl">+ ADD</span> · <span class="lbl">− DEL</span></td><td>Dodaje pustą scenę / usuwa bieżącą. Ostatniej nie da się usunąć.</td></tr>
+<tr><td><span class="lbl">x2</span> · <span class="lbl">/2</span></td><td>Podwaja pętlę, powtarzając nuty / zostawia jej pierwszą połowę. Nie działa w trakcie nagrywania.</td></tr>
+<tr><td><span class="lbl">ERASE</span></td><td>Trzymaj i uderz w pad: znikną wszystkie jego nuty w scenie.</td></tr>
+<tr><td><span class="lbl">CLEAR</span></td><td>Usuwa wszystkie nuty sceny. Naciśnij dwa razy (<span class="lbl">SURE?</span>).</td></tr>
+<tr><td><span class="lbl">KIT</span></td><td>Czym grają pady: wczytanym kitem albo instrumentem z Pitch Play. Z instrumentem pady grają nuty, a <span class="lbl">16 LEVELS</span> nie działa.</td></tr>
+<tr><td><span class="lbl">SYNC</span> · <span class="lbl">16 LEVELS</span></td><td>Pętla startuje razem z utworem w Arrange · ostatni pad w 16 głośnościach albo wysokościach, <a href="#levels">jak w Samplerze</a>.</td></tr>
+<tr><td><span class="lbl">◀ ARR</span> · <span class="lbl">EDIT ▶</span></td><td>Przejście do Arrange / do Samplera albo Pitch Play, żeby zmienić brzmienie padów.</td></tr>
+<tr><td><span class="lbl">BOUNCE</span></td><td>Zgrywa scenę do pliku dźwiękowego i kładzie go na wybranej ścieżce w Arrange. <span class="lbl">PRE</span> obok to odliczanie, jak <span class="lbl">COUNT-IN</span>.</td></tr>
 </table>
 
-<h2>Scena jako blok utworu</h2>
-<p>Gdy otwarty utwór ma uzbrojoną (<span class="lbl">ARM</span>) ścieżkę kitu, Sequencer pracuje na tej ścieżce: otwarty z MODE pokazuje blok pod kursorem utworu, a z Arrange (<span class="lbl">CLIP EDIT</span>) wybrany blok. Okno sceny ma wtedy napis <span class="lbl">TRACK</span> i nazwę „T<i>ścieżka</i> B<i>takt</i>”, gdzie takt to ten, od którego zaczyna się blok (np. <span class="lbl">T1 B1</span>); edytujesz tylko ten blok, a zmiany wracają od razu do utworu. Zmiana sceny, <span class="lbl">+ ADD</span>, <span class="lbl">− DEL</span> i <span class="lbl">LOOP</span> nic wtedy nie robią, a <span class="lbl">BOUNCE</span> odsyła do Arrange. Gdy utwór gra, CLIP EDIT go nie zatrzymuje: PLAY i STOP sterują utworem, a odtwarzanie i POS pokazują jego miejsce w bloku.</p>
-<p class="small">Limity: 8 scen, do 8 taktów i 192 nut na scenę, tempo 20–300 BPM. Sceny zapisują się razem z utworem na karcie.</p>
+<h2>Gdy otwarty jest utwór</h2>
+<p>Jeśli w <a href="#arrange">Arrange</a> uzbrojona jest ścieżka kitu, Sequencer pokazuje blok tej ścieżki zamiast sceny. Na pasku taktów widać wtedy <i>T1</i> (ścieżka 1), a okno sceny nazywa się <span class="lbl">TRACK</span>. PLAY steruje wtedy całym utworem, a sceny i długości nie zmienisz.</p>
+<p class="small">Limity: 8 scen, 8 taktów i 192 nuty na scenę. Sceny zapisują się na karcie razem z utworem.</p>
 </section>
