@@ -1,0 +1,57 @@
+<section class="chapter">
+<h1 id="komputer">CrossPad and the computer</h1>
+
+<h2>Two USB modes</h2>
+<p>The main USB socket works in one of two modes. You choose it in Setup › USB › <span class="lbl">Mode</span>. On a change, CrossPad leaves the computer for a moment and comes back.</p>
+<table>
+<tr><th style="width:26%">Mode</th><th>What the computer sees</th></tr>
+<tr><td><b>MIDI + Audio</b> (at first)</td><td>A sound card, <b>“Crosspad Audio”</b>, and a MIDI device that passes on the notes from the pads. No drivers needed on macOS, Linux or Windows 10/11.</td></tr>
+<tr><td><b>MIDI + Serial</b></td><td>A MIDI device and a connection for tools that send files and updates. There is no sound card then.</td></tr>
+</table>
+<div class="tip"><b>CrossPad asks “USB serial mode?”</b>
+A program on the computer wants MIDI + Serial mode. Choose <span class="lbl">Allow</span> only if it is your computer and you know the program. If not, choose <span class="lbl">Deny</span>. With no answer, CrossPad refuses after 30 seconds.</div>
+
+<h2 id="slyszekomputer">Hearing the computer in CrossPad</h2>
+<p>For example, online music you want to play along to on the pads.</p>
+<ol class="steps">
+  <li>Plug the cable into the <b>main socket on the top side</b>. The USB mode must be <b>MIDI + Audio</b>, as it is at first.</li>
+  <li>In the sound settings of the <b>computer</b>, choose “Crosspad Audio” as the speakers, that is, the output device. A music program may have its own output setting: choose the same there.</li>
+  <li>You hear the sound at once in the headphones, the speakers and on the line output. Change its volume with the USB in bar in the Mixer, on the <span class="lbl">IN</span> tab.</li>
+</ol>
+
+<h2 id="nagrywakomputer">The computer records CrossPad</h2>
+<ol class="steps">
+  <li>Set the <b>MIDI + Audio</b> mode and connect CrossPad by its main socket.</li>
+  <li>In the program on the computer, choose “Crosspad Audio” as the input, that is, the recording source.</li>
+  <li>On CrossPad, open Mixer › <a href="#route">ROUTE</a> and in the <b>USB</b> column raise what the computer should record: pads (Sampler), microphone, song.</li>
+  <li>Too quiet? Raise Setup › USB › <span class="lbl">DAW Output dB</span>.</li>
+</ol>
+
+<h2 id="usbdysk">The SD card as a drive on the computer</h2>
+<p>Move kits, recordings and songs without taking the card out. CrossPad cannot play meanwhile.</p>
+<ol class="steps">
+  <li>Setup › USB › <span class="lbl">SD card as USB drive</span> › <span class="lbl">Start</span>, then <span class="lbl">Restart</span>.</li>
+  <li>Wait until the card shows up on the computer as a drive, and copy the files.</li>
+  <li><b>Eject the drive on the computer.</b> CrossPad shows <i>Ejected - safe to exit</i>.</li>
+  <li>Press <span class="lbl">Exit and restart</span>.</li>
+</ol>
+<p>If you leave while files are being copied, CrossPad asks if you are sure. Choose <span class="lbl">Wait</span> so that the files are not damaged. After a normal off and on, CrossPad starts as usual. The folders are described in the chapter <a href="#pliki">The microSD card and files</a>.</p>
+
+<h2>The second USB socket</h2>
+<p>Connected to a computer, it gives a separate MIDI connection called “CrossPad MIDI+Serial”. It does not carry sound.</p>
+
+<h2>Mouse, keyboard and controllers (board 2.1)</h2>
+<p>A CrossPad with board 2.1 (<a href="#ladowanie">how to check</a>) takes USB devices. The battery does not power them: the <b>other</b> socket needs a 5 V charger or a computer.</p>
+<table>
+<tr><th style="width:34%">Device in the socket</th><th>What works</th></tr>
+<tr><td><b>second</b>, power in the main one</td><td>Mouse, computer keyboard, MIDI keyboard or controller, a second CrossPad, a hub with a mouse and a keyboard.</td></tr>
+<tr><td><b>main</b>, power in the second one</td><td>The same except the second CrossPad, plus a USB sound card.</td></tr>
+</table>
+<ul>
+  <li>A <b>mouse</b> shows a pointer. The left button works like your finger, the wheel like the encoder (pressing it too), and the right button goes back.</li>
+  <li>A <b>computer keyboard</b> types into text fields. Elsewhere the arrows work like turning the encoder, Enter like a click, and Esc goes back. The keys <b>1–4, Q–R, A–F, Z–V</b> are the 16 pads in the same layout: Z is pad 1 and 4 is pad 16.</li>
+  <li>A <b>MIDI controller</b> plays CrossPad. In the second socket it also gets the <a href="#zegar">tempo</a> from CrossPad.</li>
+  <li>A <b>second CrossPad</b> plays at the same tempo. A tempo change, PLAY and STOP on one work on both.</li>
+  <li>A <b>sound card</b>: its input is the USB channel in the Mixer, and its output plays what you send to the USB column in ROUTE. The computer cannot see CrossPad through this socket then.</li>
+</ul>
+</section>

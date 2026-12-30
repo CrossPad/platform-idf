@@ -1,0 +1,63 @@
+<section class="chapter">
+<h1 id="song">Song: the parts of a song on the pads</h1>
+<p><b>MODE → pad 3 “Song”.</b> A song has parts: intro, verse, chorus. In CrossPad a part is a <b>sequence</b>. Each one has its own pad. You can start them live, or put them in order, with repeats, and play the whole song.</p>
+<p>Song and <a href="#arrange">Arrange</a> open the same song. Song shows its parts. Arrange shows what plays inside one of them: tracks and recordings.</p>
+
+<h2>From an empty song to a finished one</h2>
+<ol class="steps">
+  <li>Open Song and press <span class="lbl">+ NEW</span>.</li>
+  <li>Tap an empty tile. This makes <span class="lbl">SEQ 1</span>, 8 bars long. Change the length in <span class="lbl">EDIT</span> › <span class="lbl">LENGTH</span>.</li>
+  <li>Press <span class="lbl">OPEN</span>. Add a track and record it, as the <a href="#arrange">Arrange</a> chapter describes.</li>
+  <li>Go back with the <span class="lbl">SEQS</span> button, tap the next empty tile and record the next part.</li>
+  <li>Play the parts from the pads. Or press <span class="lbl">SONG</span>, hit the pads in song order, then press PLAY.</li>
+</ol>
+
+<h2>The list of songs</h2>
+<p>Song and Arrange start with the <b>Songs</b> list. The open song is marked <span class="lbl">OPEN</span>. Click it to see its parts, or click another one to open it. No need to save: a song saves itself. “Back” on this list closes the app and stops the music.</p>
+
+<h2>The SEQS screen: parts on the pads</h2>
+<figure class="shot"><img src="img/song.png" alt=""><figcaption>SEQS: five parts of a song on pads 1–5</figcaption></figure>
+<p>Sixteen tiles are laid out like the pads. A tile shows number, length in bars, name, and a dot for each track playing in this part. The playing part has full colour and a progress bar. A part waiting to start says <span class="lbl">NEXT</span>.</p>
+<table>
+<tr><th style="width:22%">Button</th><th>What it does</th></tr>
+<tr><td><span class="lbl">OPEN</span></td><td>Opens the selected part in Arrange. A second tap on the tile or a click of the encoder does the same.</td></tr>
+<tr><td><span class="lbl">EDIT</span></td><td>Settings of the part (below).</td></tr>
+<tr><td><span class="lbl">Q · …</span></td><td>When the selected part starts after you hit its pad: at once (<span class="lbl">NOW</span>), on the next beat (<span class="lbl">BEAT</span>), on the next bar (<span class="lbl">1 BAR</span>) or when the playing one ends (<span class="lbl">END</span>).</td></tr>
+<tr><td><span class="lbl">SONG</span></td><td>The plan of the song (below).</td></tr>
+</table>
+
+<h3>What the pads do</h3>
+<p>On this screen the pads do not play sounds. They start parts. They react when you let go of the pad.</p>
+<ul>
+  <li><b>A pad with a part</b> starts it. If something is already playing, the new part waits for the moment set in <span class="lbl">Q</span> and blinks amber. A second hit cancels the start.</li>
+  <li><b>An empty pad</b> makes a new part.</li>
+  <li><b>Copying:</b> hold a pad with a part and hit another one. If that one is taken, CrossPad asks <span class="lbl">REPLACE?</span>; hit it once more to replace it.</li>
+</ul>
+
+<h2>EDIT: settings of a part</h2>
+<table>
+<tr><th style="width:22%">Field</th><th>What it sets</th></tr>
+<tr><td><span class="lbl">NAME</span></td><td>The name, up to 11 characters.</td></tr>
+<tr><td><span class="lbl">LENGTH</span></td><td>The length, 1–64 bars. The encoder changes it by one bar, a tap jumps to 16, 32, 64, 1, 2, 4, 8. If you shorten a part, what does not fit stops playing, but comes back when you make it longer.</td></tr>
+<tr><td><span class="lbl">COLOR</span></td><td>The colour of the tile and the pad.</td></tr>
+<tr><td><span class="lbl">PAD</span></td><td>Moves the part to the next pad. If that one is taken, the two swap places.</td></tr>
+<tr><td><span class="lbl">LAUNCH</span></td><td>The moment of the start, the same as the <span class="lbl">Q</span> button.</td></tr>
+<tr><td><span class="lbl">THEN</span></td><td>What happens after the part ends: it repeats (<span class="lbl">LOOP</span>), the next one plays (<span class="lbl">NEXT</span>) or silence (<span class="lbl">STOP</span>).</td></tr>
+</table>
+<p><span class="lbl">DUP</span> copies the part to the next free pad. <span class="lbl">CLEAR</span> removes it from the song, with its recordings; press twice. <span class="lbl">DONE</span> goes back to SEQS.</p>
+
+<h2>SONG: the plan of the song</h2>
+<p>The plan is a list of parts in the order they play. You build it with the pads:</p>
+<ul>
+  <li><b>Hit a pad</b> to put its part below the selected row. Hit the same pad again to add a repeat.</li>
+  <li>A number on a row, e.g. <span class="lbl">x2</span>, means repeats (1–16). Tap it to add one.</li>
+  <li><span class="lbl">▲</span> and <span class="lbl">▼</span> move a row, <span class="lbl">DEL</span> removes it, <span class="lbl">SEQS</span> goes back to the parts.</li>
+  <li>PLAY plays from the selected row to the end of the plan. A click of the encoder on a row does the same.</li>
+  <li>The bar at the top shows the whole plan and where you are. Tap it to jump there.</li>
+</ul>
+<p>A part removed from the song stays in the plan as a grey row and plays silence of the same length.</p>
+
+<h2>Inside a part</h2>
+<p><span class="lbl">OPEN</span> shows only this one part in Arrange, from its bar 1, and plays it over and over. At the bottom of the screen are the buttons <span class="lbl">◀</span> and <span class="lbl">▶</span> (neighbouring parts), the name of the part (opens its settings) and <span class="lbl">SEQS</span> (go back). “Back” goes up one level: tracks → SEQS → list of songs → exit.</p>
+<p class="small">Limits: 16 parts of 1–64 bars each, 64 rows in the plan. A song export saves the parts in their order on the timeline, not the SONG plan. A song made before v1.2.0 opens as one part named <b>SONG</b> and plays as before.</p>
+</section>

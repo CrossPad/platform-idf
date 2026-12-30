@@ -1,0 +1,47 @@
+<section class="chapter">
+<h1 id="kity">Kits and the kit browser</h1>
+<p>A <b>kit</b> is a set of 16 sounds, one for each pad, together with the settings of each pad. Kits are on the microSD card. You open the browser with <b>MODE → pad 13 “Kits”</b> or by tapping the kit name in Sampler. When no kit is loaded, Sampler and Seq open it by themselves.</p>
+
+<h2>The screen</h2>
+<figure class="shot"><img src="img/kitselector.png" alt=""><figcaption>Kit browser: lists on the left, kits on the right</figcaption></figure>
+<ul>
+  <li><b>At the top</b> you see details of the selected item: how many pads have a sound (<span class="lbl">PADS</span>), the tempo and the author (<span class="lbl">BY</span>). <span class="lbl">LOADED</span> means this kit is already loaded.</li>
+  <li><b>On the left</b> are the lists, <b>on the right</b> what is in them. A green line marks what is loaded: next to the kit and next to the list it is in.</li>
+  <li><b>At the bottom</b> are two buttons. The first one loads, and its label says what will happen: <span class="lbl">LOAD</span>, <span class="lbl">+ MAKE</span> (create), <span class="lbl">OPEN</span>. <span class="lbl">EDIT</span> shows the kit card.</li>
+</ul>
+
+<table>
+<tr><th style="width:16%">List</th><th>What is in it</th></tr>
+<tr><td><span class="lbl">PERF</span></td><td>From <i>performance</i>, playing live: kits with short and long samples. First comes <span class="lbl">+ NEW KIT</span>, a new, empty kit.</td></tr>
+<tr><td><span class="lbl">DRUMS</span></td><td>Drum kits: short hits. First comes <span class="lbl">+ NEW DRUMS</span>.</td></tr>
+<tr><td><span class="lbl">SLICE</span></td><td>One recording cut onto pads in <a href="#slicer">Slicer</a>.</td></tr>
+<tr><td><span class="lbl">PITCH</span></td><td>Instruments from <a href="#pitchplay">Pitch</a>, in groups, and melodic kits.</td></tr>
+<tr><td><span class="lbl">SONGS</span></td><td>Your songs. A loaded song opens in <a href="#arrange">Arrange</a>'s song list: click it again to see its parts.</td></tr>
+<tr><td><span class="lbl">USER</span></td><td>Recordings from Record (they open in Slicer) and your older kits.</td></tr>
+</table>
+
+<h2>Listening and loading</h2>
+<ul>
+  <li><b>The pads play the selected kit</b> before you load it. If you stay on a kit for a moment, its first sound plays by itself.</li>
+  <li><b>With a finger:</b> tap a kit to select it, tap again to load it. Tap a list on the left to change lists.</li>
+  <li><b>With the encoder:</b> turn to move through the kits, click to load. <b>Hold</b> to go to the lists on the left: turning changes the list, and after the last one come the buttons at the bottom. A click on a list goes back to the kits.</li>
+  <li>After loading you land in Sampler; an instrument opens Pitch. If the browser opened on the way to another app, such as Seq, you go there.</li>
+</ul>
+
+<h2>Your own kit from scratch</h2>
+<p>Start with <span class="lbl">+ NEW KIT</span> (on the <span class="lbl">DRUMS</span> list: <span class="lbl">+ NEW DRUMS</span>), load it, and in Sampler give each pad a file or a recording. Step by step: <a href="#glos">Record your voice on a pad</a>. You name the kit on the EDIT card.</p>
+
+<h2>The EDIT card</h2>
+<figure class="shot"><img src="img/kit_card.png" alt=""><figcaption>Top of the card; FOLDER and LOAD are further down</figcaption></figure>
+<p>The card shows everything about the selected item:</p>
+<ul>
+  <li><span class="lbl">NAME</span>, <span class="lbl">BY</span> (author), <span class="lbl">NOTE</span> (description), <span class="lbl">BPM</span> (tempo). In your own kits, tap a field to change it; it saves at once (✓ on the keyboard confirms). In factory kits the fields are read-only.</li>
+  <li><span class="lbl">PADS</span> how many pads have a sound, <span class="lbl">MADE</span> version and date, <span class="lbl">FOLDER</span> place on the card.</li>
+  <li><span class="lbl">delete this kit</span> removes your own kit from the card. Press twice. The playing kit cannot be deleted.</li>
+  <li>The button at the bottom loads the item or opens it in the right app, <span class="lbl">DONE</span> closes the card.</li>
+</ul>
+<p>An instrument, a song and a recording have shorter cards: <span class="lbl">STATE</span> says whether they are in use now, and you listen to recordings with <span class="lbl">PLAY</span>.</p>
+
+<div class="tip" id="konwersja"><b>The question about converting a kit</b>
+Digital sound is made of thousands of measurements a second; their number is the <b>sample rate</b>. A kit's rate may differ from CrossPad's (Setup › Audio › <span class="lbl">Sample Rate</span>). It still plays, but when you open it in Sampler, CrossPad asks whether to convert its samples for good. <span class="lbl">Convert</span> converts them (with a progress display, <span class="lbl">Stop</span> interrupts), <span class="lbl">Not now</span> puts the question off, <span class="lbl">Never</span> stops asking for this kit.</div>
+</section>

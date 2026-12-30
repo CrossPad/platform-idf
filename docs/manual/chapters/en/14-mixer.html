@@ -1,0 +1,56 @@
+<section class="chapter">
+<h1 id="mixer">Mixer: what plays, where and how loud</h1>
+<p><b>MODE → pad 11 “Mixer”.</b> Set each source’s volume and where it goes: headphones and speakers, line output, computer. Changes are heard at once and saved by themselves.</p>
+
+<h2>How to move around</h2>
+<figure class="shot"><img src="img/mixer.png" alt=""><figcaption>The SOURCES tab: a strip for each source</figcaption></figure>
+<ul>
+  <li>Each <b>strip</b> has a name, a slider with a meter, and buttons: <span class="lbl">M</span> mutes, <span class="lbl">S</span> (solo) leaves only this strip. Scroll sideways to see the other strips.</li>
+  <li>Move a slider with your finger or the encoder: <a href="#wartosci">click, turn, click</a>.</li>
+  <li><b>Tapping the name</b> opens a window with the settings of that strip.</li>
+  <li><span class="lbl">LEVEL</span> and <span class="lbl">PAN</span> at the bottom change what the sliders show: volume or <b>pan</b>, the left–right position. <span class="lbl">RESET</span> resets the selected strip.</li>
+</ul>
+<table>
+<tr><th style="width:18%">Tab</th><th>What is in it</th></tr>
+<tr><td><span class="lbl">IN</span></td><td>Outside sound: sound from the computer (USB in), the microphones, Line 1/2 and Line 3/4.</td></tr>
+<tr><td><span class="lbl">SOURCES</span></td><td>CrossPad’s own sound: Sampler, Pitched (Pitch), Click (metronome), Song (the song from Arrange), Preview (listening in the browsers).</td></tr>
+<tr><td><span class="lbl">OUT</span></td><td>Output volumes: Speakers, Phones, Line out and USB. <span class="lbl">LIM</span> lights up when it is too loud and CrossPad turns the peaks down by itself. There is no pan here.</td></tr>
+<tr><td><span class="lbl">ROUTE</span></td><td>A table: what goes to which output and how loud.</td></tr>
+<tr><td><span class="lbl">PRESETS</span></td><td>Saved setups of the whole Mixer, ready-made and yours.</td></tr>
+</table>
+
+<h2 id="para">Inputs</h2>
+<figure class="shot"><img src="img/mixer_in.png" alt=""><figcaption>The IN tab, the input pair in the lower right corner</figcaption></figure>
+<p><b>Two of the three</b> inputs work at a time. The <span class="lbl">PAIR</span> button switches pairs: <span class="lbl">Mic + 1/2</span> (at first), <span class="lbl">Mic + 3/4</span>, <span class="lbl">1/2 + 3/4</span>. The third input is dimmed and marked “not in pair”, but it remembers its settings.</p>
+<p><span class="lbl">MON</span> turns on <b>monitoring</b>: you hear this input in the headphones and on the outputs. In the input window you set:</p>
+<table>
+<tr><th style="width:24%">Item</th><th>What it does</th></tr>
+<tr><td>Gain</td><td>How much the signal is boosted before use. Mic 0…+48 dB (at first +24), Line −24…+24 dB (at first 0).</td></tr>
+<tr><td>Monitor</td><td>Where you hear the input: nowhere, in the headphones (1/2), on the line output (3/4) or both.</td></tr>
+<tr><td>Pan and list of outputs</td><td>Left–right, and the same as a row in ROUTE: how much of this sound goes to each output.</td></tr>
+<tr><td>Sidechain</td><td>One source turns another down for a moment, e.g. the bass drum turns down the melody on every hit. You know this “pumping” from club music. Mark the source in charge <b>key</b>, the one giving way <b>duck</b>. Other sliders set the trigger level, strength and return speed. Also in source windows on the SOURCES tab.</td></tr>
+</table>
+
+<h2 id="route">ROUTE: what goes where</h2>
+<figure class="shot"><img src="img/mixer_route.png" alt=""><figcaption>The ROUTE tab: a row is a source, a column is an output</figcaption></figure>
+<p>Find the row of the source and the column of the output. The cell holds a level or “off”, which means nothing. <i>3 outs</i> under a name is the number of outputs used. <b>The computer records exactly what you send to the USB column.</b></p>
+<ul>
+  <li><span class="lbl">CLEAR</span> turns off everything in the selected row.</li>
+  <li><span class="lbl">RESET</span> sends all sources, the microphones too, to the headphones, speakers and line output, and nothing to USB.</li>
+</ul>
+<div class="warn"><b>Squealing, or feedback</b>
+The microphones are right next to the speakers. When the speakers play what the microphones hear, you get a squeal. Turn off the speakers, or <span class="lbl">MON</span> on Mic. It mostly happens after pressing <span class="lbl">RESET</span> in ROUTE.</div>
+
+<h2>Outputs</h2>
+<p>Tap the name of an output to open the <b>equaliser</b>, the tone control: low, middle and high tones, each ±12 dB (dB is a unit of loudness, 0 means “no change”). <span class="lbl">FLAT</span> sets them all to zero. The speakers and headphones share one equaliser, Line out has its own, and USB has none.</p>
+
+<h2>Presets: three ready-made, three of your own</h2>
+<ul>
+  <li><span class="lbl">STREAM</span>: the pads, the song and the inputs go to the computer, e.g. for a live stream.</li>
+  <li><span class="lbl">BEATS</span>: you hear everything, only the pads go to the computer, the inputs are off.</li>
+  <li><span class="lbl">SAMPLING</span>: for recording samples, without the metronome.</li>
+</ul>
+<p><span class="lbl">LOAD</span> loads a preset, <span class="lbl">UNDO</span> goes back to how it was before. <span class="lbl">SAVE AS</span> saves the current settings in the place you choose, even over a ready-made one. Presets need the SD card.</p>
+
+<p>The recipe <a href="#gitara">A guitar into CrossPad</a> shows how to connect and hear a guitar or a synthesiser. How to record the microphone on a computer: <a href="#nagrywakomputer">The computer records CrossPad</a>.</p>
+</section>

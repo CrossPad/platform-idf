@@ -1,0 +1,72 @@
+<section class="chapter">
+<h1 id="sampler">Sampler: playing a kit</h1>
+<p><b>MODE → pad 1 “Sampler”.</b> Sampler plays the loaded kit on the pads. Here you also change each pad: pick a file, trim it, tune it or record onto it.</p>
+
+<h2>Main screen</h2>
+<figure class="shot"><img src="img/sampler.png" alt=""><figcaption>Sampler with a kit loaded</figcaption></figure>
+<ul>
+  <li><b>At the top:</b> <span class="lbl">PAD n</span>, the pad you hit last, the kit name (tap it to open the kit browser) and <span class="lbl">TR</span>, which retunes the whole kit from −12 to +12 semitones (a <b>semitone</b> is the step between neighbouring piano keys, 12 semitones are an octave). Melodic kits have no TR; you tune them in Pitch.</li>
+  <li><b>On the left:</b> the pads in the kit's colours; you can tap them too. The letter <span class="lbl">H</span> means HOLD mode, arrows mean LOOP (table below).</li>
+  <li><b>On the right:</b> the file name, a picture of the sound of the last pad, the time and a level meter. Tap <span class="lbl">FILE</span> or the picture to change the view: the file, the live waveform, the loudness history or the spectrum, a chart from low to high tones.</li>
+</ul>
+<table>
+<tr><th style="width:24%">Bottom button</th><th>What it does</th></tr>
+<tr><td><span class="lbl">FULL LEVEL</span></td><td>Every hit plays at full strength, even a light one.</td></tr>
+<tr><td id="levels"><span class="lbl">16 LEVELS</span></td><td>Spreads the sound you hit last over all the pads. First press: 16 volumes, from quiet on pad 1 to loud on pad 16. Second: 16 pitches, each pad a semitone above the one before. Third turns it off.</td></tr>
+<tr><td><span class="lbl">EDIT &gt;</span></td><td>Pad editor (below). In a melodic kit it opens the instrument editor, as in <a href="#strefy">Pitch</a>.</td></tr>
+</table>
+
+<h2>Pad editor</h2>
+<p>The editor shows the pad you hit last. Hit another and the editor moves to it, keeping the same setting selected: a quick way to set volumes across a kit. Change values and markers as everywhere (<a href="#wartosci">How to change a value</a>). The arrow in the top left corner returns to the main screen.</p>
+<table>
+<tr><th style="width:24%">Button</th><th>What it does</th></tr>
+<tr><td><span class="lbl">PAD n</span></td><td>Pad colour.</td></tr>
+<tr><td>file name</td><td>Chooses a sample from the card. On an empty pad, or after a hold on a used one, CrossPad asks what the pad should play: <span class="lbl">A sample</span> (a file) or <span class="lbl">The drum synth</span> (<a href="#synt">drum synthesiser</a>).</td></tr>
+<tr><td><span class="lbl">REC MODE</span></td><td>Recording onto a pad (<a href="#recmode">below</a>).</td></tr>
+<tr><td><span class="lbl">REV</span></td><td>Plays the sound backwards.</td></tr>
+<tr><td><span class="lbl">1-SHOT</span> / <span class="lbl">HOLD</span> / <span class="lbl">LOOP</span></td><td>Play mode: once to the end / while you hold the pad / round and round.</td></tr>
+<tr><td>copy icon</td><td>Copies the pad with everything: press it, hit the target pad, confirm with <span class="lbl">Copy</span>. <span class="lbl">Keep it</span> leaves that pad as it was.</td></tr>
+<tr><td><span class="lbl">VOL</span> · <span class="lbl">PAN</span></td><td>Volume (0–127) and pan, the place between the left and right speaker: L, C (centre), R.</td></tr>
+<tr><td><span class="lbl">PITCH</span></td><td>Pitch, from −12 to +12 semitones. As on a turntable: higher also means shorter.</td></tr>
+<tr><td><span class="lbl">HP</span> · <span class="lbl">LP</span></td><td>Filters. HP cuts low tones, LP high ones. The end position, <span class="lbl">OFF</span>, turns a filter off.</td></tr>
+<tr><td><span class="lbl">CHOKE</span></td><td>Choke group, 1–7. A pad silences the other pads of its group: for example, a closed hi-hat cuts off the open one.</td></tr>
+<tr><td><span class="lbl">START</span> · <span class="lbl">END</span></td><td>Where the file starts and stops playing. On the picture, the green line is the start, the red one the end, the white one shows what you hear now.</td></tr>
+<tr><td>▶ · loop</td><td>Plays the trimmed part: once or round and round.</td></tr>
+<tr><td><span class="lbl">FULL</span></td><td>Undoes the trim, the pad plays the whole file.</td></tr>
+<tr><td><span class="lbl">NORM</span></td><td>Raises a quiet sample to the maximum. A copy of the file is made, the original stays.</td></tr>
+<tr><td><span class="lbl">DEL</span></td><td>Takes the sound off the pad (press twice). The file stays on the card.</td></tr>
+</table>
+<p>Filters and REV need processing. You then see a <span class="lbl">PROCESSING n%</span> box, and CrossPad saves the processed copy next to the sample. The line under the picture gives the file, its length and hints.</p>
+
+<h2 id="recmode">Recording straight onto a pad</h2>
+<p>The recipe <a href="#glos">Record your voice on a pad</a> goes step by step, up to saving the kit. Also:</p>
+<ul>
+  <li>The <b>source</b> is the microphone or whatever you chose last in <a href="#recorder">Record</a>: a line input, the computer or the pads. Just choose it there and leave.</li>
+  <li>While <span class="lbl">REC MODE</span> is on, the pads glow red and do not play. Each hold of a pad records onto it afresh.</li>
+  <li>With the <span class="lbl">PADS</span> source you record what CrossPad itself plays, such as a filtered or retuned sound.</li>
+</ul>
+
+<h2>Saving a kit</h2>
+<p>You hear changes at once, but the card gets them only when you save. Leave Sampler with the <b>power button</b>: the <b>Unsaved changes</b> window shows which pads have changed.</p>
+<p><span class="lbl">Save</span> saves the kit and closes Sampler, <span class="lbl">Discard</span> drops the changes, <span class="lbl">Cancel</span> goes back to playing.</p>
+<p>With no changes, “back” goes to the kit browser, and the next one closes the app.</p>
+<div class="warn"><b>Save first, then change kits</b>
+Loading another kit from the browser drops unsaved changes without asking.</div>
+
+<h2 id="synt">Drum synthesiser on a pad</h2>
+<p>Instead of a file, a pad can play the built-in drum synthesiser: a tone whose pitch falls after the hit, plus noise. You choose it in the pad editor (<span class="lbl">The drum synth</span>). The file button then shows <span class="lbl">SYNTH</span> and opens its window.</p>
+<table>
+<tr><th style="width:30%">Setting</th><th>What it does</th></tr>
+<tr><td><span class="lbl">KICK</span> <span class="lbl">SNARE</span> <span class="lbl">CH</span> <span class="lbl">OH</span> <span class="lbl">TOM</span> <span class="lbl">CLAP</span></td><td>Ready-made sounds: kick (bass drum), snare, closed and open hi-hat cymbal, tom (middle drum), hand clap. A sound you have changed is called <span class="lbl">CUSTOM</span>.</td></tr>
+<tr><td><span class="lbl">SINE</span> / <span class="lbl">TRI</span> / <span class="lbl">SQR</span></td><td>Shape of the tone, from soft to sharp.</td></tr>
+<tr><td><span class="lbl">TONE</span> · <span class="lbl">LVL</span> · <span class="lbl">DEC</span></td><td>Pitch of the tone, its volume and how long it takes to fade.</td></tr>
+<tr><td><span class="lbl">SWP</span> · <span class="lbl">S.DEC</span></td><td>By how many semitones the pitch falls, and how fast.</td></tr>
+<tr><td><span class="lbl">DRV</span></td><td>Distortion: a dirtier, harsher sound.</td></tr>
+<tr><td><span class="lbl">NOISE</span> · <span class="lbl">N.DEC</span></td><td>Volume of the noise and how long it takes to fade.</td></tr>
+<tr><td><span class="lbl">LP</span> / <span class="lbl">BP</span> / <span class="lbl">HP</span></td><td>Noise filter: keeps the lows, the middle or the highs. <span class="lbl">CUT</span> sets where it cuts, <span class="lbl">RES</span> how strongly it boosts that spot.</td></tr>
+<tr><td><span class="lbl">CLAPS</span> · <span class="lbl">GAP</span></td><td>How many times the noise hits (1–8) and how many milliseconds apart. This makes a clap.</td></tr>
+<tr><td><span class="lbl">PLAY</span></td><td>Plays the pad.</td></tr>
+<tr><td><span class="lbl">USE SAMPLE</span> · <span class="lbl">DONE</span></td><td>Back to the sample that was on the pad / close the window.</td></tr>
+</table>
+<p>You hear a change at the next hit. <span class="lbl">VOL</span>, <span class="lbl">PAN</span>, <span class="lbl">PITCH</span>, <span class="lbl">CHOKE</span> and the play mode work as they do for a sample.</p>
+</section>

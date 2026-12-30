@@ -1,0 +1,105 @@
+<section class="chapter">
+<h1 id="arrange">Arrange: a song on tracks</h1>
+<figure class="shot"><img src="img/arrange.png" alt=""><figcaption>Arrange: four tracks of a song</figcaption></figure>
+<p><b>MODE → pad 4 “Arrange”.</b> Here you make a song. It has up to eight <b>tracks</b>: rows that play at the same time, e.g. drums, bass and voice. Time runs from left to right, and the coloured <b>blocks</b> are the recorded pieces.</p>
+<ul>
+  <li>A <b>kit track</b> holds notes from the pads. You can correct them later or play them with another kit.</li>
+  <li>An <b>audio track</b> holds recorded sound: from a microphone, an input, the pads or a computer.</li>
+</ul>
+<p>The way to the tracks: list of songs → <a href="#song">SEQS</a>, the parts of the song → <span class="lbl">OPEN</span>. You then see one part of the song. When you come back from another app, Arrange opens where you left it.</p>
+
+<h2>Record your first track</h2>
+<div class="cols">
+<div>
+<h3>Drums from the pads</h3>
+<ol class="steps">
+  <li><span class="lbl">+ ADD TRACK</span> → <span class="lbl">KITS</span> → <span class="lbl">DRUMS</span>, choose a kit and press <span class="lbl">PICK</span>.</li>
+  <li>Press REC on the bar at the top and play.</li>
+  <li>Finish with the PLAY button. To keep the song playing, see <a href="#recdub">REC, DUB, PLAY</a>.</li>
+</ol>
+</div>
+<div>
+<h3>Sound from outside</h3>
+<ol class="steps">
+  <li><span class="lbl">+ ADD TRACK</span> → <span class="lbl">AUDIO</span>. It is ready to record from the microphone at once.</li>
+  <li>Another source? Tap the track header and choose <span class="lbl">Input</span>.</li>
+  <li>Press REC, play, and finish with PLAY before the part starts again.</li>
+</ol>
+</div>
+</div>
+<p>To get a count-in before recording, hold the metronome (<span class="lbl">Count-in</span>).</p>
+
+<h2>How recording works</h2>
+<ul>
+  <li><b>Arming.</b> The track with a filled red dot records (<b>ARM</b>). A red ring alone means not armed. To change it, tap the header and choose <span class="lbl">Arm for REC</span>.</li>
+  <li><b>Kit track:</b> REC records a new block, DUB adds to what is already there. In a loop, REC turns into DUB after the first pass, as in Seq.</li>
+  <li><b>Audio track:</b> REC replaces what was in that place. If the song is already playing, recording starts at the next bar. In a loop, the track keeps the <b>last full pass</b>, and what comes after it is lost. You find earlier ones with <span class="lbl">EDIT</span> → <span class="lbl">Add a clip from the library ...</span>. DUB does not work here.</li>
+  <li><b>PLAY</b> stops in place; hold it to return to the start. To set the starting point, tap the ruler above the tracks.</li>
+</ul>
+<div class="tip"><b>A snowflake on a track</b>
+Only the armed kit track plays live. After a stop, CrossPad turns the other kit tracks into audio (“freezes” them), saves it to the card and plays it from the file. The message <i>FREEZING TRACK n</i> tells you this. When you move ARM to another kit, an <i>ARM</i> window shows for a moment. Wait until it goes away: the pads, PLAY and REC do not work yet.</div>
+<div class="tip"><b>CrossPad asks “Kit changed”</b>
+You loaded another kit outside Arrange. <span class="lbl">New track</span> leaves the track as it is and adds a new one, <span class="lbl">Replace on T1</span> gives the new kit to track 1.</div>
+
+<h2>The top row</h2>
+<table>
+<tr><th style="width:24%">Button</th><th>What it does</th></tr>
+<tr><td>song name</td><td>Song tempo, name, export and delete.</td></tr>
+<tr><td><span class="lbl">MIX</span></td><td>Volume and pan of each track, <span class="lbl">M</span> (mute) and <span class="lbl">S</span> (solo). Tap a value to reset it to the centre or 0 dB (no change in volume). The line on the meter shows the loudest moment; tap the meter to clear it.</td></tr>
+<tr><td>right arrow</td><td>The screen scrolls with the music.</td></tr>
+<tr><td><span class="lbl">EDIT</span></td><td>The edit menu (below). <b>Holding it undoes the last change.</b></td></tr>
+<tr><td><span class="lbl">SYNC</span></td><td>Seq plays together with the song.</td></tr>
+<tr><td><span class="lbl">1/16</span></td><td>The grid that recorded notes snap to, the same as <span class="lbl">REC QUANT</span> in Seq. Each tap changes the grid; <span class="lbl">free</span> does not snap.</td></tr>
+<tr><td><span class="lbl">LOOP</span></td><td>Repeats the region (below), or everything if there is none. It is on after you open a part.</td></tr>
+<tr><td><span class="lbl">ZOOM</span></td><td>Three zoom steps.</td></tr>
+</table>
+
+<h2>Tracks</h2>
+<p>Four fit on the screen; scroll for more. The header shows the number, a type sign (kit or sound, e.g. AUD MIC is a recording from the microphone), <span class="lbl">S</span> (solo), <span class="lbl">M</span> (mute), the ARM dot and the name. Holding the header mutes the track, and a tap opens its menu:</p>
+<table>
+<tr><th style="width:30%">Item</th><th>What it does</th></tr>
+<tr><td>kit or instrument name</td><td>Changes the sound of the track; the notes stay.</td></tr>
+<tr><td><span class="lbl">Pad mix ...</span> · <span class="lbl">Kit edit ...</span> · <span class="lbl">Slicer edit ...</span></td><td>On the armed track: pad volumes, editing the kit in Sampler, and for a SLICE kit its cuts in Slicer.</td></tr>
+<tr><td><span class="lbl">Arm for REC</span></td><td>Arms the track.</td></tr>
+<tr><td><span class="lbl">Input</span></td><td>Audio: where it records from (MIC, LINE, MIC+LINE, USB, PADS) and whether you hear that input live (Monitor).</td></tr>
+<tr><td><span class="lbl">Bounce ...</span></td><td>Turns the notes of the track into an audio recording.</td></tr>
+<tr><td><span class="lbl">Stretch</span></td><td>Audio: what to do when the tempo changes. Fit the length and keep the pitch (Stretch), change both, like a record player (Repitch), or nothing (OFF).</td></tr>
+<tr><td><span class="lbl">Mute</span>, <span class="lbl">Solo</span>, <span class="lbl">Rename ...</span>, <span class="lbl">Colour ...</span>, <span class="lbl">Duplicate</span>, <span class="lbl">Move up</span>, <span class="lbl">Move down</span>, <span class="lbl">Delete ...</span></td><td>Mute, solo, name, colour, copy, change the order and delete the track.</td></tr>
+</table>
+
+<h2>Blocks</h2>
+<p>Tap a block to show its keys:</p>
+<ul>
+  <li><span class="lbl">MOVE</span>: the 1st click moves it in time, the 2nd to another track, the 3rd finishes. With a finger: hold the block and drag.</li>
+  <li><span class="lbl">DUP</span>: a copy right after the block. <span class="lbl">DEL</span>: deletes the block.</li>
+  <li><span class="lbl">CLIP EDIT</span>: opens the block where you can correct it. Kit notes in Seq, a melody in Pitch, a recording in Record.</li>
+</ul>
+
+<h2 id="region">The EDIT menu</h2>
+<p>A <b>region</b> is a marked stretch of time. You mark it by holding the ruler and dragging your finger, or from this menu. Some items need a selected region or block.</p>
+<table>
+<tr><th style="width:44%">Item</th><th>What it does</th></tr>
+<tr><td><span class="lbl">Cut track n at bar m</span></td><td>Cuts the track at the cursor.</td></tr>
+<tr><td><span class="lbl">Set a loop region</span>, <span class="lbl">Loop region = the selected block</span>, <span class="lbl">Clear the loop region</span></td><td>Sets a region with the encoder (start, click, end), takes it from a block, or removes it.</td></tr>
+<tr><td><span class="lbl">Undo</span> · <span class="lbl">Redo</span></td><td>Undoes / redoes a change. The number shows how many steps are left.</td></tr>
+<tr><td><span class="lbl">Record this block again</span></td><td>Plays the block in a loop and records it anew.</td></tr>
+<tr><td><span class="lbl">Add a clip from the library ...</span></td><td>Puts a finished recording on an audio track.</td></tr>
+<tr><td><span class="lbl">Copy the region</span>, <span class="lbl">Paste n bars at the region</span>, <span class="lbl">Duplicate the region</span></td><td>Copies, pastes and doubles the bars of the region on all tracks.</td></tr>
+<tr><td><span class="lbl">Insert n empty bars at the region</span>, <span class="lbl">Delete the region, close the gap</span></td><td>Inserts empty bars / cuts out the region and moves the rest up.</td></tr>
+<tr><td><span class="lbl">Merge tracks ...</span>, <span class="lbl">Merge all tracks into one</span></td><td>Joins chosen tracks, or all of them, into one audio track.</td></tr>
+<tr><td><span class="lbl">Song length ...</span></td><td>The length of the song. <span class="lbl">Auto: to the last block</span> ends it at the last block.</td></tr>
+<tr><td><span class="lbl">New element here</span>, <span class="lbl">Element from library ...</span>, <span class="lbl">Make element from region</span></td><td>Elements (below).</td></tr>
+</table>
+
+<h3>Elements</h3>
+<p>An element is a small song inside one block: e.g. a chorus of four tracks that you put in several places. <span class="lbl">CLIP EDIT</span> opens it up, and a line above the tracks shows where you are (<i>SONG › ELEMENT 1</i>); tap <i>SONG</i> to leave. If you change an element that also plays elsewhere, CrossPad asks: <span class="lbl">Make a copy</span> changes only this place, <span class="lbl">Replace everywhere</span> all of them. The word <i>old</i> on a block means you still hear its earlier version: <span class="lbl">Rebake now</span> in the EDIT menu updates it.</p>
+
+<h2>Saving and export</h2>
+<p>A song saves itself. Tap its name to export it:</p>
+<ul>
+  <li><span class="lbl">Export mix to WAV</span> saves the whole song as one sound file. <b>The next export replaces this file without asking</b>: if you want to keep the old one, copy it first.</li>
+  <li><span class="lbl">Export to Ableton Live</span> saves a project that you can open in Ableton Live 12, with separate tracks.</li>
+</ul>
+<p>The files go to the card, into the song’s folder. You move them to a computer with a <a href="#usbdysk">USB cable</a>.</p>
+<p class="small">Limits: 8 tracks, one of them Pitch. Each kit track takes one of the 8 Seq scenes; when no scenes are left, CrossPad asks you to turn one of the tracks into audio (bounce). Without a microSD card you cannot record audio or save a song.</p>
+</section>
