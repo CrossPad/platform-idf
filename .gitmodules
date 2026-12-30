@@ -61,3 +61,9 @@
 [submodule "components/crosspad-beatflow"]
 	path = components/crosspad-beatflow
 	url = https://github.com/CrossPad/crosspad-beatflow.git
+[submodule "components/crosspad-wire"]
+	path = components/crosspad-wire
+	url = https://github.com/CrossPad/crosspad-wire.git
+[submodule "components/crosspad-choir"]
+	path = components/crosspad-choir
+	url = https://github.com/CrossPad/crosspad-choir.git
