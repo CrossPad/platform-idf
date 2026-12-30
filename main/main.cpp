@@ -1560,6 +1560,7 @@ extern "C" void app_main(void)
                 }
             }
             if (msg.buf_len) {
+                fx_stream_settle();
                 if (ota_is_active()) {
                     ota_process_data(msg.buf, msg.buf_len);
                 } else if (fx_stream_active()) {

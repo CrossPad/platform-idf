@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// FS_PUT (main/file_transfer.cpp) against a card that refuses a write. The
+// whole file is built for the host over fakes_fx/; the "card" is a folder in
+// the build tree, and RLIMIT_FSIZE makes the kernel refuse writes past a size,
+// which is what a full card does to fwrite() and fclose().
+#include <catch2/catch_test_macros.hpp>
+
+#include "file_transfer.h"
+
+#include "CrosspadPlatform.hpp"
+#include "esp_crc.h"
+#include "esp_timer.h"
+#include "tusb_cdc_acm.h"
+
+#include <chrono>
+#include <csignal>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <sys/resource.h>
+#include <sys/stat.h>
+#include <thread>
+#include <unistd.h>
+#include <vector>
+
+namespace {
+
+const size_t kChunk = 4096;              // FX_CHUNK, the host's chunk as well
+const int64_t kQuietUs = 250 * 1000;     // FX_FAIL_QUIET_US
+
+std::string cardPath(const char *name) { return std::string(FX_ROOT_SDCARD) + "/" + name; }
+
+bool exists(const std::string &path) { return access(path.c_str(), F_OK) == 0; }
+
+/** The card is full once a file reaches `bytes`; the limit goes with the scope. */
+struct FullCardAt {
+    rlimit before{};
+    explicit FullCardAt(rlim_t bytes) {
+        std::signal(SIGXFSZ, SIG_IGN);
+        getrlimit(RLIMIT_FSIZE, &before);
+        rlimit lim = before;
+        lim.rlim_cur = bytes;
+        setrlimit(RLIMIT_FSIZE, &lim);
+    }
+    ~FullCardAt() { setrlimit(RLIMIT_FSIZE, &before); }
+};
+
+/** What the board sends until `want` shows up (the worker is another thread). */
+std::string replyWith(const char *want) {
+    std::string got;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (std::chrono::steady_clock::now() < deadline) {
+        got += fake_fx_take_tx();
+        if (got.find(want) != std::string::npos) return got;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return got + "<no '" + want + "' within 5 s>";
+}
+
+/** What the board sends when nothing more is expected of it. */
+std::string replyAfterPause() {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    return fake_fx_take_tx();
+}
+
+/** One received buffer, routed the way the drain loop in app_main routes it.
+ *  @return true when it was read as a command line. */
+bool hostSends(const std::string &bytes) {
+    fx_stream_settle();
+    if (fx_stream_active()) {
+        fx_process_data(reinterpret_cast<const uint8_t *>(bytes.data()), bytes.size());
+        return false;
+    }
+    return fx_handle_cdc(bytes.data(), bytes.size());
+}
+
+std::string payload(size_t n) {
+    std::string p(n, '\0');
+    for (size_t i = 0; i < n; i++) p[i] = static_cast<char>('a' + i % 23);
+    return p;
+}
+
+std::string putLine(const std::string &data, const std::string &path) {
+    char head[64];
+    std::snprintf(head, sizeof(head), "FS_PUT %u %08x ", static_cast<unsigned>(data.size()),
+                  static_cast<unsigned>(esp_crc32_le(0, reinterpret_cast<const uint8_t *>(data.data()),
+                                                     static_cast<uint32_t>(data.size()))));
+    return head + path;
+}
+
+size_t count(const std::string &text, const char *what) {
+    size_t n = 0;
+    for (size_t at = text.find(what); at != std::string::npos; at = text.find(what, at + 1)) n++;
+    return n;
+}
+
+void freshCard() {
+    REQUIRE(std::strlen(FX_ROOT_SDCARD) < 100);   // FS_PUT takes paths under 160 characters
+    mkdir(FX_ROOT_SDCARD, 0755);
+    for (const char *name : {"a.wav", "a.wav.part", "b.wav", "b.wav.part"}) unlink(cardPath(name).c_str());
+    fake_fx_take_tx();
+}
+
+} // namespace
+
+TEST_CASE("FS_PUT stores a file and answers per chunk", "[file_transfer]") {
+    freshCard();
+    const std::string data = payload(6000);
+    REQUIRE(hostSends(putLine(data, cardPath("a.wav"))));
+    CHECK(replyWith("FS_READY") == "FS_READY\r\n");
+
+    hostSends(data.substr(0, kChunk));
+    CHECK(replyWith("OK ") == "OK 4096/6000\r\n");
+    hostSends(data.substr(kChunk));
+    const std::string end = replyWith("FS_OK");
+    CHECK(end.find("OK 6000/6000\r\n") == 0);
+    CHECK(end.find("FS_OK ") != std::string::npos);
+
+    CHECK_FALSE(fx_stream_active());
+    struct stat st{};
+    REQUIRE(stat(cardPath("a.wav").c_str(), &st) == 0);
+    CHECK(st.st_size == 6000);
+    CHECK_FALSE(exists(cardPath("a.wav.part")));
+}
+
+TEST_CASE("a refused write in the middle of FS_PUT gives the pipe back to commands", "[file_transfer]") {
+    freshCard();
+    const int errorsBefore = crosspad::getPadAnimator().errors;
+    const std::string data = payload(5 * kChunk);
+    REQUIRE(hostSends(putLine(data, cardPath("a.wav"))));
+    REQUIRE(replyWith("FS_READY") == "FS_READY\r\n");
+
+    std::string seen;
+    {
+        FullCardAt full(6000);
+        // stdio may hold part of a chunk back, so the refusal can come one
+        // chunk after the one that crossed the limit; one chunk stays unsent.
+        for (size_t sent = 0; sent < 4 * kChunk && count(seen, "FS_ERR") == 0; sent += kChunk) {
+            hostSends(data.substr(sent, kChunk));
+            seen += replyWith("\r\n");
+        }
+    }
+    CHECK(count(seen, "FS_ERR write\r\n") == 1);
+    CHECK(seen.find("OK 4096/20480\r\n") == 0);
+    CHECK_FALSE(exists(cardPath("a.wav.part")));
+    CHECK_FALSE(exists(cardPath("a.wav")));
+    CHECK(crosspad::getPadAnimator().errors == errorsBefore + 1);
+
+    SECTION("the chunk the host had in flight is dropped, not read as commands") {
+        const std::string inFlight = "FS_MKDIR " + cardPath("made-by-payload") + "\n" + payload(kChunk - 200);
+        CHECK_FALSE(hostSends(inFlight));
+        CHECK(replyAfterPause().empty());
+        CHECK_FALSE(exists(cardPath("made-by-payload")));
+    }
+
+    SECTION("the next command is answered once the host has been quiet") {
+        CHECK(fx_stream_active());
+        fake_fx_advance_us(kQuietUs);
+        CHECK(hostSends("FS_MKDIR " + cardPath("after-fail")));
+        CHECK(replyWith("OK") == "OK\r\n");
+        CHECK_FALSE(fx_stream_active());
+        rmdir(cardPath("after-fail").c_str());
+    }
+
+    SECTION("no second error line when the stall check runs") {
+        fake_fx_advance_us(kQuietUs);
+        fx_abort_timeout();
+        CHECK_FALSE(fx_stream_active());
+        fake_fx_advance_us(20 * 1000 * 1000);
+        fx_abort_timeout();
+        CHECK(replyAfterPause().empty());
+    }
+
+    SECTION("the next upload works") {
+        fake_fx_advance_us(kQuietUs);
+        const std::string small = payload(1000);
+        REQUIRE(hostSends(putLine(small, cardPath("b.wav"))));
+        REQUIRE(replyWith("FS_READY") == "FS_READY\r\n");
+        hostSends(small);
+        CHECK(replyWith("FS_OK").find("FS_OK ") != std::string::npos);
+        CHECK(exists(cardPath("b.wav")));
+    }
+
+    fake_fx_advance_us(kQuietUs);
+    fx_abort_timeout();
+    REQUIRE_FALSE(fx_stream_active());
+}
+
+TEST_CASE("a refused write on the last chunk ends FS_PUT with one error", "[file_transfer]") {
+    freshCard();
+    const std::string data = payload(2 * kChunk);
+    REQUIRE(hostSends(putLine(data, cardPath("a.wav"))));
+    REQUIRE(replyWith("FS_READY") == "FS_READY\r\n");
+
+    std::string seen;
+    {
+        FullCardAt full(2000);
+        // Both chunks are on the wire before the host reads the error.
+        hostSends(data.substr(0, kChunk));
+        hostSends(data.substr(kChunk));
+        seen += replyWith("FS_ERR");
+        seen += replyAfterPause();
+    }
+    CHECK(count(seen, "FS_ERR write\r\n") == 1);
+    CHECK(count(seen, "FS_ERR") == 1);   // no "no_transfer" after it
+    CHECK(count(seen, "FS_OK") == 0);
+    CHECK_FALSE(fx_stream_active());     // the announced count arrived
+    CHECK_FALSE(exists(cardPath("a.wav")));
+    CHECK_FALSE(exists(cardPath("a.wav.part")));
+    CHECK(hostSends("FS_MKDIR " + cardPath("after-fail")));
+    CHECK(replyWith("OK") == "OK\r\n");
+    rmdir(cardPath("after-fail").c_str());
+}
+
+TEST_CASE("a file whose tail the card refused at close is not reported stored", "[file_transfer]") {
+    freshCard();
+    const std::string data = payload(6000);
+    REQUIRE(hostSends(putLine(data, cardPath("a.wav"))));
+    REQUIRE(replyWith("FS_READY") == "FS_READY\r\n");
+
+    std::string seen;
+    {
+        FullCardAt full(5000);   // the first chunk fits, the 1904-byte tail does not
+        hostSends(data.substr(0, kChunk));
+        seen += replyWith("OK 4096");
+        hostSends(data.substr(kChunk));
+        seen += replyWith("FS_");
+        seen += replyAfterPause();
+    }
+    CHECK(count(seen, "FS_ERR write\r\n") == 1);
+    CHECK(count(seen, "FS_OK") == 0);
+    CHECK_FALSE(exists(cardPath("a.wav")));
+    CHECK_FALSE(exists(cardPath("a.wav.part")));
+    fake_fx_advance_us(kQuietUs);
+    fx_abort_timeout();
+    CHECK_FALSE(fx_stream_active());
+}

@@ -77,6 +77,13 @@ bool fx_stream_active(void);
 void fx_process_data(const uint8_t *data, size_t len);
 
 /**
+ * @brief Drain loop, before a received buffer is routed: an FS_PUT whose
+ * write was refused (FS_ERR write) stops swallowing bytes once the host has
+ * been silent for 250 ms, so what arrives next is read as a command line.
+ */
+void fx_stream_settle(void);
+
+/**
  * @brief Abandon a stream that stopped mid-transfer (idle tick).
  */
 void fx_abort_timeout(void);

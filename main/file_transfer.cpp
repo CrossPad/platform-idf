@@ -50,12 +50,18 @@ static_assert(sizeof("FS_GET 4294967295 4294967295 ") - 1 + FX_PATH_MAX <= CDC_L
 #define FX_SLOTS         2            /* staging slots: fill one, write other */
 #define FX_IO_BUF        2048         /* device->host read buffer             */
 #define FX_STALL_US      (15 * 1000 * 1000)
+/* How long the host has to be silent after a refused write before the pipe
+ * reads lines again: the chunks it sent before it saw the error arrive within
+ * tens of milliseconds, a person or a tool with the next command does not. */
+#define FX_FAIL_QUIET_US (250 * 1000)
 
 /* ── Roots ───────────────────────────────────────────────────────────── */
 
 #define FX_ROOT_ASSETS   "/assets"
 #define FX_ROOT_SPIFLASH "/spiflash"
+#ifndef FX_ROOT_SDCARD   /* main/tests points this at a folder on the host */
 #define FX_ROOT_SDCARD   "/sdcard"
+#endif
 
 static wl_handle_t s_wl = WL_INVALID_HANDLE;
 
@@ -210,6 +216,12 @@ static char     s_put_tmp[FX_PATH_MAX + 8];
 static char     s_put_final[FX_PATH_MAX];
 static uint32_t s_put_crc = 0;
 static size_t   s_put_written = 0;
+/* A write was refused and the host has been told. Set by the worker, read by
+ * the drain loop, which stops storing the payload and goes back to lines once
+ * the host has stopped sending (fx_stream_settle()). Cleared by the next
+ * FS_PUT before its open is posted. */
+static volatile bool    s_put_failed = false;
+static volatile int64_t s_put_fail_us = 0;
 
 /* ── Assets partition ────────────────────────────────────────────────── */
 
@@ -604,6 +616,20 @@ static void put_cleanup(bool removeTmp)
  * error and putting the framing back if it failed. */
 static void do_put_open(const char *path, uint32_t size, uint32_t crc);
 
+/* The card refused a write (full, pulled, worn out). The .part file goes, the
+ * host gets its one error line, and the drain loop is told to stop treating
+ * the pipe as this file: the host stops sending at the error, so the bytes
+ * the header announced are never going to arrive. */
+static void put_fail_write(void)
+{
+    ESP_LOGE(TAG, "FS_PUT write failed at %u", (unsigned)s_put_written);
+    put_cleanup(true);
+    s_put_fail_us = esp_timer_get_time();
+    s_put_failed = true;
+    fx_reply("FS_ERR write\r\n");
+    crosspad::getPadAnimator().playError();
+}
+
 static void do_put_data(uint8_t *slot, uint32_t n)
 {
     if (!s_put_f) {
@@ -619,9 +645,7 @@ static void do_put_data(uint8_t *slot, uint32_t n)
     }
     xSemaphoreGive(s_slots);
     if (!ok) {
-        ESP_LOGE(TAG, "FS_PUT write failed at %u", (unsigned)s_put_written);
-        put_cleanup(true);
-        fx_reply("FS_ERR write\r\n");
+        put_fail_write();
         return;
     }
     fx_replyf("OK %u/%u\r\n", (unsigned)s_put_written, (unsigned)s_total);
@@ -633,9 +657,20 @@ static void do_put_data(uint8_t *slot, uint32_t n)
  * its real name once the CRC matches. */
 static void do_put_done(uint32_t wantCrc)
 {
-    if (!s_put_f) { fx_reply("FS_ERR no_transfer\r\n"); return; }
-    fclose(s_put_f);
+    if (!s_put_f) {
+        /* A refused write already ended this transfer and said so. */
+        if (!s_put_failed) fx_reply("FS_ERR no_transfer\r\n");
+        return;
+    }
+    /* The tail of the file may still sit in the stdio buffer: the close is
+     * the write that can be refused, and a file that lost its end must not be
+     * renamed into place on the strength of a CRC computed from RAM. */
+    const bool closed = (fclose(s_put_f) == 0);
     s_put_f = nullptr;
+    if (!closed) {
+        put_fail_write();
+        return;
+    }
 
     if (s_put_crc != wantCrc) {
         ESP_LOGE(TAG, "FS_PUT crc mismatch: got %08x want %08x",
@@ -883,6 +918,7 @@ static bool handle_fs_put(const char *cmd)
     s_slot_fill = 0;
     s_slot_held = false;
     s_want_crc = crc;
+    s_put_failed = false;
     s_last_rx_us = esp_timer_get_time();
     /* Set before the open is even attempted: the framing must not depend on
      * when the worker gets scheduled. The host cannot send a payload byte
@@ -980,10 +1016,43 @@ static void stream_fail(const char *reason)
     crosspad::getPadAnimator().playError();
 }
 
+/* A file transfer whose write was refused: the payload is no longer stored. */
+static bool put_failed_stream(void)
+{
+    return s_state == FX_RX_FILE && s_put_failed;
+}
+
+/* Back to lines after a refused write, with no second error line. */
+static void put_failed_end(void)
+{
+    s_state = FX_IDLE;
+    if (s_slot_held) { xSemaphoreGive(s_slots); s_slot_held = false; }
+    s_slot_fill = 0;
+}
+
+void fx_stream_settle(void)
+{
+    if (!put_failed_stream()) return;
+    const int64_t fail_us = s_put_fail_us;
+    const int64_t last_us = s_last_rx_us > fail_us ? s_last_rx_us : fail_us;
+    if (esp_timer_get_time() - last_us < FX_FAIL_QUIET_US) return;
+    put_failed_end();
+}
+
 void fx_process_data(const uint8_t *data, size_t len)
 {
     if (s_state == FX_IDLE) return;
     s_last_rx_us = esp_timer_get_time();
+
+    if (put_failed_stream()) {
+        /* What the host had already sent when it read the error. Counted and
+         * dropped: as lines, a sample's bytes would be echoed back as unknown
+         * commands, and a text file's lines could run as real ones. */
+        const size_t remaining = s_total - s_recv;
+        s_recv += len < remaining ? len : remaining;
+        if (s_recv >= s_total) put_failed_end();
+        return;
+    }
 
     size_t off = 0;
     while (off < len && s_state != FX_IDLE) {
@@ -1021,6 +1090,7 @@ void fx_process_data(const uint8_t *data, size_t len)
 
 void fx_abort_timeout(void)
 {
+    fx_stream_settle();
     if (s_state == FX_IDLE) return;
     if (esp_timer_get_time() - s_last_rx_us < FX_STALL_US) return;
     ESP_LOGE(TAG, "transfer timed out at %u/%u", (unsigned)s_recv, (unsigned)s_total);

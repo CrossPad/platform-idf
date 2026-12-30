@@ -145,6 +145,28 @@ foreach(chip s3 p4)
 endforeach()
 target_compile_definitions(msc_card_io_p4_tests PRIVATE SOC_SDMMC_PSRAM_DMA_CAPABLE=1)
 
+# FS_PUT against a card that refuses a write (main/file_transfer.cpp, whole,
+# over fakes_fx/): the card is a folder in the build tree and RLIMIT_FSIZE
+# fills it, so this one is for Linux and macOS.
+if(UNIX)
+    add_executable(file_transfer_tests
+        test_file_transfer.cpp
+        ${MAIN_DIR}/file_transfer.cpp
+        fakes_fx/fake_fx.cpp
+        fakes/fake_idf.cpp
+    )
+    target_include_directories(file_transfer_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/fakes_fx
+        ${CMAKE_CURRENT_SOURCE_DIR}/fakes
+        ${MAIN_DIR}/include
+    )
+    target_compile_definitions(file_transfer_tests PRIVATE
+        FX_ROOT_SDCARD="${CMAKE_CURRENT_BINARY_DIR}/fx_card")
+    target_link_libraries(file_transfer_tests PRIVATE Catch2::Catch2WithMain)
+    target_compile_options(file_transfer_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(file_transfer_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
 include(CTest)
 include(Catch)
 catch_discover_tests(hil_text_tests)
@@ -155,6 +177,9 @@ catch_discover_tests(kit_pc_tests)
 catch_discover_tests(host_midi_tests)
 catch_discover_tests(surface_map_tests)
 catch_discover_tests(nvs_write_queue_tests)
+if(UNIX)
+    catch_discover_tests(file_transfer_tests)
+endif()
 catch_discover_tests(fw_dl_progress_tests)
 catch_discover_tests(msc_card_io_s3_tests TEST_PREFIX "S3: ")
 catch_discover_tests(msc_card_io_p4_tests TEST_PREFIX "P4: ")
