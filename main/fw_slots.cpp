@@ -835,6 +835,10 @@ static void fw_switch_finish_task(void *arg)
     vTaskDeleteWithCaps(nullptr);
 }
 
+/* The import of a trial boot is in RAM only, with `pending` still set: true
+ * from fw_switch_finish_boot() until the image confirms itself. */
+static std::atomic<bool> s_importOnTrial{false};
+
 void fw_switch_finish_boot(void)
 {
     nvs_handle_t h;
@@ -853,6 +857,13 @@ void fw_switch_finish_boot(void)
             FwSwitchFinishArgs args;
             snprintf(args.path, sizeof(args.path), "%s/%s/settings.json", FW_PKG_ROOT, running.package);
             if (access(args.path, F_OK) == 0) {
+                /* NVS is one for both slots. If this image does not confirm
+                 * itself, the firmware the bootloader goes back to must find
+                 * its own settings there: nothing is written until it does. */
+                if (fw_running_on_trial()) {
+                    NvsSettingsStore::holdWrites(true);
+                    s_importOnTrial.store(true);
+                }
                 args.done = xSemaphoreCreateBinary();
                 if (args.done) {
                     /* settingsImportPerFirmware() runs ArduinoJson + stdio through
@@ -880,6 +891,22 @@ void fw_switch_finish_boot(void)
         }
     }
 
+    if (!s_importOnTrial.load()) {
+        nvs_erase_key(h, kKeyPending);
+        nvs_commit(h);
+    }
+    nvs_close(h);
+}
+
+/* The image has confirmed itself: its imported settings go to flash. `pending`
+ * goes last, so a power cut before that has the next boot import them again. */
+static void keep_trial_settings(void)
+{
+    if (!s_importOnTrial.exchange(false)) return;
+    NvsSettingsStore::holdWrites(false);
+    NvsSettingsStore::queueFlushWait("trial confirmed", 2000);
+    nvs_handle_t h;
+    if (nvs_open(kFwSlotsNs, NVS_READWRITE, &h) != ESP_OK) return;
     nvs_erase_key(h, kKeyPending);
     nvs_commit(h);
     nvs_close(h);
@@ -1028,6 +1055,7 @@ static void fw_confirm_task(void *)
             s_onTrial.store(false);
             slot_set_state(partition_label(running), FwSlotState::Confirmed);
             ESP_LOGI(TAG, "slot %c confirmed", partition_label(running));
+            keep_trial_settings();
             pending = false;
         } else {
             /* Still PENDING_VERIFY and still watched: the next tick tries

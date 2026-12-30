@@ -116,7 +116,10 @@ bool fw_slots_write_would_replace_main(char* otherKit, size_t otherKitLen);
  * running slot's own package name and `<pkg>/settings.json` exists on the
  * card, imports it with settingsImportPerFirmware() (device-shared settings
  * excluded) and saves the result through the normal save path so NVS
- * matches. Clears `pending` in every case. Call once, after NVS and the SD
+ * matches. On a trial boot that save, and every other settings write, waits in
+ * RAM until the image confirms itself: rolled back, it leaves NVS as the other
+ * firmware had it. Clears `pending` in every case, on a trial once the
+ * settings are on flash. Call once, after NVS and the SD
  * card are up and before anything reads a per-firmware setting such as
  * `Kit` — never in USB transfer mode, where the SD card belongs to the
  * host. A no-op when no switch is pending. */

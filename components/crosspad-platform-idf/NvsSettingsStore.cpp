@@ -436,6 +436,11 @@ bool NvsSettingsStore::queueFlushWait(const char* reason, int maxWaitMs)
     return request_write(true, reason, maxWaitMs);
 }
 
+void NvsSettingsStore::holdWrites(bool on)
+{
+    if (s_queue) s_queue->hold(on);
+}
+
 void NvsSettingsStore::queueStatsText(char* out, size_t len)
 {
     if (!out || !len) return;

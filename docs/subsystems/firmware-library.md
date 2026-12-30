@@ -285,6 +285,14 @@ and `<pkg>/settings.json` exists on the card, imports it with
 and saves the merged result back to NVS. `pending` is erased in every case,
 whether or not an import happened.
 
+NVS is one for both slots, so a firmware on its **trial boot** that has
+settings to import writes none of them yet: the settings queue is held
+(`NvsSettingsStore::holdWrites()`) and the firmware runs on them from RAM.
+Confirming writes them to flash and only then erases `pending`; a power cut in
+between has the next boot import them again. A trial that ends in a rollback
+leaves the other firmware's settings as they were, and drops what was changed
+in Settings during it.
+
 ## Shared settings
 
 Some settings belong to the device, not to whichever firmware is running:
