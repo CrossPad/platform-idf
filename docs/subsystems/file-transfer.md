@@ -168,6 +168,27 @@ The drain loop runs both checks on their own timestamps on every pass with
 empty messages, and before this a broken-off stream with a host attached
 never timed out.
 
+**A refused write ends the transfer for both sides.** When the card is full or
+pulled, `fwrite` (or the `fclose` that flushes the tail) fails on the worker:
+the `.part` file is removed, the host gets `FS_ERR write` once and the pads
+flash the error. The host stops sending at that line, so the announced byte
+count never arrives. The drain loop drops what the host had already sent (up
+to its ack window, one chunk for `fs_transfer.py`) and reads lines again once
+the host has been silent for 250 ms (`FX_FAIL_QUIET_US`, `fx_stream_settle()`,
+run before each received buffer is routed, on the time the buffer reached the
+board: a loop kept waiting by the screen does not take the rest of the file for
+commands) or the announced count is complete; no `FS_ERR timeout` follows. The payload in flight is dropped, never
+framed: a text file's lines would otherwise run as commands. A host that
+streams must therefore wait 0.3 s after `FS_ERR` in the middle of a file
+before its next command; `fs_transfer.py` does. Up to v1.2.3 the board stayed
+in binary mode after `FS_ERR write`: every later command was stored as file
+data and pushed the 15 s stall timeout back, and a tail refused at close was
+answered `FS_OK` over a short file. Host test:
+`main/tests/test_file_transfer.cpp` (the whole of `file_transfer.cpp` over
+`main/tests/fakes_fx/`, the full card staged with `RLIMIT_FSIZE`). On a
+board: `tools/hil_fs_put_full.py` sends one `FS_PUT` larger than `/spiflash`
+(4 MB, about 30 s) and asks `FS_ROOTS` 0.3 s after the error.
+
 **There is no CDC at all in the USB-audio profile**, so none of this works
 there; `ota_flash.py`'s MIDI fallback (SysEx `F0 7D 1B 01 F7`) switches the
 device back to CDC+MIDI first, and `fs_transfer.py` inherits it. Nothing here
