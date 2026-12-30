@@ -1,4 +1,5 @@
 #include "fw_slots.h"
+#include "fw_slot_adopt.h"
 
 #include <string.h>
 #include <stdio.h>
@@ -11,6 +12,7 @@
 #include "esp_app_desc.h"
 #include "esp_attr.h"
 #include "esp_bootloader_desc.h"
+#include "esp_image_format.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
@@ -27,6 +29,7 @@
 #include "fw_host.h"
 #include "fw_main_kit.h"
 #include "fw_switch_plan.h"
+#include "switch_settings.h"
 #include "stm32_hal_init.h"
 #include "NvsSettingsStore.hpp"
 #include "crosspad/settings/SettingsIo.hpp"
@@ -138,6 +141,27 @@ struct OpLockGuard {
     OpLockGuard()  { xSemaphoreTake(op_lock(), portMAX_DELAY); }
     ~OpLockGuard() { xSemaphoreGive(op_lock()); }
 };
+
+struct BoardSettings {
+    static void hold(bool on) { NvsSettingsStore::holdWrites(on); }
+    static bool flush()
+    {
+        return NvsSettingsStore::queueFlushWait("firmware switch", 2000) && !NvsSettingsStore::queuePending();
+    }
+    static void lock()   { xSemaphoreTake(op_lock(), portMAX_DELAY); }
+    static void unlock() { xSemaphoreGive(op_lock()); }
+    static bool erasePending()
+    {
+        nvs_handle_t h;
+        if (nvs_open(kFwSlotsNs, NVS_READWRITE, &h) != ESP_OK) return false;
+        const esp_err_t err = nvs_erase_key(h, kKeyPending);
+        const bool ok = err == ESP_ERR_NVS_NOT_FOUND || (err == ESP_OK && nvs_commit(h) == ESP_OK);
+        nvs_close(h);
+        return ok;
+    }
+};
+
+SwitchSettings<BoardSettings> s_switchSettings;
 }  // namespace
 
 /* State only, pkg/sha left alone — the Trial/Confirmed/RolledBack
@@ -196,6 +220,33 @@ static EXT_RAM_BSS_ATTR IdleSlot s_idle[2];
 
 static void idle_slots_refresh(void);
 
+/* A slot not running that the registry has no record of (an erased NVS): an
+ * image that would boot is `installed`, or a switch back to it (a kit's Quit,
+ * pad 16 held at power-on) is refused as "other slot is empty" for good, and
+ * the launcher has nothing to start. Runs once per lost record: the state it
+ * writes is the record. A slot that holds no image stops at the header; a
+ * damaged one costs its whole hash on every boot until something is installed
+ * over it. */
+static void adopt_idle_slot(char label)
+{
+    const esp_partition_t *part = slot_partition(label);
+    if (!part || part == esp_ota_get_running_partition()) return;
+    if (slot_get_state(label) != FwSlotState::Empty) return;
+
+    esp_ota_img_states_t st = ESP_OTA_IMG_UNDEFINED;
+    const bool known = esp_ota_get_state_partition(part, &st) == ESP_OK;
+    const esp_partition_pos_t pos = { part->address, part->size };
+    esp_image_metadata_t meta;
+    FwSlotEvidence e = {};
+    e.markedBad = known && (st == ESP_OTA_IMG_INVALID || st == ESP_OTA_IMG_ABORTED);
+    e.imageValid = !e.markedBad && esp_image_verify(ESP_IMAGE_VERIFY_SILENT, &pos, &meta) == ESP_OK;
+
+    const FwSlotState found = fw_slot_state_without_record(e);
+    if (found == FwSlotState::Empty) return;
+    slot_set_state(label, found);
+    ESP_LOGW(TAG, "slot %c: a valid image with no record, now installed", label);
+}
+
 /* The running slot's entry against the image that runs, and against how the
  * bootloader started it. False: the image could not be read, nothing done. */
 static bool reconcile_running(const esp_partition_t *running, char label)
@@ -234,22 +285,26 @@ static bool reconcile_running(const esp_partition_t *running, char label)
      * corrects a stale RolledBack left over from a previous boot's registry:
      * whatever this slot's own history, it is running right now, which is
      * proof by itself that it isn't the one that "did not start last time". */
-    esp_ota_img_states_t runSt;
-    if (esp_ota_get_state_partition(running, &runSt) == ESP_OK) {
-        if (runSt == ESP_OTA_IMG_PENDING_VERIFY) {
-            /* A switch is not the only way to land here: a plain OTA over CDC
-             * (ota_flash.py, OTA_BEGIN) also sets the boot partition, so its
-             * image boots PENDING_VERIFY too and this boot really is a trial —
-             * the registry said `installed` through the whole window, which is
-             * what let a reset inside it roll the image back unannounced. */
-            if (slot_get_state(label) != FwSlotState::Trial) {
-                slot_set_state(label, FwSlotState::Trial);
-            }
-        } else {
-            const FwSlotState st = slot_get_state(label);
-            if (st == FwSlotState::Trial || st == FwSlotState::RolledBack) {
-                slot_set_state(label, FwSlotState::Confirmed);
-            }
+    esp_ota_img_states_t runSt = ESP_OTA_IMG_UNDEFINED;
+    const bool runKnown = esp_ota_get_state_partition(running, &runSt) == ESP_OK;
+    if (runKnown && runSt == ESP_OTA_IMG_PENDING_VERIFY) {
+        /* A switch is not the only way to land here: a plain OTA over CDC
+         * (ota_flash.py, OTA_BEGIN) also sets the boot partition, so its
+         * image boots PENDING_VERIFY too and this boot really is a trial —
+         * the registry said `installed` through the whole window, which is
+         * what let a reset inside it roll the image back unannounced. */
+        if (slot_get_state(label) != FwSlotState::Trial) {
+            slot_set_state(label, FwSlotState::Trial);
+        }
+    } else {
+        /* No record at all (an erased NVS; a blank otadata gives no state to
+         * read either) is settled the same way: it runs, so it is not empty. */
+        const FwSlotState st = slot_get_state(label);
+        if (st == FwSlotState::Trial || st == FwSlotState::RolledBack) {
+            slot_set_state(label, FwSlotState::Confirmed);
+        } else if (st == FwSlotState::Empty) {
+            slot_set_state(label, fw_slot_state_without_record({true, false, false, false}));
+            ESP_LOGW(TAG, "slot %c: running with no record, now confirmed", label);
         }
     }
     return true;
@@ -257,11 +312,13 @@ static bool reconcile_running(const esp_partition_t *running, char label)
 
 void fw_slots_init(void)
 {
+    s_switchSettings.boot(fw_running_on_trial());
+
     const esp_partition_t *running = esp_ota_get_running_partition();
     if (!running) return;
     const char label = partition_label(running);
     /* From outside the slots (the launcher's partition) no entry is the
-     * running image's: both are left as they are. */
+     * running image's: only a slot with no record gets one. */
     if (label && !reconcile_running(running, label)) return;
 
     /* A slot rolled back on its own since the last time this ran —
@@ -287,6 +344,8 @@ void fw_slots_init(void)
             }
         }
     }
+    adopt_idle_slot('A');
+    adopt_idle_slot('B');
     idle_slots_refresh();
 }
 
@@ -731,6 +790,7 @@ static void note_switch(const FwSlotInfo &to)
         nvs_set_str(h, kKeyPending, to.package);
         nvs_commit(h);
         nvs_close(h);
+        s_switchSettings.switched();
     }
     if (to.state == FwSlotState::Installed) slot_set_state(to.label, FwSlotState::Trial);
 }
@@ -780,6 +840,7 @@ static bool switch_to(char slot, bool recovery, const char **error)
     if (recovery && !fw_kit_is_main(other.kit))    return refuse("the other slot holds no main firmware");
     if (const char *why = start_refusal(other, other.state == FwSlotState::Empty, recovery)) return refuse(why);
 
+    if (running.running && fw_host.beforeSwitch) fw_host.beforeSwitch();
     if (running.running) export_settings(running);
 
     /* Last, and only once the boot partition has actually moved: a failure
@@ -834,6 +895,7 @@ namespace {
 struct FwSwitchFinishArgs {
     char path[kInstallPathMax];
     SemaphoreHandle_t done;
+    bool imported = false;
 };
 }  // namespace
 
@@ -844,6 +906,7 @@ static void fw_switch_finish_task(void *arg)
     crosspad::SettingsIoResult res = crosspad::settingsImportPerFirmware(*settings, args->path);
     if (res.ok) {
         settings->saveTo(NvsSettingsStore::getInstance());
+        args->imported = true;
     } else {
         ESP_LOGW(TAG, "per-firmware settings import failed: %s", res.error ? res.error : "?");
     }
@@ -859,6 +922,7 @@ void fw_switch_finish_boot(void)
     char pending[FW_PKG_NAME_LEN] = {0};
     size_t len = sizeof(pending);
     const bool hasPending = nvs_get_str(h, kKeyPending, pending, &len) == ESP_OK;
+    bool imported = false;
 
     if (hasPending && pending[0]) {
         FwSlotInfo slots[2];
@@ -887,6 +951,7 @@ void fw_switch_finish_boot(void)
                                                         8192, &args, 1, nullptr, 0,
                                                         MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) == pdPASS) {
                         xSemaphoreTake(args.done, portMAX_DELAY);
+                        imported = args.imported;
                     } else {
                         ESP_LOGW(TAG, "no task for the per-firmware settings import");
                     }
@@ -896,9 +961,16 @@ void fw_switch_finish_boot(void)
         }
     }
 
-    nvs_erase_key(h, kKeyPending);
-    nvs_commit(h);
+    if (!imported) {
+        nvs_erase_key(h, kKeyPending);
+        nvs_commit(h);
+    }
     nvs_close(h);
+
+    if (!imported) return;
+    s_switchSettings.imported();
+    /* On a trial the confirm does it; a failure here has it try again. */
+    if (!fw_running_on_trial()) s_switchSettings.settle();
 }
 
 /* ── Confirm ─────────────────────────────────────────────────────────── */
@@ -1032,9 +1104,8 @@ static void fw_confirm_task(void *)
 {
     const esp_partition_t *running = esp_ota_get_running_partition();
     esp_ota_img_states_t st;
-    bool pending = running && esp_ota_get_state_partition(running, &st) == ESP_OK &&
-                   st == ESP_OTA_IMG_PENDING_VERIFY;
-    if (pending) {
+    if (running && esp_ota_get_state_partition(running, &st) == ESP_OK &&
+        st == ESP_OTA_IMG_PENDING_VERIFY) {
         const esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
         if (err == ESP_OK) {
             /* Only now: an image that cannot mark itself valid must keep the
@@ -1042,9 +1113,9 @@ static void fw_confirm_task(void *)
              * unconfirmable image with nothing left to end the boot. */
             trial_watchdog_disable();
             s_onTrial.store(false);
+            s_switchSettings.confirmed();   // before anything can say "confirmed" and restart
             slot_set_state(partition_label(running), FwSlotState::Confirmed);
             ESP_LOGI(TAG, "slot %c confirmed", partition_label(running));
-            pending = false;
         } else {
             /* Still PENDING_VERIFY and still watched: the next tick tries
              * again, and if none of them ever succeeds the 30 s RTC watchdog
@@ -1052,7 +1123,8 @@ static void fw_confirm_task(void *)
             ESP_LOGE(TAG, "esp_ota_mark_app_valid_cancel_rollback: %s", esp_err_to_name(err));
         }
     }
-    if (!pending) confirm_timer_release();
+    /* Settings that did not get to flash are tried again on the next tick. */
+    if (!s_onTrial.load() && s_switchSettings.settle()) confirm_timer_release();
     s_confirmBusy.store(false);
     vTaskDeleteWithCaps(nullptr);
 }

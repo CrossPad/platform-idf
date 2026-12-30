@@ -101,8 +101,14 @@ extern "C" const esp_app_desc_t* esp_app_get_description(void) {
 int64_t esp_timer_get_time(void) { return 1000000; }
 
 static bool host_idle() { return w.idle; }
-extern const FwHost fw_host = {"CrossPad", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-                               nullptr,    nullptr, host_idle, nullptr, nullptr, nullptr, 2};
+static FwHost test_host() {
+    FwHost h = {};
+    h.project = "CrossPad";
+    h.idle = host_idle;
+    h.catalogRetries = 2;
+    return h;
+}
+extern const FwHost fw_host = test_host();
 
 BaseType_t xTaskCreatePinnedToCoreWithCaps(TaskFunction_t fn, const char* name, uint32_t, void* arg, UBaseType_t,
                                            TaskHandle_t*, BaseType_t, uint32_t) {

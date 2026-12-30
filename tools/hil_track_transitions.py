@@ -24,7 +24,8 @@ import argparse
 import sys
 import time
 
-from hil_perf_song import BenchError, Board, asong, current_kit, fields, kit_ids, load_kit, num, song_name, wait_song_ready
+from hil_perf_song import (BenchError, Board, asong, current_kit, fields, kit_ids, lanes, load_kit, num, song_name,
+                           wait_song_ready)
 from hil_track_capacity import counters, tracks
 
 KITS = ["POP_ICONIC", "808_MACHINE_1", "909_MACHINE_1"]
@@ -75,6 +76,7 @@ def main() -> int:
             for t in audio:
                 b.cmd(f"ASONG MUTE {t} {1 if t >= args.tracks else 0}", "ASONG:")
             audio = [t for t in audio if t < args.tracks]
+            lanes(b)                                       # on SEQS the pad hits would launch sequences
             b.cmd("ASONG ARM 0", "ASONG:")
             time.sleep(8)                                  # freezes settle
             kinds = ["kit_swap", "arm_kit2", "trackkit", "edit", "punch"]

@@ -46,12 +46,11 @@ using crosspad::NvsWriteQueue;
 
 // One settings key, as the queue holds it: ns/key at NVS's own limits, the value,
 // and the two stamps the cooldown reads, plus a 4-byte hash tag so a scan of the
-// table walks bytes instead of entries. The board's own saveTo() asked for 128
-// keys and hit the first version's capacity exactly (`high=128` in its counters),
-// so the table is sized for the whole settings blob twice over: ~17 kB of PSRAM,
-// and an entry that has to be dropped (the evictions counter) costs a later
-// write, never a value.
-static constexpr size_t kQueueCapacity = 256;
+// table walks bytes instead of entries. While writes are held (holdWrites()) no
+// entry can be dropped to make room, so every key there is has to fit at once:
+// CrosspadSettings::saveTo() writes 226 and the ports about 20 more. ~22 kB of
+// PSRAM.
+static constexpr size_t kQueueCapacity = 320;
 
 static const char* kQueueTag = "nvsq";
 
@@ -235,6 +234,12 @@ void lazy_check(void)
     flush_drain(false);
 }
 
+void queue_put(const char* ns, const char* key, NvsKind kind, int32_t value)
+{
+    if (!s_queue->put(ns, key, kind, value)) ESP_LOGE(kQueueTag, "%s/%s not saved: no room in the queue", ns, key);
+    lazy_check();
+}
+
 } // namespace
 
 bool NvsSettingsStore::init() {
@@ -255,9 +260,8 @@ bool NvsSettingsStore::init() {
     }
 
     // One block holds the entries and the queue object itself, so there is one
-    // allocation and it all lands in the same memory: 128 entries + the object's
-    // locks, counters and flush working set is ~10 kB, which is PSRAM money and
-    // not internal-RAM money. (If PSRAM is somehow not available, fall back to
+    // allocation and it all lands in the same memory: PSRAM money and not
+    // internal-RAM money. (If PSRAM is somehow not available, fall back to
     // internal; if that fails too, keep writing straight through to flash — the
     // old behaviour, and a line in the log saying so.)
     const size_t tableBytes = NvsWriteQueue::tableBytes(kQueueCapacity);
@@ -362,7 +366,7 @@ int16_t NvsSettingsStore::readI16(const char* ns, const char* key, int16_t defau
 }
 
 void NvsSettingsStore::saveBool(const char* ns, const char* key, bool value) {
-    if (s_queue) { s_queue->put(ns, key, NvsKind::Bool, value ? 1 : 0); lazy_check(); return; }
+    if (s_queue) { queue_put(ns, key, NvsKind::Bool, value ? 1 : 0); return; }
     nvs_handle_t h;
     if (nvs_open(ns, NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_u8(h, key, value ? 1 : 0);
@@ -372,7 +376,7 @@ void NvsSettingsStore::saveBool(const char* ns, const char* key, bool value) {
 }
 
 void NvsSettingsStore::saveU8(const char* ns, const char* key, uint8_t value) {
-    if (s_queue) { s_queue->put(ns, key, NvsKind::U8, value); lazy_check(); return; }
+    if (s_queue) { queue_put(ns, key, NvsKind::U8, value); return; }
     nvs_handle_t h;
     if (nvs_open(ns, NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_u8(h, key, value);
@@ -382,7 +386,7 @@ void NvsSettingsStore::saveU8(const char* ns, const char* key, uint8_t value) {
 }
 
 void NvsSettingsStore::saveI32(const char* ns, const char* key, int32_t value) {
-    if (s_queue) { s_queue->put(ns, key, NvsKind::I32, value); lazy_check(); return; }
+    if (s_queue) { queue_put(ns, key, NvsKind::I32, value); return; }
     nvs_handle_t h;
     if (nvs_open(ns, NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_i32(h, key, value);
@@ -392,7 +396,7 @@ void NvsSettingsStore::saveI32(const char* ns, const char* key, int32_t value) {
 }
 
 void NvsSettingsStore::saveI16(const char* ns, const char* key, int16_t value) {
-    if (s_queue) { s_queue->put(ns, key, NvsKind::I16, value); lazy_check(); return; }
+    if (s_queue) { queue_put(ns, key, NvsKind::I16, value); return; }
     nvs_handle_t h;
     if (nvs_open(ns, NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_i16(h, key, value);
@@ -434,6 +438,11 @@ bool NvsSettingsStore::queueFlushWait(const char* reason, int maxWaitMs)
     // hand-over from the CDC dispatcher (a 4 kB one), and neither is a place to
     // run NVS's page machinery inline.
     return request_write(true, reason, maxWaitMs);
+}
+
+void NvsSettingsStore::holdWrites(bool on)
+{
+    if (s_queue) s_queue->hold(on);
 }
 
 void NvsSettingsStore::queueStatsText(char* out, size_t len)

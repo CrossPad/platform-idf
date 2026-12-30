@@ -37,6 +37,10 @@ struct FwHost {
     bool (*enginePause)();
     void (*engineResume)();
 
+    /** This firmware is about to hand the board to the other slot; may write
+     *  NVS. Null: nothing to note. On the switching task. */
+    void (*beforeSwitch)();
+
     /** The kit and version updates are looked for. Null: the running image's.
      *  A copy in RAM: asked from a PSRAM stack, which must not read flash. */
     const char *(*updateKit)();

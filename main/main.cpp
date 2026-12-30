@@ -40,6 +40,7 @@
 #include "include/usb_config_manager.h"
 #include "include/audio_route_control.h"
 #include "include/hil_control.h"
+#include "include/kit_home.h"
 #include "companion_sysex.h"
 #include "host_info.h"
 #include "usb_host_profile.h"
@@ -95,6 +96,7 @@ static stm32_fw_update_status_t s_stm_fw_status;
 #include "CrossPad.h"
 #include "crosspad/app/AppRegistrar.hpp"
 #include "CrosspadPlatform.hpp"
+#include "BatteryLimits.hpp"
 #include "crosspad/event/IEventBus.hpp"
 #include "crosspad/pad/PadManager.hpp"
 #include "crosspad/pad/PadLedController.hpp"
@@ -188,6 +190,8 @@ typedef struct {
     uint8_t buf[CONFIG_TINYUSB_CDC_RX_BUFSIZE + 1];     // Data buffer
     size_t buf_len;                                     // Number of bytes received
     uint8_t itf;                                        // Index of CDC device interface
+    int64_t arrived_us;                                 // When it was received
+    int64_t quiet_us;                                   // ... and how long nothing had been before it
 } app_message_t;
 
 void enter_bootloader();
@@ -501,6 +505,7 @@ static uint32_t pad_anim_job(void *)
             const bool pg = (bt.flags & REG_CHG_FLAG_PG) != 0;
             if (pg && !s_prev_pg && status.isGuiInitialised) charge_overlay_peek();
             s_prev_pg = pg;
+            battery_limits_set(!pg);
         }
     }
     const int64_t t3 = esp_timer_get_time();
@@ -525,6 +530,9 @@ extern "C" void tinyusb_cdc_rx_callback(int itf, cdcacm_event_t *event)
         tx_msg.itf = (uint8_t)itf;
 
         memcpy(tx_msg.buf, rx_buf, rx_size);
+        static int64_t s_lastQueuedUs = 0;
+        tx_msg.arrived_us = esp_timer_get_time();
+        tx_msg.quiet_us = tx_msg.arrived_us - s_lastQueuedUs;
         const bool binaryStream = ota_is_active() || fx_stream_active();
         if (xQueueSend(app_queue, &tx_msg, binaryStream ? portMAX_DELAY : 0) == pdTRUE) {
             g_cdc_rx_chunks.fetch_add(1, std::memory_order_relaxed);
@@ -533,6 +541,7 @@ extern "C" void tinyusb_cdc_rx_callback(int itf, cdcacm_event_t *event)
              * is counted; the main loop reports it. */
             g_cdc_dropped.fetch_add(1, std::memory_order_relaxed);
         }
+        s_lastQueuedUs = esp_timer_get_time();   // a full queue held the bytes back: no silence
     } else {
         ESP_LOGE(TAG, "Read Error");
     }
@@ -764,31 +773,10 @@ extern "C" void app_main(void)
     boot_handover_slot_start(power_gate_is_armed(), fw_rollback_untold_slot());
 #endif
     settings->loadFrom(NvsSettingsStore::getInstance());
-    /* A kit's own home screen ("home" in its profile). NVS is one for every
-     * firmware on the board, so the saved choice is kept only while the same
-     * kit keeps running: the first boot of another kit opens on that kit's
-     * home (core's default where its profile names none) and says so in
-     * "home_kit". A board that has no "home_kit" yet ran the full kit. */
-    {
-        auto kitTag = [](const char* id) {
-            uint8_t h = 0x9D;
-            for (; *id; ++id) h = (uint8_t)((h ^ (uint8_t)*id) * 0x3B);
-            return h ? h : (uint8_t)1;
-        };
-#ifdef CROSSPAD_FW_KIT_ID
-        const uint8_t thisKit = kitTag(CROSSPAD_FW_KIT_ID);
-#else
-        const uint8_t thisKit = kitTag("full");
-#endif
-        auto& store = NvsSettingsStore::getInstance();
-        if (store.readU8("cfg_display", "home_kit", kitTag("full")) != thisKit) {
-            settings->launcherStyle = CROSSPAD_FW_HOME_DEFAULT >= 0
-                ? (crosspad::LauncherStyle)CROSSPAD_FW_HOME_DEFAULT
-                : crosspad::LauncherStyle::Pads;
-            store.saveU8("cfg_display", "home_view", (uint8_t)settings->launcherStyle);
-            store.saveU8("cfg_display", "home_kit", thisKit);
-        }
-    }
+    /* The home screen this firmware opens on: the owner's pick, or this
+     * kit's own "home" the first boot after another kit ran (kit_home.h). */
+    settings->launcherStyle = (crosspad::LauncherStyle)kit_home::atBoot(
+        NvsSettingsStore::getInstance(), kit_home::running(), (uint8_t)settings->launcherStyle);
 #ifdef BSP_BOARD_CROSSPAD_S3
     {
         /* The core's rate list goes to 96 kHz, the board's I2S and USB audio to
@@ -1263,6 +1251,18 @@ extern "C" void app_main(void)
             }
         }
 
+        // A card that answers but cannot be mounted (exFAT, unformatted): said
+        // once per insertion, or every screen would call the slot empty.
+        static bool s_cardUnreadableSaid = false;
+        if (!bsp_sdcard_unreadable()) {
+            s_cardUnreadableSaid = false;
+        } else if (!s_cardUnreadableSaid && !transferMode && !chargeMode && status.isGuiInitialised) {
+            s_cardUnreadableSaid = true;
+            lv_async_call_locked([](void *) {
+                ui_toast_show("Card not readable: format it as FAT32", 6000, UI_TOAST_WARNING);
+            }, nullptr);
+        }
+
         // fw_assets_sync() found no matching assets.bin on the card for the
         // slot booted this time — one toast, once the launcher has painted.
         static bool s_fwAssetsToastDone = false;
@@ -1292,6 +1292,7 @@ extern "C" void app_main(void)
                 }
             }
             if (msg.buf_len) {
+                fx_stream_settle(msg.arrived_us, msg.quiet_us, msg.buf, msg.buf_len);
                 if (ota_is_active()) {
                     ota_process_data(msg.buf, msg.buf_len);
                 } else if (fx_stream_active()) {

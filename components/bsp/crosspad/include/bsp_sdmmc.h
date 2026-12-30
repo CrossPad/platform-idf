@@ -108,6 +108,18 @@ esp_err_t bsp_sdcard_mount_ex(bool thorough);
 void bsp_sdcard_get_bus(int *width, int *freq_khz);
 
 /**
+ * @brief True while a card is in the slot and answers, but the last mount
+ *        found no filesystem FatFs can use on it (exFAT, as cards over 32 GB
+ *        are sold; an unformatted or damaged card).
+ *
+ * False with a card mounted and with an empty slot. A card with a bad contact
+ * can land here too, so a text built on it says "not readable", not "exFAT".
+ * Follows the last bsp_sdcard_mount*() call: after the card is pulled it stays
+ * true until the next probe. Safe from any task.
+ */
+bool bsp_sdcard_unreadable(void);
+
+/**
  * @brief Unmount micorSD card from virtual file system
  *
  * @return

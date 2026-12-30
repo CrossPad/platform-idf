@@ -8,12 +8,12 @@
   "features": {},
   "apps": {
     "instructions": { "track": "pinned", "commit": "f8dce472178b564d814955ab68ad5a7e976b7229" },
-    "sampler": { "track": "pinned", "commit": "914ca25ed31d1bfc802e1c419af7e3bf55347d4d" },
-    "mixer": { "track": "pinned", "commit": "873776e00c43c3317951330db55cae254b5521f7" },
+    "sampler": { "track": "pinned", "commit": "e5d6bc153c291e807efa25ee0326d4dce29aef94" },
+    "mixer": { "track": "pinned", "commit": "c38b5db149c5b6f00579b02efd308defd700b428" },
     "dawcontrol": { "track": "pinned", "commit": "0ca81394812e800f16df3ac7db6373f3aee2ca75" },
-    "arrange": { "track": "pinned", "commit": "4015e907747f6f27bc4626c994f9d617e84bedf2" },
+    "arrange": { "track": "pinned", "commit": "6adf68d41f33dc61af09de32ac891a541a881443" },
     "pad-mixer": { "track": "pinned", "commit": "b0504f39239647a1ca4544b630ca3c31c539807c" },
-    "sequencer": { "track": "pinned", "commit": "dbc9acd635645a05767dc37d350f8133669cad7b" },
+    "sequencer": { "track": "pinned", "commit": "a1b4ab69a040c1c19d38d41e82edc21309ba8652" },
     "recorder": { "track": "pinned", "commit": "80ad78abdd9f67448aa035e538c297c90c123c2b" },
     "slicer": { "track": "pinned", "commit": "c8aae9869d63ef028111068e982aaae0f191ff76" }
   }

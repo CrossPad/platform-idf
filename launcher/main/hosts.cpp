@@ -21,6 +21,7 @@ const FwHost fw_host = {
     .installRefusal = nullptr,
     .enginePause = nullptr,
     .engineResume = nullptr,
+    .beforeSwitch = nullptr,
     .updateKit = services_kit,
     .updateVersion = services_version,
     .idle = menu_up,

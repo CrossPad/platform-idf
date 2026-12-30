@@ -1,4 +1,5 @@
 #include "EspLedStrip.hpp"
+#include "BatteryLimits.hpp"
 #include "esp_log.h"
 
 static const char* TAG = "EspLedStrip";
@@ -59,7 +60,10 @@ void EspLedStrip::begin() {
 void EspLedStrip::setPixel(uint16_t idx, RgbColor color) {
     if (!strip_) return;
     if (idx < kKept) shown_[idx] = color;
+    writePixel(idx, color);
+}
 
+void EspLedStrip::writePixel(uint16_t idx, RgbColor color) {
     // Apply pad->LED remap if configured
     uint16_t physIdx = idx;
     if (config_.padToLedMap && idx < config_.padCount) {
@@ -72,6 +76,21 @@ void EspLedStrip::setPixel(uint16_t idx, RgbColor color) {
 
 void EspLedStrip::refresh() {
     if (!strip_) return;
+    uint32_t scale = 256;
+    if (onBattery_) {
+        uint32_t sum = 0;
+        for (const RgbColor& c : shown_) sum += c.R + c.G + c.B;
+        scale = batteryPadScale(sum);
+    }
+    // setPixel() writes at full scale, so a dimmed frame is written out whole,
+    // and so is the first one after it.
+    if (scale != 256 || scale_ != 256) {
+        for (uint16_t i = 0; i < kKept; ++i) {
+            const RgbColor& c = shown_[i];
+            writePixel(i, RgbColor(scaleChannel(c.R, scale), scaleChannel(c.G, scale), scaleChannel(c.B, scale)));
+        }
+        scale_ = scale;
+    }
     ++refreshes_;
     // The RMT transmission can fail (channel busy, queue full). Dropping that
     // on the floor means the pads silently keep whatever frame they had, and
@@ -82,6 +101,15 @@ void EspLedStrip::refresh() {
     // several ms that everyone else waiting for the strip would sit through.
     if (led_strip_refresh(strip_) == ESP_OK) return;
     if (led_strip_refresh(strip_) != ESP_OK) ++refreshFailures_;
+}
+
+void EspLedStrip::setOnBattery(bool onBattery) {
+    lock();
+    if (onBattery_ != onBattery) {
+        onBattery_ = onBattery;
+        refresh();
+    }
+    unlock();
 }
 
 RgbColor EspLedStrip::getPixel(uint16_t idx) const {

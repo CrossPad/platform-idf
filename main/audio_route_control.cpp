@@ -14,6 +14,7 @@
 #include "crosspad/platform/PlatformServices.hpp"
 #include "crosspad/song/ISongEngine.hpp"
 #include "NvsSettingsStore.hpp"
+#include "OutputLevelsPort.hpp"
 /* Same detection CrosspadPlatform.cpp uses -- the mixer is an optional
  * component, and IDF_HAS_MIXER is a file-local macro there, not a build-wide
  * define, so it has to be re-derived here. */
@@ -240,6 +241,8 @@ bool audio_route_set_volume(uint8_t codec, uint8_t volume)
      * write NVS per message. */
     auto* cfg = crosspad::CrosspadSettings::getInstance();
     if (cfg) cfg->masterFX.outVolumeCodec[codec][0] = volume;
+    /* The speakers again through their own level: on battery it is limited. */
+    if (codec == BSP_OUT_SPEAKERS_CODEC) crosspad::output_levels_set(crosspad::BoardOutput::Speakers, volume);
     return true;
 }
 

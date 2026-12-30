@@ -5,8 +5,11 @@
 #include "esp_lvgl_port.h"
 #include "freertos/idf_additions.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
 #include "lvgl.h"
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
@@ -64,10 +67,37 @@ BaseType_t xQueueReceive(QueueHandle_t q, void *item, TickType_t ticks) {
     return pdTRUE;
 }
 
+BaseType_t xQueueReset(QueueHandle_t q) {
+    std::lock_guard<std::mutex> lock(q->m);
+    q->items.clear();
+    q->cv.notify_all();
+    return pdTRUE;
+}
+
 UBaseType_t uxQueueMessagesWaiting(QueueHandle_t q) {
     std::lock_guard<std::mutex> lock(q->m);
     return static_cast<UBaseType_t>(q->items.size());
 }
+
+UBaseType_t uxQueueSpacesAvailable(QueueHandle_t q) {
+    std::lock_guard<std::mutex> lock(q->m);
+    return static_cast<UBaseType_t>(q->length - q->items.size());
+}
+
+std::atomic<int> fake_blocked{0};
+SemaphoreHandle_t xSemaphoreCreateMutexStatic(StaticSemaphore_t *) { return new std::timed_mutex; }
+
+BaseType_t xSemaphoreTake(SemaphoreHandle_t m, TickType_t ticks) {
+    if (m->try_lock()) return pdTRUE;
+    if (ticks == portMAX_DELAY) { ++fake_blocked; m->lock(); --fake_blocked; return pdTRUE; }
+    return m->try_lock_for(std::chrono::milliseconds(ticks)) ? pdTRUE : pdFALSE;
+}
+
+BaseType_t xSemaphoreGive(SemaphoreHandle_t m) { m->unlock(); return pdTRUE; }
+
+thread_local int fake_delays = 0;
+thread_local std::function<void()> fake_on_delay;
+void vTaskDelay(TickType_t ticks) { ++fake_delays; if (fake_on_delay) fake_on_delay(); std::this_thread::sleep_for(std::chrono::milliseconds(ticks)); }
 
 TickType_t xTaskGetTickCount(void) {
     using namespace std::chrono;

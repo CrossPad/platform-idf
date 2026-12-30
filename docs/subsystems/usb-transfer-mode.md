@@ -32,7 +32,7 @@ its own (`main/msc_card_io.cpp`); see Measured.
 
 Code:
 
-- USB transfer mode (boot flag + MSC callbacks, card runs, screen, descriptors): `main/usb_transfer.cpp`, `main/msc_card_io.cpp` (host test `main/tests/test_msc_card_io.cpp`), `main/gui/usb_transfer_screen.cpp`, `main/usb_descriptors_transfer.c`
+- USB transfer mode (boot flag + MSC callbacks, card runs, screen, descriptors): `main/usb_transfer.cpp`, `main/msc_card_io.cpp` (host test `main/tests/test_msc_card_io.cpp`), `main/include/usb_transfer_state.h` (host test `main/tests/test_usb_transfer_state.cpp`), `main/gui/usb_transfer_screen.cpp`, `main/usb_descriptors_transfer.c`
 
 ## It is a boot mode
 
@@ -216,7 +216,22 @@ WAITING ◄───────────────────────
    └────────── host gone ──────────────┘  └────────┘
                       host eject (START STOP UNIT, load_eject, start=0)
                                    └──────────────► EJECTED (safe to exit)
+                  MOUNTED ◄── configured again (re-plug), start=1 ──┘
 ```
+
+An eject takes the medium out of the drive, as a card reader's does: from then
+on TEST UNIT READY, READ, WRITE and READ CAPACITY answer NOT READY / MEDIUM NOT
+PRESENT, and the computer cannot mount the card again by itself. That is what
+makes "safe to exit" true: a drive that still answered was read by Linux within
+a second of its own eject (the partition table, 2.5 MB in 20 s, nothing
+mounted), and mounted again on request under the green line. The medium comes
+back when the device is configured again (`tud_mount_cb`: the cable plugged in
+again, a wake from sleep) or on a START STOP UNIT with `start=1`. Losing the
+configuration does **not** bring it back: "safely remove" on Linux
+(`udisksctl power-off`) ejects, then unconfigures the device and powers the
+port off, and pulling the cable looks the same from here. The rule is
+`UsbDriveActivity` in `main/include/usb_transfer_state.h`, free of ESP and
+TinyUSB includes for its host test (`main/tests/test_usb_transfer_state.cpp`).
 
 The MSC callbacks run on the TinyUSB task and touch only atomics; a 250 ms
 `lv_timer` on the LVGL thread is the single reader. Nothing goes near the card
@@ -284,6 +299,16 @@ The first version, on a 29.8 GB card on the 1-bit bus under Linux: 668 kB/s read
 
 `USB_MSC` reports the bus the card came up on
 (`width= freq=`, kept at the mount, 0 0 without a card).
+
+`unreadable=1` is a card that is in the slot and answers its commands but that
+FatFs could not mount (`bsp_sdcard_unreadable()`: the mount ended in `ESP_FAIL`,
+where an empty slot ends in a timeout). It is what a card over 32 GB is out of
+the box, exFAT, in a build without `CROSSPAD_SD_EXFAT`. `card=` stays 0, a toast
+says "Card not readable: format it as FAT32" once per insertion, and the
+Firmware app and the kit list say the same where they said there was no card.
+A card with a bad contact can answer and still fail the mount, so the text does
+not name exFAT, and such a mount is still retried slower and on 1 bit before the
+card is called unreadable (host test `main/tests/test_sd_mount.cpp`).
 
 ## Traps
 

@@ -56,6 +56,15 @@ sdmmc_card_t *bsp_sdcard_get_handle(void)
     return bsp_sdcard;
 }
 
+/* Written by the task that mounts (boot, then the hotplug probe), read by the
+ * LVGL thread and the CDC loop: one byte, no lock. */
+static volatile bool s_unreadable;
+
+bool bsp_sdcard_unreadable(void)
+{
+    return s_unreadable && bsp_sdcard == NULL;
+}
+
 void bsp_sdcard_get_sdmmc_host(const int slot, sdmmc_host_t *config)
 {
     assert(config);
@@ -143,6 +152,11 @@ esp_err_t bsp_sdcard_mount_ex(bool thorough)
     esp_log_level_set("sdmmc_sd", ESP_LOG_NONE);
     esp_log_level_set("vfs_fat_sdmmc", ESP_LOG_NONE);
     esp_err_t ret = bsp_sdcard_sdmmc_mount(&cfg);
+    /* ESP_FAIL is f_mount()'s (or a card-init step's) answer after the card
+     * replied to its commands; an empty slot ends in a timeout. It is no proof
+     * of a foreign filesystem: a sector read garbled on D1-D3 ends in it too,
+     * so the slower and the narrower attempt still follow. */
+    bool answered = (ret == ESP_FAIL);
     if (ret != ESP_OK && thorough && BSP_SD_WIDTH > 1)
     {
         /* Once more wide, at half the clock and on a fresh host (a failed
@@ -160,6 +174,7 @@ esp_err_t bsp_sdcard_mount_ex(bool thorough)
         host20.max_freq_khz = SDMMC_FREQ_DEFAULT;
         bsp_sdcard_cfg_t cfg20 = { .host = &host20 };
         ret = bsp_sdcard_sdmmc_mount(&cfg20);
+        answered |= (ret == ESP_FAIL);
     }
     esp_log_level_set("sdmmc_sd", ESP_LOG_INFO);
     esp_log_level_set("vfs_fat_sdmmc", ESP_LOG_INFO);
@@ -173,8 +188,14 @@ esp_err_t bsp_sdcard_mount_ex(bool thorough)
         slot1.width = 1;
         bsp_sdcard_cfg_t cfg1 = { .slot.sdmmc = &slot1 };
         ret = bsp_sdcard_sdmmc_mount(&cfg1);
+        answered |= (ret == ESP_FAIL);
     }
-    if (ret != ESP_OK)
+    s_unreadable = (ret != ESP_OK && answered);
+    if (s_unreadable)
+    {
+        ESP_LOGE(TAG, "SD Card answered but has no filesystem FatFs can mount (exFAT?): format it as FAT32");
+    }
+    else if (ret != ESP_OK)
     {
         ESP_LOGE(TAG, "SD Card mount failed, error: %s", esp_err_to_name(ret));
     }
