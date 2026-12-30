@@ -145,6 +145,9 @@ def assemble(spec):
     depth = len(chapter_dir.relative_to(ROOT).parts)
     up = "../" * depth
     body = [b.replace('src="img/', f'src="{up}img/') for b in body]
+    # a heading row in <thead> is printed again where a table crosses a page
+    body = [re.sub(r"(<table[^>]*>\s*)(<tr>(?:<th[^>]*>.*?</th>)+</tr>)", r"\1<thead>\2</thead>", b, flags=re.S)
+            for b in body]
     style = (ROOT / "style.css").read_text(encoding="utf-8")
     doc = (f'<!doctype html>\n<html lang="{spec["html_lang"]}">\n<head>\n<meta charset="utf-8">\n'
            f'<title>{spec["title"]}</title>\n<style>\n' + style + "</style>\n</head>\n<body>\n\n"

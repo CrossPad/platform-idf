@@ -9,13 +9,13 @@
 <tr><td style="width:42%">Obrót enkodera</td><td>przesuwa wybór, zmienia wartość</td></tr>
 <tr><td>Kliknięcie enkodera</td><td>naciska, zatwierdza, wczytuje</td></tr>
 <tr><td>Przytrzymanie enkodera</td><td>wychodzi z listy do przycisków</td></tr>
-<tr><td>Krótko zasilanie</td><td>wstecz, zawsze o jeden krok</td></tr>
+<tr><td>Krótkie wciśnięcie zasilania</td><td>wstecz, zawsze o jeden krok</td></tr>
 <tr><td>Zasilanie 0,5 s</td><td>enkoder na pasek transportu i z powrotem</td></tr>
 <tr><td>Zasilanie 1,5 s</td><td>włączenie</td></tr>
 <tr><td>Zasilanie 2,4 s</td><td>wyłączenie</td></tr>
-<tr><td>Palcem w prawo</td><td>wstecz</td></tr>
-<tr><td>Palcem w lewo</td><td>ostatnio używany ekran</td></tr>
-<tr><td>Palcem w dół od góry</td><td><a href="#szuflada">szuflada</a>: głośność i jasność</td></tr>
+<tr><td>Przesunięcie palcem w prawo</td><td>wstecz</td></tr>
+<tr><td>Przesunięcie palcem w lewo</td><td>ostatnio używany ekran</td></tr>
+<tr><td>Przesunięcie od górnej krawędzi w dół</td><td><a href="#szuflada">szuflada</a>: głośność i jasność</td></tr>
 <tr><td>MODE na pasku</td><td>mapa aplikacji</td></tr>
 </table>
 
@@ -31,23 +31,24 @@
 
 <div>
 <h3>Mapa MODE: pad → aplikacja</h3>
+<p class="small">Tłustym drukiem nazwa z ekranu. Tych nazw używa cała instrukcja.</p>
 <table>
-<tr><td style="width:18%">1</td><td><a href="#sampler">Sampler</a>: granie kitem</td></tr>
-<tr><td>2</td><td><a href="#sequencer">Sequencer</a>: pętle z padów</td></tr>
-<tr><td>3</td><td><a href="#song">Song</a>: części utworu na padach</td></tr>
-<tr><td>4</td><td><a href="#arrange">Arrange</a>: utwór na ścieżkach</td></tr>
-<tr><td>5</td><td><a href="#recorder">Recorder</a>: nagrywanie dźwięku</td></tr>
-<tr><td>6</td><td><a href="#slicer">Slicer</a>: cięcie nagrania na pady</td></tr>
+<tr><td style="width:18%">1</td><td><b><a href="#sampler">Sampler</a></b>: granie kitem</td></tr>
+<tr><td>2</td><td><b><a href="#sequencer">Seq</a></b> (Sequencer): rytmy z padów</td></tr>
+<tr><td>3</td><td><b><a href="#song">Song</a></b>: części utworu na padach</td></tr>
+<tr><td>4</td><td><b><a href="#arrange">Arrange</a></b>: utwór na ścieżkach</td></tr>
+<tr><td>5</td><td><b><a href="#recorder">Record</a></b> (Recorder): nagrywanie dźwięku</td></tr>
+<tr><td>6</td><td><b><a href="#slicer">Slicer</a></b>: cięcie nagrania na pady</td></tr>
 <tr><td>7</td><td>pusty</td></tr>
-<tr><td>8</td><td>More: pozostałe aplikacje i firmware</td></tr>
-<tr><td>9</td><td><a href="#pitchplay">Pitch Play</a>: melodie z jednego sampla</td></tr>
-<tr><td>10</td><td><a href="#padmix">Pad Mixer</a>: głośność padów</td></tr>
-<tr><td>11</td><td><a href="#mixer">Mixer</a>: wejścia i wyjścia</td></tr>
-<tr><td>12</td><td><a href="#daw">DAW Control</a>: sterowanie programem na komputerze</td></tr>
-<tr><td>13</td><td><a href="#kity">Kits</a>: przeglądarka kitów</td></tr>
-<tr><td>14</td><td>Help: krótka instrukcja na ekranie</td></tr>
-<tr><td>15</td><td><a href="#aktualizacje">Update</a>: nowe wersje firmware</td></tr>
-<tr><td>16</td><td><a href="#ustawienia">Setup</a>: ustawienia</td></tr>
+<tr><td>8</td><td><b>More</b>: pozostałe aplikacje i firmware</td></tr>
+<tr><td>9</td><td><b><a href="#pitchplay">Pitch</a></b> (Pitch Play): melodie z jednego sampla</td></tr>
+<tr><td>10</td><td><b><a href="#padmix">Pad Mix</a></b> (Pad Mixer): głośność padów</td></tr>
+<tr><td>11</td><td><b><a href="#mixer">Mixer</a></b>: wejścia i wyjścia</td></tr>
+<tr><td>12</td><td><b><a href="#daw">DAW</a></b> (DAW Control): sterowanie programem na komputerze</td></tr>
+<tr><td>13</td><td><b><a href="#kity">Kits</a></b>: przeglądarka kitów</td></tr>
+<tr><td>14</td><td><b>Help</b>: krótka instrukcja na ekranie</td></tr>
+<tr><td>15</td><td><b><a href="#aktualizacje">Update</a></b> (Firmware): nowe wersje</td></tr>
+<tr><td>16</td><td><b><a href="#ustawienia">Setup</a></b> (Settings): ustawienia</td></tr>
 </table>
 </div>
 </div>
@@ -55,7 +56,7 @@
 <div class="tip"><b>Pięć rzeczy, które warto wiedzieć od początku</b>
 1. Trzymaj kartę microSD w gnieździe: są na niej kity, nagrania i utwory.<br>
 2. Zmiany w kicie zapisujesz, wychodząc z Samplera przyciskiem zasilania (<span class="lbl">Save</span>).<br>
-3. W Sequencerze nagranie kończ przyciskiem DUB albo PLAY, nie REC.<br>
+3. Nagranie padów kończ przyciskiem PLAY: działa zawsze (<a href="#recdub">REC, DUB, PLAY</a>).<br>
 4. Kity wgrane na kartę z komputera pojawią się po ponownym uruchomieniu CrossPada.<br>
-5. Komputer nagrywa to, co wyślesz do kolumny USB w Mixerze (zakładka <span class="lbl">ROUTE</span>).</div>
+5. Nie słychać? Zacznij od <a href="#cisza">listy sprawdzeń</a>.</div>
 </section>

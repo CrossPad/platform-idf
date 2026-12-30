@@ -15,7 +15,7 @@
 <ol class="steps">
   <li><span class="lbl">+ ADD TRACK</span> → <span class="lbl">KITS</span> → <span class="lbl">DRUMS</span> i wybierz kit.</li>
   <li>Naciśnij REC na pasku u góry i graj.</li>
-  <li>Naciśnij REC jeszcze raz: nagranie się kończy, a utwór gra dalej. PLAY zatrzymuje wszystko.</li>
+  <li>Skończ przyciskiem PLAY. Żeby utwór grał dalej, zobacz <a href="#recdub">REC, DUB, PLAY</a>.</li>
 </ol>
 </div>
 <div>
@@ -32,7 +32,7 @@
 <h2>Jak działa nagrywanie</h2>
 <ul>
   <li><b>Uzbrojenie.</b> Nagrywa ta ścieżka, przy której świeci czerwona kropka (<b>ARM</b>). Zmienisz ją w menu ścieżki: stuknij nagłówek i wybierz <span class="lbl">Arm for REC</span>.</li>
-  <li><b>Ścieżka kitu:</b> REC nagrywa nowy blok, DUB dogrywa do tego, co już jest. W pętli pierwsze przejście zastępuje stare nuty, a następne dokładają nowe.</li>
+  <li><b>Ścieżka kitu:</b> REC nagrywa nowy blok, DUB dogrywa do tego, co już jest. W pętli po pierwszym przejściu REC sam zmienia się w DUB, tak jak w Seq.</li>
   <li><b>Ścieżka audio:</b> REC zastępuje to, co było w tym miejscu. Gdy utwór już gra, nagranie zaczyna się od następnego taktu. W pętli zostaje ostatnie przejście. DUB tu nie działa.</li>
   <li><b>PLAY</b> zatrzymuje w miejscu, a przytrzymany wraca na początek. Miejsce startu ustawisz stuknięciem w linijkę nad ścieżkami.</li>
 </ul>
@@ -43,17 +43,17 @@ Na żywo gra tylko uzbrojona ścieżka kitu. Pozostałe CrossPad po zatrzymaniu 
 <table>
 <tr><th style="width:24%">Klawisz</th><th>Co robi</th></tr>
 <tr><td>nazwa utworu</td><td>Tempo utworu, nazwa, eksport i usuwanie.</td></tr>
-<tr><td><span class="lbl">MIX</span></td><td>Głośność i panorama każdej ścieżki, <span class="lbl">M</span> (wycisz) i <span class="lbl">S</span> (solo). Stuknięcie wartości przywraca środek albo 0 dB, stuknięcie miernika kasuje zapamiętany szczyt.</td></tr>
-<tr><td><span class="lbl">→</span></td><td>Obraz przesuwa się za muzyką.</td></tr>
+<tr><td><span class="lbl">MIX</span></td><td>Głośność i panorama każdej ścieżki, <span class="lbl">M</span> (wycisz) i <span class="lbl">S</span> (solo). Stuknięcie wartości przywraca środek albo 0 dB, czyli głośność bez zmian. Kreska na mierniku pokazuje najgłośniejszą chwilę; stuknij miernik, żeby ją skasować.</td></tr>
+<tr><td>strzałka w prawo</td><td>Ekran przewija się razem z muzyką.</td></tr>
 <tr><td><span class="lbl">EDIT</span></td><td>Menu edycji (niżej). <b>Przytrzymanie cofa ostatnią zmianę.</b></td></tr>
-<tr><td><span class="lbl">SYNC</span></td><td>Sequencer gra razem z utworem.</td></tr>
-<tr><td><span class="lbl">1/16</span></td><td>Do jakiej siatki wyrównują się nagrywane nuty, to samo co <span class="lbl">REC QUANT</span> w Sequencerze. Kolejne stuknięcia zmieniają siatkę, <span class="lbl">free</span> nie wyrównuje.</td></tr>
+<tr><td><span class="lbl">SYNC</span></td><td>Seq gra razem z utworem.</td></tr>
+<tr><td><span class="lbl">1/16</span></td><td>Do jakiej siatki wyrównują się nagrywane nuty, to samo co <span class="lbl">REC QUANT</span> w Seq. Kolejne stuknięcia zmieniają siatkę, <span class="lbl">free</span> nie wyrównuje.</td></tr>
 <tr><td><span class="lbl">LOOP</span></td><td>Gra w kółko zaznaczony fragment (region), a bez niego wszystko.</td></tr>
 <tr><td><span class="lbl">ZOOM</span></td><td>Trzy stopnie przybliżenia.</td></tr>
 </table>
 
 <h2>Ścieżki</h2>
-<p>Na ekranie widać cztery, resztę przewijasz. W nagłówku są numer, <span class="lbl">S</span> (solo), <span class="lbl">M</span> (wycisz), kropka ARM i nazwa. Przytrzymanie nagłówka wycisza ścieżkę, a stuknięcie otwiera jej menu:</p>
+<p>Na ekranie widać cztery, resztę przewijasz. W nagłówku są numer, znak rodzaju (kit albo dźwięk, np. AUD MIC to nagranie z mikrofonu), <span class="lbl">S</span> (solo), <span class="lbl">M</span> (wycisz), kropka ARM i nazwa. Przytrzymanie nagłówka wycisza ścieżkę, a stuknięcie otwiera jej menu:</p>
 <table>
 <tr><th style="width:30%">Pozycja</th><th>Co robi</th></tr>
 <tr><td>nazwa kitu albo instrumentu</td><td>Zmienia brzmienie ścieżki, nuty zostają.</td></tr>
@@ -68,9 +68,9 @@ Na żywo gra tylko uzbrojona ścieżka kitu. Pozostałe CrossPad po zatrzymaniu 
 <h2>Bloki</h2>
 <p>Stuknij blok, żeby pokazać jego klawisze:</p>
 <ul>
-  <li><span class="lbl">MOVE</span>: pierwsze kliknięcie przesuwa w czasie, drugie na inną ścieżkę, trzecie kończy. Palcem: przytrzymaj blok i przeciągnij.</li>
+  <li><span class="lbl">MOVE</span>: 1. kliknięcie przesuwa w czasie, 2. na inną ścieżkę, 3. kończy. Palcem: przytrzymaj blok i przeciągnij.</li>
   <li><span class="lbl">DUP</span>: kopia zaraz za blokiem. <span class="lbl">DEL</span>: usuwa blok.</li>
-  <li><span class="lbl">CLIP EDIT</span>: otwiera blok tam, gdzie się go poprawia. Nuty kitu w Sequencerze, melodię w Pitch Play, nagranie w Recorderze.</li>
+  <li><span class="lbl">CLIP EDIT</span>: otwiera blok tam, gdzie się go poprawia. Nuty kitu w Seq, melodię w Pitch, nagranie w Record.</li>
 </ul>
 
 <h2 id="region">Menu EDIT</h2>
@@ -90,7 +90,7 @@ Na żywo gra tylko uzbrojona ścieżka kitu. Pozostałe CrossPad po zatrzymaniu 
 </table>
 
 <h3>Elementy</h3>
-<p>Element to mały utwór w jednym bloku: np. refren z czterech ścieżek, który wstawiasz w kilka miejsc. <span class="lbl">CLIP EDIT</span> otwiera go w środku, a wtedy nad ścieżkami widać, gdzie jesteś (<i>SONG › ELEMENT 1</i>); stuknij <i>SONG</i>, żeby wyjść. Jeśli element gra też gdzie indziej, CrossPad zapyta: <span class="lbl">Make a copy</span> zmieni tylko to miejsce, <span class="lbl">Replace everywhere</span> wszystkie. <span class="lbl">Rebake now</span> w menu EDIT odświeża blok z napisem <i>old</i>.</p>
+<p>Element to mały utwór w jednym bloku: np. refren z czterech ścieżek, który wstawiasz w kilka miejsc. <span class="lbl">CLIP EDIT</span> otwiera go w środku, a wtedy nad ścieżkami widać, gdzie jesteś (<i>SONG › ELEMENT 1</i>); stuknij <i>SONG</i>, żeby wyjść. Jeśli zmienisz element, który gra też gdzie indziej, CrossPad zapyta: <span class="lbl">Make a copy</span> zmieni tylko to miejsce, <span class="lbl">Replace everywhere</span> wszystkie. Napis <i>old</i> na bloku znaczy, że słychać jeszcze jego poprzednią wersję: <span class="lbl">Rebake now</span> w menu EDIT ją odświeża.</p>
 
 <h2>Zapis i eksport</h2>
 <p>Utwór zapisuje się sam. Stuknij jego nazwę, żeby go wyeksportować:</p>
@@ -99,5 +99,5 @@ Na żywo gra tylko uzbrojona ścieżka kitu. Pozostałe CrossPad po zatrzymaniu 
   <li><span class="lbl">Export to Ableton Live</span> zapisuje projekt, który otworzysz w Ableton Live 12, ze ścieżkami osobno.</li>
 </ul>
 <p>Pliki trafiają na kartę, do folderu utworu. Na komputer przeniesiesz je <a href="#usbdysk">kablem USB</a>.</p>
-<p class="small">Limity: 8 ścieżek, w tym jedna Pitch Play. Każda ścieżka kitu zajmuje jedną z 8 scen Sequencera; gdy zabraknie scen, CrossPad poprosi, żeby jedną ze ścieżek zamienić na audio (bounce). Bez karty microSD nie nagrasz audio i nie zapiszesz utworu.</p>
+<p class="small">Limity: 8 ścieżek, w tym jedna Pitch. Każda ścieżka kitu zajmuje jedną z 8 scen Seq; gdy zabraknie scen, CrossPad poprosi, żeby jedną ze ścieżek zamienić na audio (bounce). Bez karty microSD nie nagrasz audio i nie zapiszesz utworu.</p>
 </section>

@@ -5,15 +5,15 @@
 <h2>Ekran główny</h2>
 <figure class="shot"><img src="img/sampler.png" alt=""><figcaption>Sampler z wczytanym kitem</figcaption></figure>
 <ul>
-  <li><b>U góry:</b> <span class="lbl">PAD n</span>, czyli ostatnio uderzony pad, nazwa kitu (stuknij, żeby otworzyć przeglądarkę kitów) i <span class="lbl">TR</span>, który przestraja cały kit od −12 do +12 półtonów. Kity melodyczne nie mają TR, stroisz je w Pitch Play.</li>
+  <li><b>U góry:</b> <span class="lbl">PAD n</span>, czyli ostatnio uderzony pad, nazwa kitu (stuknij, żeby otworzyć przeglądarkę kitów) i <span class="lbl">TR</span>, który przestraja cały kit od −12 do +12 półtonów (<b>półton</b> to odległość między sąsiednimi klawiszami pianina, 12 półtonów to oktawa). Kity melodyczne nie mają TR, stroisz je w Pitch.</li>
   <li><b>Po lewej:</b> pady w kolorach kitu, można je też stukać palcem. Litera <span class="lbl">H</span> oznacza tryb HOLD, strzałki LOOP (tabela niżej).</li>
-  <li><b>Po prawej:</b> nazwa pliku, wykres dźwięku ostatniego padu, czas i miernik poziomu. Napis <span class="lbl">FILE</span> albo stuknięcie wykresu zmienia widok: plik, przebieg na żywo, historia głośności, widmo (które wysokości słychać).</li>
+  <li><b>Po prawej:</b> nazwa pliku, wykres dźwięku ostatniego padu, czas i miernik poziomu. Napis <span class="lbl">FILE</span> albo stuknięcie wykresu zmienia widok: plik, przebieg na żywo, historia głośności albo widmo, czyli wykres od niskich do wysokich dźwięków.</li>
 </ul>
 <table>
 <tr><th style="width:24%">Przycisk na dole</th><th>Co robi</th></tr>
 <tr><td><span class="lbl">FULL LEVEL</span></td><td>Każde uderzenie gra z pełną siłą, nawet lekkie.</td></tr>
 <tr><td id="levels"><span class="lbl">16 LEVELS</span></td><td>Rozkłada ostatnio uderzony dźwięk na wszystkie pady. Pierwsze naciśnięcie: 16 głośności, od cichego padu 1 do głośnego padu 16. Drugie: 16 wysokości, każdy pad o pół tonu wyżej niż poprzedni. Trzecie wyłącza.</td></tr>
-<tr><td><span class="lbl">EDIT &gt;</span></td><td>Edytor padu (niżej). W kicie melodycznym otwiera edytor instrumentu, jak w <a href="#strefy">Pitch Play</a>.</td></tr>
+<tr><td><span class="lbl">EDIT &gt;</span></td><td>Edytor padu (niżej). W kicie melodycznym otwiera edytor instrumentu, jak w <a href="#strefy">Pitch</a>.</td></tr>
 </table>
 
 <h2>Edytor padu</h2>
@@ -28,7 +28,7 @@
 <tr><td>ikona kopii</td><td>Kopiuje pad ze wszystkim: naciśnij ją, uderz pad docelowy, potwierdź <span class="lbl">Copy</span>. <span class="lbl">Keep it</span> zostawia tamten pad bez zmian.</td></tr>
 <tr><td><span class="lbl">VOL</span> · <span class="lbl">PAN</span></td><td>Głośność (0–127) i panorama, czyli miejsce między lewym a prawym głośnikiem: L, C (środek), R.</td></tr>
 <tr><td><span class="lbl">PITCH</span></td><td>Wysokość, od −12 do +12 półtonów. Jak na gramofonie: wyżej znaczy też krócej.</td></tr>
-<tr><td><span class="lbl">HP</span> · <span class="lbl">LP</span></td><td>Filtry. HP zdejmuje dół, czyli niskie dźwięki, LP zdejmuje górę. Skrajna pozycja, <span class="lbl">OFF</span>, wyłącza filtr.</td></tr>
+<tr><td><span class="lbl">HP</span> · <span class="lbl">LP</span></td><td>Filtry. HP odcina niskie dźwięki, LP wysokie. Skrajna pozycja, <span class="lbl">OFF</span>, wyłącza filtr.</td></tr>
 <tr><td><span class="lbl">CHOKE</span></td><td>Grupa wyciszania, 1–7. Pad ucisza inne pady ze swojej grupy: np. zamknięty hi-hat ucina otwarty.</td></tr>
 <tr><td><span class="lbl">START</span> · <span class="lbl">END</span></td><td>Skąd dokąd gra plik. Na wykresie zielona linia to początek, czerwona koniec, biała pokazuje, co teraz słychać.</td></tr>
 <tr><td>▶ · pętla</td><td>Odsłuch przyciętego fragmentu: raz albo w kółko.</td></tr>
@@ -39,13 +39,12 @@
 <p>Filtry i REV wymagają przeliczenia. Widać wtedy ramkę <span class="lbl">PROCESSING n%</span>, a CrossPad zapisuje przeliczoną kopię obok sampla. Linia pod wykresem podaje plik, jego długość i podpowiedzi.</p>
 
 <h2 id="recmode">Nagrywanie prosto na pad</h2>
-<ol class="steps">
-  <li>Wybierz źródło w <a href="#recorder">Recorderze</a> (mikrofon, wejście liniowe, pady albo komputer). Edytor używa tego, które było tam ostatnio.</li>
-  <li>W edytorze padu włącz <span class="lbl">REC MODE</span>. Przycisk i pady robią się czerwone, pady przestają grać, a na ekranie pojawia się miernik wejścia.</li>
-  <li>Przytrzymaj pad, na który nagrywasz. Nagranie trwa, dopóki go trzymasz.</li>
-  <li>Puść. Dźwięk jest na padzie, z odciętą ciszą.</li>
-  <li>Naciśnij <span class="lbl">REC MODE</span> jeszcze raz, żeby znowu grać. Dopóki jest włączony, każde przytrzymanie padu nagrywa na nim od nowa.</li>
-</ol>
+<p>Krok po kroku, razem z zapisem kitu, opisuje to przepis <a href="#glos">Nagraj swój głos na pad</a>. Warto wiedzieć więcej:</p>
+<ul>
+  <li><b>Źródło</b> to mikrofon albo to, co wybrano ostatnio w <a href="#recorder">Record</a>: wejście liniowe, komputer albo pady. Wystarczy je tam wybrać i wyjść.</li>
+  <li>Dopóki <span class="lbl">REC MODE</span> jest włączony, pady świecą na czerwono i nie grają. Każde przytrzymanie padu nagrywa na nim od nowa.</li>
+  <li>Ze źródłem <span class="lbl">PADS</span> nagrasz na pad to, co gra sam CrossPad, np. dźwięk zmieniony filtrem i wysokością.</li>
+</ul>
 
 <h2>Zapisywanie kitu</h2>
 <p>Zmiany słychać od razu, ale na kartę trafiają dopiero po zapisaniu. Wyjdź z Samplera <b>przyciskiem zasilania</b>: okno <b>Unsaved changes</b> pokaże, które pady są zmienione.</p>
@@ -58,12 +57,12 @@ Wczytanie innego kitu z przeglądarki porzuca niezapisane zmiany bez pytania.</d
 <p>Pad może zamiast pliku grać wbudowany syntezator perkusji: ton, którego wysokość opada po uderzeniu, i szum. Wybierasz go w edytorze padu (<span class="lbl">The drum synth</span>). Przycisk pliku pokazuje wtedy <span class="lbl">SYNTH</span> i otwiera jego okno.</p>
 <table>
 <tr><th style="width:30%">Ustawienie</th><th>Co robi</th></tr>
-<tr><td><span class="lbl">KICK</span> <span class="lbl">SNARE</span> <span class="lbl">CH</span> <span class="lbl">OH</span> <span class="lbl">TOM</span> <span class="lbl">CLAP</span></td><td>Gotowe brzmienia: stopa, werbel, hi-hat zamknięty i otwarty, tom, klaśnięcie. Zmienione brzmienie nazywa się <span class="lbl">CUSTOM</span>.</td></tr>
+<tr><td><span class="lbl">KICK</span> <span class="lbl">SNARE</span> <span class="lbl">CH</span> <span class="lbl">OH</span> <span class="lbl">TOM</span> <span class="lbl">CLAP</span></td><td>Gotowe brzmienia: stopa (bęben basowy), werbel, talerz hi-hat zamknięty i otwarty, tom (średni bęben), klaśnięcie. Zmienione brzmienie nazywa się <span class="lbl">CUSTOM</span>.</td></tr>
 <tr><td><span class="lbl">SINE</span> / <span class="lbl">TRI</span> / <span class="lbl">SQR</span></td><td>Kształt tonu, od łagodnego do ostrego.</td></tr>
-<tr><td><span class="lbl">TONE</span> · <span class="lbl">LVL</span> · <span class="lbl">DEC</span></td><td>Wysokość tonu, jego poziom i czas wybrzmienia.</td></tr>
+<tr><td><span class="lbl">TONE</span> · <span class="lbl">LVL</span> · <span class="lbl">DEC</span></td><td>Wysokość tonu, jego głośność i jak długo cichnie.</td></tr>
 <tr><td><span class="lbl">SWP</span> · <span class="lbl">S.DEC</span></td><td>O ile półtonów opada wysokość i jak szybko.</td></tr>
-<tr><td><span class="lbl">DRV</span></td><td>Przester.</td></tr>
-<tr><td><span class="lbl">NOISE</span> · <span class="lbl">N.DEC</span></td><td>Poziom szumu i czas jego wybrzmienia.</td></tr>
+<tr><td><span class="lbl">DRV</span></td><td>Przester: brudniejsze, ostrzejsze brzmienie.</td></tr>
+<tr><td><span class="lbl">NOISE</span> · <span class="lbl">N.DEC</span></td><td>Głośność szumu i jak długo cichnie.</td></tr>
 <tr><td><span class="lbl">LP</span> / <span class="lbl">BP</span> / <span class="lbl">HP</span></td><td>Filtr szumu: zostawia dół, środek albo górę. <span class="lbl">CUT</span> mówi, gdzie tnie, <span class="lbl">RES</span> jak mocno podbija to miejsce.</td></tr>
 <tr><td><span class="lbl">CLAPS</span> · <span class="lbl">GAP</span></td><td>Ile razy uderza szum (1–8) i co ile milisekund. Tak powstaje klaśnięcie.</td></tr>
 <tr><td><span class="lbl">PLAY</span></td><td>Gra pad.</td></tr>

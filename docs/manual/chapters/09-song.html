@@ -16,7 +16,7 @@
 <p>Song i Arrange zaczynają od listy <b>Songs</b>. Otwarty utwór ma napis <span class="lbl">OPEN</span>. Kliknij go, żeby zobaczyć jego części, albo kliknij inny, żeby go otworzyć. Nic nie musisz zapisywać: utwór zapisuje się sam. „Wstecz” na tej liście zamyka aplikację i zatrzymuje muzykę.</p>
 
 <h2>Ekran SEQS: części na padach</h2>
-<figure class="shot"><img src="img/song.png" alt=""><figcaption>SEQS: jedna sekwencja na padzie 1</figcaption></figure>
+<figure class="shot"><img src="img/song.png" alt=""><figcaption>SEQS: pięć części utworu na padach 1–5</figcaption></figure>
 <p>Szesnaście kafelków leży tak jak pady. Na kafelku widać numer, długość w taktach, nazwę i kropkę za każdą ścieżkę, która w tej części gra. Grająca część ma pełny kolor i pasek postępu, a czekająca na start napis <span class="lbl">NEXT</span>.</p>
 <table>
 <tr><th style="width:22%">Klawisz</th><th>Co robi</th></tr>
@@ -27,7 +27,7 @@
 </table>
 
 <h3>Co robią pady</h3>
-<p>Na tym ekranie pady nie grają dźwięków, tylko uruchamiają części. Działają w chwili puszczenia.</p>
+<p>Na tym ekranie pady nie grają dźwięków, tylko uruchamiają części. Reagują, gdy puścisz pad.</p>
 <ul>
   <li><b>Pad z częścią</b> ją uruchamia. Gdy coś już gra, nowa część czeka na moment ustawiony w <span class="lbl">Q</span> i miga na bursztynowo. Drugie uderzenie odwołuje start.</li>
   <li><b>Pusty pad</b> tworzy nową część.</li>
@@ -38,7 +38,7 @@
 <table>
 <tr><th style="width:22%">Pole</th><th>Co ustawia</th></tr>
 <tr><td><span class="lbl">NAME</span></td><td>Nazwa, do 11 znaków.</td></tr>
-<tr><td><span class="lbl">LENGTH</span></td><td>Długość, 1–64 takty. Enkoder zmienia ją o takt, stuknięcie przeskakuje na 16, 32, 64, 1, 2, 4, 8. Gdy część skrócisz, to, co wystaje, przestaje grać, ale wraca po wydłużeniu.</td></tr>
+<tr><td><span class="lbl">LENGTH</span></td><td>Długość, 1–64 takty. Enkoder zmienia ją o takt, stuknięcie przeskakuje na 16, 32, 64, 1, 2, 4, 8. Gdy część skrócisz, to, co się nie mieści, przestaje grać, ale wraca po wydłużeniu.</td></tr>
 <tr><td><span class="lbl">COLOR</span></td><td>Kolor kafelka i padu.</td></tr>
 <tr><td><span class="lbl">PAD</span></td><td>Przenosi część na sąsiedni pad. Jeśli jest zajęty, zamieniają się miejscami.</td></tr>
 <tr><td><span class="lbl">LAUNCH</span></td><td>Moment startu, to samo co klawisz <span class="lbl">Q</span>.</td></tr>

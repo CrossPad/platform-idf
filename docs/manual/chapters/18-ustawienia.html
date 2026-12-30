@@ -1,6 +1,6 @@
 <section class="chapter">
-<h1 id="ustawienia">Ustawienia</h1>
-<div class="shots2"><figure class="shot"><img src="img/settings.png" alt=""><figcaption>Settings: lista kategorii</figcaption></figure><figure class="shot"><img src="img/settings_audio.png" alt=""><figcaption>Settings › Audio</figcaption></figure></div>
+<h1 id="ustawienia">Setup: ustawienia</h1>
+<div class="shots2"><figure class="shot"><img src="img/settings.png" alt=""><figcaption>Setup: lista kategorii</figcaption></figure><figure class="shot"><img src="img/settings_audio.png" alt=""><figcaption>Setup › Audio</figcaption></figure></div>
 <p><b>MODE → pad 16 „Setup”.</b> Lista kategorii jest dłuższa niż ekran, więc ją przewiń. Tutaj są zebrane w cztery grupy, a w nawiasach są wartości początkowe. Przycisk zasilania cofa o poziom. Zmiany zapisują się same.</p>
 
 <h2>Na co dzień</h2>
@@ -36,11 +36,12 @@
 <tr><th style="width:32%">Pads &amp; LEDs · Vibration</th><th>Światło i wibracje</th></tr>
 <tr><td><span class="lbl">RGB Brightness</span></td><td>Jasność podświetlenia padów.</td></tr>
 <tr><td><span class="lbl">Pad MIDI Output</span></td><td>Pady wysyłają nuty do innych urządzeń (włączone).</td></tr>
-<tr><td><span class="lbl">Vibration Enable</span></td><td>Wszystkie wibracje naraz (włączone).</td></tr>
+<tr><td><span class="lbl">Vibration Enable</span></td><td>Włącza i wyłącza wszystkie wibracje (włączone).</td></tr>
 <tr><td><span class="lbl">On Touch</span> · <span class="lbl">Audio to Vibe</span></td><td>Wibracja przy dotknięciu ekranu · wibracja w rytm muzyki.</td></tr>
 <tr><td><span class="lbl">Input Min</span>, <span class="lbl">Input Max</span>, <span class="lbl">Output Min</span>, <span class="lbl">Output Max</span></td><td>Od jakiej głośności muzyki zaczyna się wibracja i jak mocna jest.</td></tr>
 </table>
 <p>Wszystko z kategorii <b>MIDI</b> i <b>BLE MIDI</b> opisuje rozdział <a href="#midi">MIDI</a>.</p>
+<p>Następna kategoria mówi, jak pady czują uderzenie. <b>Zmieniaj ją tylko wtedy, gdy coś Ci przeszkadza:</b> na początek wystarczą dwa pierwsze wiersze. Zanim zaczniesz, zrób <a href="#kopia">kopię</a>.</p>
 <table>
 <tr><th style="width:32%">Analog / Velocity</th><th>Jak pady czują uderzenie</th></tr>
 <tr><td><span class="lbl">Curve</span></td><td>Jak siła uderzenia przekłada się na głośność: wprost (Linear), głośniej przy lekkim graniu (Exp Soft) albo dopiero przy mocnym (Exp Hard).</td></tr>
@@ -48,13 +49,13 @@
 <tr><td><span class="lbl">Hit window (ms)</span></td><td>Jak długo CrossPad mierzy siłę uderzenia (6). Krócej to mniejsze opóźnienie, dłużej to dokładniejsza siła.</td></tr>
 <tr><td><span class="lbl">Mode</span>, <span class="lbl">Adaptive min (ms)</span>, <span class="lbl">Peak drop</span>, <span class="lbl">Peak samples</span></td><td>Pomiar o stałej długości albo kończony wcześniej, gdy siła już opada. Pozostałe trzy dostrajają ten drugi sposób.</td></tr>
 <tr><td><span class="lbl">Pressure CC base</span>, <span class="lbl">Pan -&gt; CC</span>, <span class="lbl">Pan CC base</span>, <span class="lbl">Min interval (ms)</span>, <span class="lbl">Min delta</span></td><td>Wysyłanie nacisku i położenia palca jako wartości MIDI: które numery i jak często.</td></tr>
-<tr><td><span class="lbl">Per-Pad Tuning</span></td><td>To samo dla jednego padu, np. gdy któryś gra ciszej od reszty: czułość, równowaga lewej i prawej strony, krzywa i próg.</td></tr>
+<tr><td><span class="lbl">Per-Pad Tuning</span></td><td>To samo dla jednego padu, np. gdy któryś gra ciszej od reszty: czułość, równowaga lewej i prawej strony, krzywa i próg, czyli jak mocno trzeba uderzyć, żeby pad zagrał.</td></tr>
 </table>
 <p><b>Motion MIDI</b> zamienia ruch CrossPada na MIDI (wyłączone). Są cztery miejsca. W każdym wybierasz ruch (<span class="lbl">Source</span>), to, co ma wysyłać (<span class="lbl">Sends</span>: wartość sterującą albo wysokość dźwięku), numer <span class="lbl">CC</span> i kanał.</p>
 
 <h2 id="wifi">Wi-Fi i aktualizacje</h2>
 <ol class="steps">
-  <li>Włącz Settings › WiFi › <span class="lbl">WiFi allowed</span>.</li>
+  <li>Włącz Setup › WiFi › <span class="lbl">WiFi allowed</span>.</li>
   <li>Przy <span class="lbl">Find networks</span> naciśnij <span class="lbl">Scan</span>, wybierz sieć i wpisz hasło.</li>
   <li>Naciśnij <span class="lbl">Test</span>, żeby sprawdzić połączenie.</li>
 </ol>
@@ -71,14 +72,14 @@ Wczytany kit zajmuje pamięć, której potrzebuje Wi-Fi. <span class="lbl">Resta
 <h2>Kopia, informacje, system</h2>
 <table>
 <tr><th style="width:32%">Pozycja</th><th>Co robi</th></tr>
-<tr><td>Backup (SD)</td><td><span class="lbl">Export</span> zapisuje na kartę wszystkie ustawienia albo samo dostrojenie padów, <span class="lbl">Import</span> je przywraca.</td></tr>
-<tr><td>Programming</td><td>Oprogramowanie układu pomocniczego STM32, który obsługuje pady i zasilanie. <span class="lbl">DFU Mode</span> jest dla serwisu.</td></tr>
+<tr id="kopia"><td>Backup (SD)</td><td><span class="lbl">Export</span> zapisuje na kartę wszystkie ustawienia albo samo dostrojenie padów, <span class="lbl">Import</span> je przywraca.</td></tr>
+<tr><td>Programming</td><td>Oprogramowanie układu STM32, który obsługuje pady i zasilanie. <span class="lbl">DFU Mode</span> to tryb serwisowy: nie włączaj go bez potrzeby.</td></tr>
 <tr><td>Info</td><td>Wersje oprogramowania, stan baterii, numer seryjny, wersja płytki.</td></tr>
 <tr><td>System › <span class="lbl">Auto Sleep</span></td><td>Oszczędzanie baterii (włączone): przyciemnienie po czasie <span class="lbl">Dim After</span> (10 min) i wyłączenie po <span class="lbl">Sleep After</span> (30 min). Drugi czas musi być dłuższy.</td></tr>
 <tr><td>System › <span class="lbl">STM Keypad Scan</span></td><td>Pady działają (włączone). Po wyłączeniu przestają reagować.</td></tr>
 <tr><td>System › <span class="lbl">Power Long-Press</span></td><td>Ile trzymać przycisk, żeby wyłączyć CrossPada (2,4 s).</td></tr>
 <tr><td>System › <span class="lbl">USB Suspend Off</span></td><td>Po jakim czasie CrossPad wyłącza się, gdy podłączony komputer zaśnie (30 s).</td></tr>
-<tr><td>USB host › <span class="lbl">Computer</span></td><td>Dopasowuje dźwięk USB do komputera. Zostaw Auto.</td></tr>
+<tr><td>USB host › <span class="lbl">Computer</span></td><td>Czy po drugiej stronie kabla jest Windows, macOS czy Linux. CrossPad rozpoznaje to sam: zostaw Auto.</td></tr>
 <tr><td>USB power (płytka 2.1)</td><td>Wykres prądu w drugim gnieździe USB i to, kto kogo zasila.</td></tr>
 </table>
 <div class="warn"><b>Factory Reset</b>

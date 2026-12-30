@@ -14,8 +14,7 @@
 <h3>Dotyk</h3>
 <ul>
   <li>Stuknięcie wybiera, przeciągnięcie przewija albo rusza suwakiem.</li>
-  <li>Przesunięcie w prawo cofa, w lewo wraca na ostatnio używany ekran.</li>
-  <li>Przesunięcie w dół od górnej krawędzi otwiera <a href="#szuflada">szufladę</a>.</li>
+  <li>Szybkie przesunięcie po ekranie to skrót: w prawo cofa, w lewo wraca na ostatnio używany ekran.</li>
 </ul>
 </div>
 <div>
@@ -34,49 +33,49 @@
   <li><b>Kręć</b>, aż będzie dobrze. Zmianę zwykle słychać od razu.</li>
   <li><b>Kliknij</b> jeszcze raz, żeby skończyć.</li>
 </ol>
-<p id="znaczniki"><b>Znaczniki na wykresie dźwięku</b> (<span class="lbl">START</span>, <span class="lbl">END</span> i <span class="lbl">MOVE</span> w Samplerze, Recorderze, Slicerze i Pitch Play) mają jeden krok więcej. Po pierwszym kliknięciu przesuwasz zgrubnie, po drugim dokładnie: obraz się powiększa, a jeden ząbek to 1 ms (powoli) albo więcej (szybko). Trzecie kliknięcie kończy. W Samplerze i Slicerze pojawia się w tym czasie przycisk <span class="lbl">FAST x10</span>: trzymany palcem przyspiesza ruch dziesięć razy.</p>
+<p id="znaczniki"><b>Znaczniki na wykresie dźwięku</b> (<span class="lbl">START</span>, <span class="lbl">END</span> i <span class="lbl">MOVE</span> w Samplerze, Record, Slicerze i Pitch) mają jeden krok więcej. Po pierwszym kliknięciu przesuwasz zgrubnie, po drugim dokładnie: obraz się powiększa, a jeden przeskok pokrętła to 1 ms, czyli tysięczna sekundy (przy szybkim obrocie więcej). Trzecie kliknięcie kończy. W Samplerze i Slicerze pojawia się w tym czasie przycisk <span class="lbl">FAST x10</span>: trzymany palcem przyspiesza ruch dziesięć razy.</p>
 
 <h2>Mapa MODE</h2>
 <figure class="shot"><img src="img/home.png" alt=""><figcaption>Mapa MODE: jedno pole na pad</figcaption></figure>
-<p>Ekran główny to mapa: jedno pole na każdy pad, w takim samym układzie. Aplikację otwierasz uderzeniem w pad, stuknięciem w pole albo enkoderem. Co jest pod którym padem, pokazuje też strona <a href="#skrot">Najważniejsze w skrócie</a>.</p>
+<p>Ekran główny to mapa: jedno pole na każdy pad, w takim samym układzie. Aplikację otwierasz uderzeniem w pad, stuknięciem w pole albo enkoderem. Mały angielski dopisek pod nazwą mówi, do czego służy; po polsku wyjaśnia to strona <a href="#skrot">Najważniejsze w skrócie</a>.</p>
 <ul>
   <li>Z każdej aplikacji mapę przywołuje <b>MODE</b> (cztery kwadraciki na pasku u góry). Drugie stuknięcie MODE wraca tam, skąd mapa została otwarta. Otwarta aplikacja ma na mapie obwódkę.</li>
   <li>Na mapie pady nie grają, tylko wybierają. Muzyka, która już gra, gra dalej.</li>
   <li><b>More</b> (pad 8) zbiera aplikacje, które nie mają swojego padu, i firmware z karty (rozdział <a href="#more">Aktualizacje</a>).</li>
 </ul>
-<p>Wolisz ikony albo listę? Zmień Settings › Display › <span class="lbl">Home screen</span>. MODE wraca wtedy na ten ekran.</p>
+<p>Wolisz ikony albo listę? Zmień Setup › Display › <span class="lbl">Home screen</span>. MODE wraca wtedy na ten ekran.</p>
 
 <h2>Pasek transportu</h2>
-<p>Pasek u góry ekranu jest w każdej aplikacji i steruje tym, co gra: pętlą z Sequencera albo utworem z Arrange. Zwykle jest miętowy, w trakcie odliczania bursztynowy, w trakcie nagrywania czerwony. Klawisze, których bieżąca aplikacja nie używa, są przygaszone. Cienka linia na dole paska to postęp wczytywania.</p>
+<p>Pasek u góry ekranu jest w każdej aplikacji i steruje tym, co gra: pętlą z Seq albo utworem z Arrange. Zwykle jest miętowy, w trakcie odliczania bursztynowy, w trakcie nagrywania czerwony. Klawisze, których bieżąca aplikacja nie używa, są przygaszone. Cienka linia na dole paska to postęp wczytywania.</p>
 <div class="tbar">
   <div>BPM<small>tempo</small></div><div>1.1<small>pozycja</small></div><div>MODE<small>mapa</small></div><div>REC<small>nagraj</small></div><div>DUB<small>dograj</small></div><div>PLAY<small>start/stop</small></div><div>♩<small>metronom</small></div><div>CPU<small>głosy · bateria</small></div>
 </div>
 <table>
 <tr><th style="width:20%">Klawisz</th><th>Co robi</th></tr>
 <tr><td><span class="lbl">BPM</span></td><td>Tempo w uderzeniach na minutę, 20–300. Gdy tempo podaje komputer albo inny instrument, nie zmienisz go tutaj (<a href="#zegar">Zegar MIDI</a>).</td></tr>
-<tr><td>pozycja</td><td>Stan (<span class="lbl">STOP</span>, <span class="lbl">COUNT</span>, <span class="lbl">PLAY</span>, <span class="lbl">REC</span>, <span class="lbl">DUB</span>), a pod nim takt i miara: 2.3 to trzecia miara drugiego taktu. W Arrange, przy zatrzymanym utworze, przesuniesz nią miejsce startu.</td></tr>
+<tr><td>pozycja</td><td>Stan (<span class="lbl">STOP</span>, <span class="lbl">COUNT</span>, <span class="lbl">PLAY</span>, <span class="lbl">REC</span>, <span class="lbl">DUB</span>), a pod nim miejsce w muzyce. <b>Miara</b> to jedno uderzenie, do którego tupiesz nogą, a <b>takt</b> to cztery miary. 2.3 znaczy więc: drugi takt, trzecia miara. W Arrange, przy zatrzymanym utworze, przesuniesz nią miejsce startu.</td></tr>
 <tr><td>MODE</td><td>Mapa MODE. Przytrzymanie pokazuje ikony statusu.</td></tr>
-<tr><td>REC, <span class="lbl">DUB</span></td><td>REC nagrywa od nowa, DUB dogrywa, niczego nie kasując. Szczegóły są w rozdziałach <a href="#sequencer">Sequencer</a> i <a href="#arrange">Arrange</a>.</td></tr>
+<tr><td>REC, <span class="lbl">DUB</span></td><td>REC nagrywa od nowa, DUB dogrywa. Jak kończyć nagranie, mówi ramka niżej.</td></tr>
 <tr><td>PLAY</td><td>Start i stop. Przytrzymanie zatrzymuje i wraca na początek.</td></tr>
 <tr><td>metronom</td><td>Włącza i wyłącza klik; mruga w rytmie. Przytrzymanie otwiera okno <b>Metronome</b>: głośność, gęstość (1/4, 1/8, 1/16) i odliczanie przed nagraniem (<span class="lbl">Count-in</span>: brak, 1 albo 2 takty).</td></tr>
-<tr><td>CPU · głosy · bateria</td><td>Obciążenie procesora (bursztynowe od 75%, czerwone od 90%), liczba grających dźwięków i ich limit, np. 3/12, oraz bateria. Stuknięcie albo przesunięcie paska w bok pokazuje ikony statusu.</td></tr>
+<tr><td><span class="lbl">CPU</span> albo <span class="lbl">VOICES</span>, bateria</td><td>Jak zajęty jest CrossPad (bursztynowy od 75%, czerwony od 90%) i ile dźwięków gra naraz. 3/12 znaczy: trzy z dwunastu, na które pozwala wczytany kit. Stuknięcie albo przesunięcie paska w bok pokazuje ikony statusu.</td></tr>
 </table>
+
+<div class="tip" id="recdub"><b>REC, DUB, PLAY: jak skończyć nagranie padów</b>
+<b>PLAY</b> kończy nagranie zawsze i zatrzymuje muzykę. Żeby muzyka grała dalej, naciśnij przycisk, który właśnie świeci: <b>REC</b>, gdy na pasku widać <span class="lbl">REC</span>, albo <b>DUB</b>, gdy widać <span class="lbl">DUB</span>. W pętli po pierwszym przejściu REC sam zmienia się w DUB. Jeśli wtedy naciśniesz REC, CrossPad zacznie nagrywać od nowa i <b>skasuje poprzednie nuty</b>.</div>
 
 <h3>Ikony statusu</h3>
 <table>
 <tr><td style="width:26%">bateria, piorun</td><td>stan baterii; piorun: ładuje się</td></tr>
-<tr><td>USB</td><td>komputer z programem towarzyszącym CrossPada jest połączony; pomarańczowa: czeka nowszy firmware</td></tr>
-<tr><td>Wi-Fi, Bluetooth</td><td>Wi-Fi: siła sygnału; Bluetooth: przygaszony jest włączony, ale z nikim niepołączony</td></tr>
+<tr><td>USB</td><td>program z komputera (np. strona crosspad.app) łączy się z CrossPadem; pomarańczowa: czeka nowszy firmware</td></tr>
+<tr><td>Wi-Fi, Bluetooth</td><td>Wi-Fi: siła sygnału; przygaszona ikona Bluetooth: włączony, ale nic nie jest połączone</td></tr>
 <tr><td>karta · oko · strzałka</td><td>karta microSD jest w gnieździe · ktoś obsługuje CrossPada zdalnie, z przeglądarki · powrót do paska transportu</td></tr>
 </table>
 
 <h2 id="szuflada">Szuflada szybkich ustawień</h2>
-<p>Przesuń palcem w dół od górnej krawędzi ekranu. Tu ustawisz głośność i jasność bez wychodzenia z aplikacji:</p>
-<table>
-<tr><th style="width:26%">Element</th><th>Co ustawia</th></tr>
-<tr><td><span class="lbl">Speakers</span> · <span class="lbl">Phones</span> · <span class="lbl">Line out</span></td><td>Głośność głośników, słuchawek i wyjścia liniowego, każda osobno.</td></tr>
-<tr><td><span class="lbl">Speaker</span></td><td>Włącza i wyłącza głośniki.</td></tr>
-<tr><td><span class="lbl">Pads</span> · <span class="lbl">Screen</span></td><td>Jasność padów i ekranu.</td></tr>
-</table>
-<p>Na dole widać zajętość pamięci (RAM i PSRAM). Szufladę zamyka strzałka, przesunięcie w górę, stuknięcie obok albo przycisk zasilania.</p>
+<p>Przesuń palcem w dół od górnej krawędzi ekranu. Tu ustawisz głośność i jasność bez wychodzenia z aplikacji.</p>
+<ul>
+  <li><span class="lbl">Speakers</span>, <span class="lbl">Phones</span>, <span class="lbl">Line out</span>: głośność głośników, słuchawek i wyjścia liniowego. <span class="lbl">Speaker</span> włącza i wyłącza głośniki.</li>
+  <li><span class="lbl">Pads</span>, <span class="lbl">Screen</span>: jasność padów i ekranu. Paski RAM i PSRAM na dole to zajęta pamięć, informacja dla ciekawych.</li>
+</ul>
 </section>

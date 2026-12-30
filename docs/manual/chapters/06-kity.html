@@ -1,6 +1,6 @@
 <section class="chapter">
 <h1 id="kity">Kity i przeglądarka kitów</h1>
-<p><b>Kit</b> to zestaw 16 dźwięków, po jednym na pad, razem z ustawieniami każdego padu. Kity leżą na karcie microSD. Przeglądarkę otwierasz przez <b>MODE → pad 13 „Kits”</b> albo stuknięciem nazwy kitu w Samplerze. Gdy żaden kit nie jest wczytany, Sampler i Sequencer otwierają ją same.</p>
+<p><b>Kit</b> to zestaw 16 dźwięków, po jednym na pad, razem z ustawieniami każdego padu. Kity leżą na karcie microSD. Przeglądarkę otwierasz przez <b>MODE → pad 13 „Kits”</b> albo stuknięciem nazwy kitu w Samplerze. Gdy żaden kit nie jest wczytany, Sampler i Seq otwierają ją same.</p>
 
 <h2>Ekran</h2>
 <figure class="shot"><img src="img/kitselector.png" alt=""><figcaption>Przeglądarka kitów: listy po lewej, kity po prawej</figcaption></figure>
@@ -12,12 +12,12 @@
 
 <table>
 <tr><th style="width:16%">Lista</th><th>Co zawiera</th></tr>
-<tr><td><span class="lbl">PERF</span></td><td>Kity do grania: krótkie i długie sample. Na początku <span class="lbl">+ NEW KIT</span>, czyli nowy, pusty kit.</td></tr>
+<tr><td><span class="lbl">PERF</span></td><td>Od <i>performance</i>, granie na żywo: kity z krótkimi i długimi samplami. Na początku <span class="lbl">+ NEW KIT</span>, czyli nowy, pusty kit.</td></tr>
 <tr><td><span class="lbl">DRUMS</span></td><td>Zestawy perkusyjne: krótkie uderzenia. Na początku <span class="lbl">+ NEW DRUMS</span>.</td></tr>
 <tr><td><span class="lbl">SLICE</span></td><td>Jedno nagranie pocięte na pady w <a href="#slicer">Slicerze</a>.</td></tr>
-<tr><td><span class="lbl">PITCH</span></td><td>Instrumenty z <a href="#pitchplay">Pitch Play</a>, ułożone w grupy, i kity melodyczne.</td></tr>
+<tr><td><span class="lbl">PITCH</span></td><td>Instrumenty z <a href="#pitchplay">Pitch</a>, ułożone w grupy, i kity melodyczne.</td></tr>
 <tr><td><span class="lbl">SONGS</span></td><td>Twoje utwory. Wczytany utwór otwiera się w <a href="#arrange">Arrange</a>, na liście utworów: kliknij go tam jeszcze raz, żeby zobaczyć jego części.</td></tr>
-<tr><td><span class="lbl">USER</span></td><td>Nagrania z Recordera (otwierają się w Slicerze) i starsze kity własne.</td></tr>
+<tr><td><span class="lbl">USER</span></td><td>Nagrania z Record (otwierają się w Slicerze) i starsze kity własne.</td></tr>
 </table>
 
 <h2>Słuchanie i wczytywanie</h2>
@@ -25,22 +25,17 @@
   <li><b>Pady grają zaznaczony kit</b>, zanim go wczytasz. Gdy zatrzymasz się na kicie na chwilę, jego pierwszy dźwięk zagra sam.</li>
   <li><b>Palcem:</b> stuknij kit, żeby go zaznaczyć, i drugi raz, żeby go wczytać. Listę po lewej zmieniasz stuknięciem.</li>
   <li><b>Enkoderem:</b> kręć po kitach, kliknij, żeby wczytać. <b>Przytrzymaj</b>, żeby przejść do list po lewej: obrót zmienia listę, a za ostatnią są przyciski na dole. Kliknięcie na liście wraca do kitów.</li>
-  <li>Po wczytaniu trafiasz do Samplera, a instrument otwiera Pitch Play. Jeśli przeglądarka otworzyła się w drodze do innej aplikacji, np. Sequencera, wracasz do niej.</li>
+  <li>Po wczytaniu trafiasz do Samplera, a instrument otwiera Pitch. Jeśli przeglądarka otworzyła się w drodze do innej aplikacji, np. Seq, wracasz do niej.</li>
 </ul>
 
 <h2>Własny kit od zera</h2>
-<ol class="steps">
-  <li>Na liście <span class="lbl">PERF</span> wybierz <span class="lbl">+ NEW KIT</span> (na liście <span class="lbl">DRUMS</span>: <span class="lbl">+ NEW DRUMS</span>). Powstaje pusty kit.</li>
-  <li>Naciśnij <span class="lbl">EDIT</span>, potem <span class="lbl">NAME</span>, i nadaj mu nazwę. Znak ✓ na klawiaturze ją zapisuje.</li>
-  <li>Naciśnij <span class="lbl">LOAD</span>. W Samplerze uderz pad, naciśnij <span class="lbl">EDIT &gt;</span> i wybierz mu plik albo nagraj na niego dźwięk (rozdział <a href="#sampler">Sampler</a>). Powtórz to dla kolejnych padów.</li>
-  <li>Wyjdź z Samplera przyciskiem zasilania i wybierz <span class="lbl">Save</span>. Bez tego kit zostanie pusty.</li>
-</ol>
+<p>Zacznij od <span class="lbl">+ NEW KIT</span> (na liście <span class="lbl">DRUMS</span>: <span class="lbl">+ NEW DRUMS</span>), wczytaj go i w Samplerze daj każdemu padowi plik albo nagranie. Krok po kroku: <a href="#glos">Nagraj swój głos na pad</a>. Nazwę nadasz na karcie EDIT.</p>
 
 <h2>Karta EDIT</h2>
-<figure class="shot"><img src="img/kit_card.png" alt=""><figcaption>Karta kitu, przewinięta do końca</figcaption></figure>
+<figure class="shot"><img src="img/kit_card.png" alt=""><figcaption>Początek karty; FOLDER i LOAD są niżej</figcaption></figure>
 <p>Karta pokazuje wszystko o zaznaczonej pozycji:</p>
 <ul>
-  <li><span class="lbl">NAME</span> nazwa, <span class="lbl">BY</span> autor, <span class="lbl">NOTE</span> opis, <span class="lbl">BPM</span> tempo. We własnych kitach stuknij pole, żeby je zmienić; zapisuje się od razu. W kitach fabrycznych pola są tylko do czytania.</li>
+  <li><span class="lbl">NAME</span> nazwa, <span class="lbl">BY</span> autor, <span class="lbl">NOTE</span> opis, <span class="lbl">BPM</span> tempo. We własnych kitach stuknij pole, żeby je zmienić; zapisuje się od razu (✓ na klawiaturze zatwierdza). W kitach fabrycznych pola są tylko do czytania.</li>
   <li><span class="lbl">PADS</span> ile padów ma dźwięk, <span class="lbl">MADE</span> wersja i data, <span class="lbl">FOLDER</span> miejsce na karcie.</li>
   <li><span class="lbl">delete this kit</span> usuwa własny kit z karty. Naciśnij dwa razy. Kitu, który właśnie gra, nie da się usunąć.</li>
   <li>Przycisk na dole wczytuje pozycję albo otwiera ją we właściwej aplikacji, <span class="lbl">DONE</span> zamyka kartę.</li>
@@ -48,5 +43,5 @@
 <p>Instrument, utwór i nagranie mają krótsze karty: <span class="lbl">STATE</span> mówi, czy są teraz używane, a nagrania posłuchasz przyciskiem <span class="lbl">PLAY</span>.</p>
 
 <div class="tip" id="konwersja"><b>Pytanie o przekonwertowanie kitu</b>
-Kit może mieć sample w innej częstotliwości próbkowania niż ta, w której pracuje CrossPad (Settings › Audio › <span class="lbl">Sample Rate</span>). Gra wtedy normalnie, ale po otwarciu go w Samplerze CrossPad pyta, czy przeliczyć jego sample na stałe. <span class="lbl">Convert</span> przelicza (postęp widać na ekranie, <span class="lbl">Stop</span> przerywa), <span class="lbl">Not now</span> odkłada pytanie, <span class="lbl">Never</span> nie pyta już o ten kit.</div>
+Dźwięk cyfrowy składa się z tysięcy pomiarów na sekundę; ich liczba to <b>częstotliwość próbkowania</b>. Kit może mieć inną niż ta, w której pracuje CrossPad (Setup › Audio › <span class="lbl">Sample Rate</span>). Gra wtedy normalnie, ale po otwarciu go w Samplerze CrossPad pyta, czy przeliczyć jego sample na stałe. <span class="lbl">Convert</span> przelicza (postęp widać na ekranie, <span class="lbl">Stop</span> przerywa), <span class="lbl">Not now</span> odkłada pytanie, <span class="lbl">Never</span> nie pyta już o ten kit.</div>
 </section>

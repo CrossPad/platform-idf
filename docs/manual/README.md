@@ -46,19 +46,31 @@ the others link to it:
 
 | fact | chapter, id |
 |---|---|
+| the sockets, and their names on the case and on the screen | `03-budowa.html`: `budowa`, `wejscia-wyjscia` |
 | charging, on and off, which card | `04-start.html`: `ladowanie`, `zasilanie`, `karta` |
+| recording a voice, a first beat and where it is kept, connecting a guitar, step by step | `04a-przepisy.html`: `glos`, `rytm`, `gitara` |
+| how REC, DUB and PLAY end a recording | `05-obsluga.html`: `recdub` |
 | changing a value, START/END markers, the bar on top, the drawer | `05-obsluga.html`: `wartosci`, `znaczniki`, `szuflada` |
 | converting a kit | `06-kity.html`: `konwersja` |
-| the FX window | `11-recorder.html`: `fx` |
+| the FX window, recording to a song, a loop from a phone | `11-recorder.html`: `fx`, `doutworu`, `wlasnyplik` |
 | the input pair, what the computer records, feedback | `14-mixer.html`: `para`, `route` |
-| USB modes, the "USB serial mode?" question, the card as a USB drive | `16-komputer.html`: `komputer`, `usbdysk` |
+| USB modes, the "USB serial mode?" question, hearing the computer, the card as a USB drive | `16-komputer.html`: `komputer`, `slyszekomputer`, `usbdysk` |
 | MIDI clock | `17-midi.html`: `zegar` |
-| Wi-Fi | `18-ustawienia.html`: `wifi` |
+| Wi-Fi, a backup of the settings | `18-ustawienia.html`: `wifi`, `kopia` |
 | folders on the card | `19-pliki.html`: `pliki` |
-| slots, More | `20-aktualizacje.html`: `aktualizacje`, `more` |
+| slots, what an update keeps, More | `20-aktualizacje.html`: `aktualizacje`, `przed`, `more` |
+| no sound | `21-problemy.html`: `cisza` |
 
 A term is explained in one clause where it is first met, and once more in the
 glossary (`23-slownik.html`), which only sums up and links.
+
+An app is called what the MODE map calls it: Seq, Record, Pitch, Pad Mix, DAW,
+Update, Setup. The full names stand once, in `02a-skrot.html`.
+
+A picture shows the screen in use (a wave with its markers, a loop with its
+cuts), 320×240 doubled to 640×480. To point at a part of it, wrap the image in
+`<span class="pic">` and add `<i style="left:…%;top:…%">1</i>` for each number;
+the caption or the list beside it says what the numbers are.
 
 The manual is for someone who has never held a sampler. CDC verbs, SysEx frames
 and the full MIDI tables belong in `docs/subsystems/`.
@@ -84,7 +96,7 @@ welcome chapter, with the reading conventions and the safety list) and
 chapters to come). That is the worked example: enough to print a real English
 PDF and to settle the layout, the terminology and the two rules above.
 
-The remaining 22 Polish files, in the order a reader meets them — each is a
+The remaining 23 Polish files, in the order a reader meets them — each is a
 file in `chapters/`, copy it to `chapters/en/` with the same name prefix and
 translate in place:
 
@@ -93,20 +105,21 @@ translate in place:
 | `02a-skrot.html` | shortcuts (the one-page summary) |
 | `03-budowa.html`, `03a-technologia.html` | what is on the case, and how it works inside |
 | `04-start.html` | first steps |
+| `04a-przepisy.html` | three recipes: your voice on a pad, a first beat, a guitar |
 | `05-obsluga.html` | handling: pads, encoder, touch, the power button |
 | `06-kity.html` | kits and the kit browser |
 | `07-sampler.html` | Sampler: playing a kit |
-| `08-sequencer.html` | Sequencer: rhythms and loops |
+| `08-sequencer.html` | Seq: rhythms and loops |
 | `09-song.html` | Song: the parts of a song on the pads |
 | `10-arrange.html` | Arrange: a piece on tracks |
-| `11-recorder.html` | Recorder: recording |
+| `11-recorder.html` | Record: recording |
 | `12-slicer.html` | Slicer: a kit from one loop |
-| `13-pitchplay.html` | Pitch Play: melodies and chords |
+| `13-pitchplay.html` | Pitch: melodies and chords |
 | `14-mixer.html` | Mixer: what plays, where and how loud |
-| `15-padmix.html` | Pad Mixer and DAW Control |
+| `15-padmix.html` | Pad Mix and DAW |
 | `16-komputer.html` | CrossPad and a computer |
 | `17-midi.html` | MIDI |
-| `18-ustawienia.html` | Settings |
+| `18-ustawienia.html` | Setup |
 | `19-pliki.html` | the microSD card and files |
 | `20-aktualizacje.html` | updates |
 | `21-problemy.html` | troubleshooting |

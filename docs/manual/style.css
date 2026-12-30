@@ -22,7 +22,7 @@ th { background: var(--soft); font-weight: 600; }
 .warn { border-left-color: var(--red); background: #fff2f2; }
 .tip b:first-child, .warn b:first-child { display: block; margin-bottom: 0.5mm; }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
-.steps { counter-reset: s; list-style: none; padding-left: 0; }
+.steps { break-inside: avoid; counter-reset: s; list-style: none; padding-left: 0; }
 .steps li { counter-increment: s; position: relative; padding-left: 8mm; margin-bottom: 1.5mm; }
 .steps li::before { content: counter(s); position: absolute; left: 0; top: 0.2mm; width: 5mm; height: 5mm; border-radius: 50%; background: var(--ink); color: var(--mint); font-size: 8pt; font-weight: 700; text-align: center; line-height: 5mm; }
 
@@ -60,6 +60,15 @@ h1, h2 { clear: both; }
 table, .tip, .warn { clear: both; }
 /* a table that stands beside a .shot instead of under it; .tight for long word lists */
 table.beside { clear: none; width: calc(100% - 71mm); }
-.tight { font-size: 9pt; }
-.tight th, .tight td { padding: 0.7mm 2mm; }
+.tight { font-size: 8.8pt; line-height: 1.35; }
+.tight th, .tight td { padding: 0.6mm 2mm; }
 .diagram { width: 100%; height: auto; margin: 1mm 0 4mm; break-inside: avoid; }
+/* numbers on a picture: <span class="pic"><img><i style="left:..%;top:..%">1</i></span> */
+.pic { position: relative; display: block; }
+.pic i, .num { font-style: normal; font-weight: 700; font-size: 7pt; line-height: 4mm; width: 4mm; height: 4mm; border-radius: 50%; text-align: center; background: #fff; color: #16181B; border: 0.35mm solid var(--red); }
+.pic i { position: absolute; transform: translate(-50%, -50%); }
+.num { display: inline-block; }
+.page { break-before: page; }
+.where { font-size: 9.2pt; background: var(--soft); border-radius: 2mm; padding: 1.5mm 3mm; margin: 0 0 3mm; }
+.stack .shot { clear: right; width: 58mm; }
+.nr td:first-child, .nr th:first-child { width: 12mm; white-space: nowrap; }

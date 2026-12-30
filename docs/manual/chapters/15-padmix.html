@@ -1,24 +1,24 @@
 <section class="chapter">
-<h1 id="padmix">Pad Mixer i DAW Control</h1>
+<h1 id="padmix">Pad Mix i DAW</h1>
 
-<h2>Pad Mixer: głośność każdego padu</h2>
-<figure class="shot"><img src="img/padmixer.png" alt=""><figcaption>Pad Mixer: suwak na każdy pad</figcaption></figure>
+<h2>Pad Mix: głośność każdego padu</h2>
+<figure class="shot"><img src="img/padmixer.png" alt=""><figcaption>Pad Mix: suwak na każdy pad</figcaption></figure>
 <p><b>MODE → pad 10 „Pad Mix”.</b> Szesnaście suwaków, po jednym na pad bieżącego kitu. Tu wyrównasz np. za głośny werbel.</p>
 <ul>
   <li>Uderz pad, żeby wybrać jego suwak. Potem <a href="#wartosci">kliknij, kręć, kliknij</a> albo przesuń go palcem. Dopóki zmieniasz wartość, kolejne uderzenia nie przestawiają wyboru.</li>
-  <li>Miernik obok suwaka robi się żółty, gdy jest głośno, a czerwony, gdy za głośno.</li>
+  <li>Liczba nad suwakiem to głośność od 0 do 127. Miernik obok robi się żółty, gdy jest głośno, a czerwony, gdy za głośno.</li>
   <li>Głośności należą do kitu. Zapiszesz je razem z nim w <a href="#sampler">Samplerze</a>.</li>
 </ul>
 
-<h2 id="daw">DAW Control: pilot do programu na komputerze</h2>
-<figure class="shot"><img src="img/dawcontrol.png" alt=""><figcaption>DAW Control bez połączonego komputera</figcaption></figure>
-<p><b>MODE → pad 12 „DAW”.</b> DAW to program do tworzenia muzyki na komputerze. CrossPad potrafi sterować trzema: <b>FL Studio</b>, <b>Ableton Live</b> (11 i nowsze) i <b>REAPER</b>. Pady grają w programie, a ekran pokazuje kanał, tempo i rytm.</p>
+<h2 id="daw">DAW: pilot do programu na komputerze</h2>
+<figure class="shot"><img src="img/dawcontrol.png" alt=""><figcaption>Przed połączeniem. <i>no host</i>: program na komputerze się nie odzywa; <i>note 36 ch 10</i>: nuta, którą wyśle ostatni pad</figcaption></figure>
+<p><b>MODE → pad 12 „DAW”.</b> DAW to program do tworzenia muzyki na komputerze. Te trzy CrossPad potrafi obsłużyć: <b>FL Studio</b>, <b>Ableton Live</b> (11 i nowsze) i <b>REAPER</b>. Pady grają w programie, a ekran pokazuje kanał, tempo i rytm.</p>
 
 <h3>Zainstaluj skrypt</h3>
 <p>Program na komputerze potrzebuje małego pliku, który nauczy go rozmawiać z CrossPadem. Pobierz go z <b>github.com/CrossPad/crosspad-dawcontrol</b>, z folderu <b>host</b>, i uruchom program ponownie, bo szuka takich plików tylko przy starcie.</p>
 <table>
 <tr><th style="width:18%">Program</th><th>Gdzie włożyć i co ustawić</th></tr>
-<tr><td><b>FL Studio</b></td><td>W folderze <span class="lbl">Dokumenty/Image-Line/FL Studio/Settings/Hardware/</span> utwórz folder <span class="lbl">CrossPad</span>, a w nim umieść <span class="lbl">device_CrossPad.py</span>. FL zwykle sam rozpoznaje CrossPada. Jeśli nie: Options › MIDI Settings, włącz port CrossPada jako wejście i wyjście z tym samym numerem i wybierz typ kontrolera „CrossPad”.</td></tr>
+<tr><td><b>FL Studio</b></td><td>W folderze <span class="lbl">Dokumenty/Image-Line/FL Studio/Settings/Hardware/</span> utwórz folder <span class="lbl">CrossPad</span>, a w nim umieść <span class="lbl">device_CrossPad.py</span>. FL zwykle sam rozpoznaje CrossPada. Jeśli nie: Options › MIDI Settings, włącz CrossPada na liście wejść i wyjść, wpisz przy obu ten sam numer portu (FL łączy po nim wejście z wyjściem) i wybierz typ kontrolera „CrossPad”.</td></tr>
 <tr><td><b>Ableton Live</b></td><td>Folder <span class="lbl">CrossPad</span> skopiuj do <span class="lbl">User Library/Remote Scripts/</span>. W Settings › Link, Tempo &amp; MIDI wybierz Control Surface „CrossPad”, a jako Input i Output port „Crosspad Audio” (w trybie MIDI + Serial nazywa się „Crosspad”). Przy tym porcie włącz Track i Remote dla wejścia oraz Remote dla wyjścia.</td></tr>
 <tr><td><b>REAPER</b> (macOS, Windows)</td><td>Plik <span class="lbl">CrossPad.lua</span> włóż do <span class="lbl">Scripts/CrossPad/</span> w folderze, który otwiera Options › Show REAPER resource path. W Preferences › MIDI Devices włącz CrossPada jako wejście i wyjście. Potem Actions › Load ReaScript, wybierz plik i uruchom go. Żeby startował sam, dopisz go do <span class="lbl">__startup.lua</span>.</td></tr>
 </table>
@@ -30,12 +30,12 @@
 <table>
 <tr><th style="width:18%">Pady</th><th>Co robią</th></tr>
 <tr><td>1–4</td><td>Start i pauza, stop, nagrywanie, pętla.</td></tr>
-<tr><td>5–8</td><td>Poprzedni i następny pattern albo ścieżka, metronom, cofnięcie zmiany. Przytrzymaj metronom i przechyl palec w lewo albo w prawo, żeby zmienić tempo.</td></tr>
+<tr><td>5–8</td><td>Poprzedni i następny pattern (w FL Studio: jeden zapisany fragment nut) albo ścieżka, metronom, cofnięcie zmiany. Trzymając pad metronomu, przenieś nacisk na lewy albo prawy brzeg padu, żeby zmienić tempo.</td></tr>
 <tr><td>9–16</td><td>Wyciszają kanały albo ścieżki 1–8.</td></tr>
 </table>
 
 <h3>Dolny pasek: co nagrywa komputer</h3>
-<p>Te przyciski na skróty wybierają, co komputer słyszy z CrossPada: <span class="lbl">Mics</span> mikrofony, <span class="lbl">Line in</span> wejście liniowe, <span class="lbl">Mix</span> jedno i drugie, <span class="lbl">Spk bus</span> to, co gra w głośnikach, a <span class="lbl">HP bus</span> to, co w słuchawkach. Dwa ostatnie nie działają, gdy <a href="#para">para wejść</a> zawiera Line 3/4. <span class="lbl">USB audio</span> przełącza <a href="#komputer">tryb USB</a>.</p>
+<p>Te przyciski na skróty wybierają, co komputer słyszy z CrossPada: <span class="lbl">Mics</span> mikrofony, <span class="lbl">Line in</span> wejście liniowe, <span class="lbl">Mix</span> jedno i drugie, <span class="lbl">Spk bus</span> to, co gra w głośnikach (od <i>speakers</i>), a <span class="lbl">HP bus</span> to, co w słuchawkach (od <i>headphones</i>). Dwa ostatnie nie działają, gdy <a href="#para">para wejść</a> zawiera Line 3/4. <span class="lbl">USB audio</span> przełącza <a href="#komputer">tryb USB</a>.</p>
 <div class="warn"><b>Te przyciski omijają Mixer</b>
 Po ich użyciu ustawienia z <a href="#route">ROUTE</a> nie działają dla komputera aż do restartu CrossPada. Jeśli nagrywanie ustawiasz w Mixerze, nie ruszaj ich.</div>
 </section>

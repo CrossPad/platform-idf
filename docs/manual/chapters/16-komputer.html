@@ -2,7 +2,7 @@
 <h1 id="komputer">CrossPad i komputer</h1>
 
 <h2>Dwa tryby USB</h2>
-<p>Główne gniazdo USB pracuje w jednym z dwóch trybów. Wybierasz go w Settings › USB › <span class="lbl">Mode</span>. Przy zmianie CrossPad na chwilę znika z komputera i zaraz wraca.</p>
+<p>Główne gniazdo USB pracuje w jednym z dwóch trybów. Wybierasz go w Setup › USB › <span class="lbl">Mode</span>. Przy zmianie CrossPad na chwilę znika z komputera i zaraz wraca.</p>
 <table>
 <tr><th style="width:26%">Tryb</th><th>Co widzi komputer</th></tr>
 <tr><td><b>MIDI + Audio</b> (na początku)</td><td>Kartę dźwiękową <b>„Crosspad Audio”</b> i urządzenie MIDI, które przekazuje nuty z padów. Nie trzeba instalować sterowników: macOS, Linux i Windows 10/11 mają własne.</td></tr>
@@ -11,23 +11,31 @@
 <div class="tip"><b>CrossPad pyta „USB serial mode?”</b>
 To program na komputerze prosi o tryb MIDI + Serial. Wybierz <span class="lbl">Allow</span> tylko wtedy, gdy to Twój komputer i wiesz, jaki program o to prosi. W innym wypadku wybierz <span class="lbl">Deny</span>. Bez odpowiedzi CrossPad odmówi po 30 sekundach.</div>
 
-<h2>Nagrywanie CrossPada w komputerze</h2>
+<h2 id="slyszekomputer">Słyszę komputer w CrossPadzie</h2>
+<p>Np. muzykę z internetu, do której chcesz grać na padach.</p>
+<ol class="steps">
+  <li>Podłącz kabel do <b>głównego gniazda na górnej ściance</b>. Tryb USB ma być <b>MIDI + Audio</b>, jak na początku.</li>
+  <li>W ustawieniach dźwięku <b>komputera</b> wybierz „Crosspad Audio” jako głośniki, czyli urządzenie wyjściowe. Program do muzyki może mieć własny wybór wyjścia: ustaw tam to samo.</li>
+  <li>Dźwięk słychać od razu w słuchawkach, w głośnikach i na wyjściu liniowym. Głośność zmienisz paskiem USB in w Mixerze, w zakładce <span class="lbl">IN</span>.</li>
+</ol>
+
+<h2 id="nagrywakomputer">Komputer nagrywa CrossPada</h2>
 <ol class="steps">
   <li>Ustaw tryb <b>MIDI + Audio</b> i podłącz CrossPada do głównego gniazda.</li>
-  <li>W programie wybierz „Crosspad Audio” jako wejście. Jeśli chcesz słyszeć komputer w CrossPadzie, także jako wyjście.</li>
-  <li>W CrossPadzie otwórz Mixer › <a href="#route">ROUTE</a> i w kolumnie <b>USB</b> podnieś to, co komputer ma nagrywać.</li>
-  <li>Za cicho? Podnieś Settings › USB › <span class="lbl">DAW Output dB</span>.</li>
+  <li>W programie na komputerze wybierz „Crosspad Audio” jako wejście, czyli źródło nagrania.</li>
+  <li>W CrossPadzie otwórz Mixer › <a href="#route">ROUTE</a> i w kolumnie <b>USB</b> podnieś to, co komputer ma nagrywać: pady (Sampler), mikrofon, utwór.</li>
+  <li>Za cicho? Podnieś Setup › USB › <span class="lbl">DAW Output dB</span>.</li>
 </ol>
 
 <h2 id="usbdysk">Karta SD jako dysk w komputerze</h2>
 <p>Tak przeniesiesz kity, nagrania i utwory bez wyjmowania karty. W tym czasie CrossPad nie gra.</p>
 <ol class="steps">
-  <li>Settings › USB › <span class="lbl">SD card as USB drive</span> › <span class="lbl">Start</span>, potem <span class="lbl">Restart</span>.</li>
+  <li>Setup › USB › <span class="lbl">SD card as USB drive</span> › <span class="lbl">Start</span>, potem <span class="lbl">Restart</span>.</li>
   <li>Poczekaj, aż karta pojawi się w komputerze jako dysk, i skopiuj pliki.</li>
   <li><b>Wysuń dysk w komputerze.</b> CrossPad napisze <i>Ejected - safe to exit</i>.</li>
   <li>Naciśnij <span class="lbl">Exit and restart</span>.</li>
 </ol>
-<p>Gdy wychodzisz w trakcie kopiowania, CrossPad pyta, czy na pewno. Wybierz <span class="lbl">Wait</span>, żeby nie uszkodzić plików. Po zwykłym wyłączeniu i włączeniu CrossPad startuje normalnie. Co jest w którym folderze, opisuje rozdział <a href="#pliki">Karta microSD i pliki</a>.</p>
+<p>Gdy wychodzisz w trakcie kopiowania, CrossPad pyta, czy na pewno. Wybierz <span class="lbl">Wait</span>, żeby nie uszkodzić plików. Po zwykłym wyłączeniu i włączeniu CrossPad startuje normalnie. Foldery opisuje rozdział <a href="#pliki">Karta microSD i pliki</a>.</p>
 
 <h2>Drugie gniazdo USB</h2>
 <p>Podłączone do komputera daje osobne połączenie MIDI o nazwie „CrossPad MIDI+Serial”. Dźwięku nie przenosi.</p>

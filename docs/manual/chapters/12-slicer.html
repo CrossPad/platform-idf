@@ -4,15 +4,15 @@
 
 <h2>Od pętli do kitu</h2>
 <ol class="steps">
-  <li>Otwórz pętlę: przyciskiem <span class="lbl">SLICE ▸</span> w Recorderze albo stukając nazwę pliku u góry Slicera.</li>
-  <li>Wybierz sposób cięcia. Zrób to na początku, bo każda zmiana sposobu albo jego wartości liczy cięcia od nowa i kasuje Twoje poprawki.</li>
+  <li>Otwórz pętlę: przyciskiem <span class="lbl">SLICE ▸</span> w Record albo pierwszym przyciskiem u góry Slicera (przed wyborem ma napis <i>pick a t…</i>, od <i>pick a take</i>, „wybierz nagranie”).</li>
+  <li>Wybierz sposób cięcia. Zrób to na początku: każda zmiana liczy cięcia od nowa i kasuje Twoje poprawki.</li>
   <li>Graj na padach i popraw cięcia klawiszami <span class="lbl">SEL</span>, <span class="lbl">MOVE</span>, <span class="lbl">+</span> i <span class="lbl">DEL</span>.</li>
   <li>Naciśnij <span class="lbl">KIT</span>, wybierz rodzaj kitu i wpisz nazwę.</li>
-  <li>Poczekaj, aż zniknie ramka <span class="lbl">SAVING KIT n%</span>. Kit jest już w przeglądarce kitów.</li>
+  <li>Poczekaj, aż zniknie ramka <span class="lbl">SAVING KIT n%</span>. Żeby zagrać: <b>MODE → pad 13 „Kits”</b>, lista <span class="lbl">PERF</span> (User kit) albo <span class="lbl">SLICE</span> (Slice kit), wybierz go i naciśnij <span class="lbl">LOAD</span>.</li>
 </ol>
 
 <h2>Sposób cięcia</h2>
-<figure class="shot"><img src="img/slicer.png" alt=""><figcaption>Slicer przed wyborem nagrania</figcaption></figure>
+<figure class="shot"><span class="pic"><img src="img/slicer.png" alt=""><i style="left:13%;top:20%">1</i><i style="left:35%;top:20%">2</i><i style="left:31%;top:56%">3</i><i style="left:2%;top:90%">4</i></span><figcaption>Pętla pocięta na 9 kawałków: 1 plik, 2 sposób cięcia, 3 wybrany kawałek (numer nad linią to numer padu), 4 jego wybór</figcaption></figure>
 <table class="beside">
 <tr><th style="width:18%">Tryb</th><th>Jak tnie</th></tr>
 <tr><td><span class="lbl">HITS</span></td><td>Na każdym uderzeniu. <span class="lbl">SENS</span> to czułość 0–100: im wyższa, tym więcej cięć.</td></tr>
@@ -25,12 +25,12 @@
 <table>
 <tr><th style="width:18%">Klawisz</th><th>Co robi</th></tr>
 <tr><td><span class="lbl">SEL</span></td><td>Wybiera kawałek: kręć enkoderem, każdy od razu słychać.</td></tr>
-<tr><td><span class="lbl">MOVE</span></td><td>Przesuwa początek wybranego kawałka (<a href="#znaczniki">zgrubnie, dokładnie, koniec</a>). Na pierwszym kawałku przesuwa początek całej pętli.</td></tr>
+<tr><td><span class="lbl">MOVE</span></td><td>Przesuwa początek kawałka (<a href="#znaczniki">zgrubnie, dokładnie, koniec</a>). Pierwszy rusza całą pętlę.</td></tr>
 <tr><td><span class="lbl">+</span></td><td>Dzieli wybrany kawałek na dwa: w miejscu, które właśnie gra, a jeśli nic nie gra, w połowie.</td></tr>
 <tr><td><span class="lbl">DEL</span></td><td>Łączy wybrany kawałek z poprzednim. Pierwszego nie da się usunąć.</td></tr>
-<tr><td><span class="lbl">ATK</span></td><td>Jak łagodnie zaczyna się każdy kawałek, 0–500 ms.</td></tr>
-<tr><td><span class="lbl">SNAP</span></td><td>Przysuwa każde cięcie do najbliższego miejsca, w którym fala dźwięku przechodzi przez zero, więc kawałki nie trzaskają. Domyślnie włączony.</td></tr>
-<tr><td><span class="lbl">FX</span></td><td>Wysokość i filtry, <a href="#fx">to samo okno co w Recorderze</a>. Tu <span class="lbl">LISTEN</span> gra w kółko, a <span class="lbl">NORMALIZE</span> dodatkowo podgłaśnia. Cięcia zostają na swoich miejscach.</td></tr>
+<tr><td><span class="lbl">ATK</span></td><td>Jak łagodnie zaczyna się każdy kawałek: 0 od razu, 500 narasta przez pół sekundy.</td></tr>
+<tr><td><span class="lbl">SNAP</span></td><td>Przesuwa każde cięcie do najbliższej chwili ciszy, żeby nic nie trzaskało. Zwykle włączony.</td></tr>
+<tr><td><span class="lbl">FX</span></td><td>Wysokość i filtry, <a href="#fx">to samo okno co w Record</a>. Tu <span class="lbl">LISTEN</span> gra w kółko, a <span class="lbl">NORMALIZE</span> dodatkowo podgłaśnia. Cięcia zostają na swoich miejscach.</td></tr>
 <tr><td><span class="lbl">KIT</span></td><td>Zapisuje kit.</td></tr>
 </table>
 

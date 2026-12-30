@@ -5,7 +5,7 @@
 <h2>Jak się tu poruszać</h2>
 <figure class="shot"><img src="img/mixer.png" alt=""><figcaption>Zakładka SOURCES: pasek na każde źródło</figcaption></figure>
 <ul>
-  <li>Każdy <b>pasek</b> ma nazwę, suwak z miernikiem i przyciski: <span class="lbl">M</span> wycisza, <span class="lbl">S</span> (solo) zostawia tylko ten pasek. Reszta pasków jest dalej w bok.</li>
+  <li>Każdy <b>pasek</b> ma nazwę, suwak z miernikiem i przyciski: <span class="lbl">M</span> wycisza, <span class="lbl">S</span> (solo) zostawia tylko ten pasek. Pozostałe paski zobaczysz, przewijając w bok.</li>
   <li>Suwak przesuwasz palcem albo enkoderem: <a href="#wartosci">kliknij, kręć, kliknij</a>.</li>
   <li><b>Stuknięcie nazwy</b> otwiera okno z ustawieniami tego paska.</li>
   <li><span class="lbl">LEVEL</span> i <span class="lbl">PAN</span> na dole zmieniają to, co pokazują suwaki: głośność albo <b>panoramę</b>, czyli miejsce między lewą a prawą stroną. <span class="lbl">RESET</span> przywraca wartość wyjściową wybranego paska.</li>
@@ -13,7 +13,7 @@
 <table>
 <tr><th style="width:18%">Zakładka</th><th>Co w niej jest</th></tr>
 <tr><td><span class="lbl">IN</span></td><td>To, co wchodzi z zewnątrz: dźwięk z komputera (USB in), mikrofony, Line 1/2 i Line 3/4.</td></tr>
-<tr><td><span class="lbl">SOURCES</span></td><td>To, co gra sam CrossPad: Sampler, Pitched (Pitch Play), Click (metronom), Song (utwór z Arrange), Preview (odsłuch w przeglądarkach).</td></tr>
+<tr><td><span class="lbl">SOURCES</span></td><td>To, co gra sam CrossPad: Sampler, Pitched (Pitch), Click (metronom), Song (utwór z Arrange), Preview (odsłuch w przeglądarkach).</td></tr>
 <tr><td><span class="lbl">OUT</span></td><td>Głośność wyjść: Speakers, Phones, Line out i USB. <span class="lbl">LIM</span> świeci, gdy jest za głośno i CrossPad sam przycisza szczyty. Panoramy tu nie ma.</td></tr>
 <tr><td><span class="lbl">ROUTE</span></td><td>Tabela: co idzie na które wyjście i jak głośno.</td></tr>
 <tr><td><span class="lbl">PRESETS</span></td><td>Gotowe i własne ustawienia całego Mixera.</td></tr>
@@ -21,28 +21,28 @@
 
 <h2 id="para">Wejścia</h2>
 <figure class="shot"><img src="img/mixer_in.png" alt=""><figcaption>Zakładka IN, para wejść w prawym dolnym rogu</figcaption></figure>
-<p>CrossPad słucha naraz <b>dwóch z trzech</b> wejść. Przycisk <span class="lbl">PAIR</span> przełącza pary: <span class="lbl">Mic + 1/2</span> (na początku), <span class="lbl">Mic + 3/4</span>, <span class="lbl">1/2 + 3/4</span>. Trzecie wejście jest przygaszone i opisane „not in pair”, ale pamięta swoje ustawienia.</p>
+<p>Naraz działają <b>dwa z trzech</b> wejść. Przycisk <span class="lbl">PAIR</span> przełącza pary: <span class="lbl">Mic + 1/2</span> (na początku), <span class="lbl">Mic + 3/4</span>, <span class="lbl">1/2 + 3/4</span>. Trzecie wejście jest przygaszone i opisane „not in pair”, ale pamięta swoje ustawienia.</p>
 <p><span class="lbl">MON</span> włącza <b>odsłuch</b>: słyszysz to wejście na słuchawkach i wyjściach. W oknie wejścia ustawisz:</p>
 <table>
 <tr><th style="width:24%">Pozycja</th><th>Co robi</th></tr>
 <tr><td>Gain</td><td>Wzmocnienie, czyli jak mocno CrossPad podnosi sygnał, zanim go użyje. Mic 0…+48 dB (na początku +24), Line −24…+24 dB (na początku 0).</td></tr>
 <tr><td>Monitor</td><td>Gdzie słychać wejście: nigdzie, na słuchawkach (1/2), na wyjściu liniowym (3/4) albo tu i tu.</td></tr>
-<tr><td>Pan i wysyłki</td><td>Lewo–prawo i to samo, co wiersz w ROUTE.</td></tr>
-<tr><td>Sidechain</td><td>Przyciszanie jednego źródła przez drugie, np. pętli przy każdej stopie. Źródło, które rządzi, dostaje <b>key</b>, a to, które ma ustępować, <b>duck</b>. Dalsze suwaki mówią, od jakiego poziomu, jak mocno i jak szybko dźwięk wraca. Jest też w oknach źródeł z zakładki SOURCES.</td></tr>
+<tr><td>Pan i lista wyjść</td><td>Lewo–prawo i to samo, co wiersz w ROUTE: ile tego dźwięku idzie na każde wyjście.</td></tr>
+<tr><td>Sidechain</td><td>Jedno źródło na chwilę przycisza drugie, np. bęben basowy przycisza melodię przy każdym uderzeniu. To „pompowanie” znasz z muzyki klubowej. Źródło, które rządzi, dostaje <b>key</b>, a to, które ma ustępować, <b>duck</b>. Dalsze suwaki mówią, od jakiego poziomu, jak mocno i jak szybko dźwięk wraca. Jest też w oknach źródeł z zakładki SOURCES.</td></tr>
 </table>
 
 <h2 id="route">ROUTE: co idzie dokąd</h2>
 <figure class="shot"><img src="img/mixer_route.png" alt=""><figcaption>Zakładka ROUTE: wiersz to źródło, kolumna to wyjście</figcaption></figure>
-<p>Znajdź wiersz źródła i kolumnę wyjścia. W komórce jest poziom albo „off”. <b>Komputer nagrywa dokładnie to, co wyślesz do kolumny USB.</b></p>
+<p>Znajdź wiersz źródła i kolumnę wyjścia. W komórce jest poziom albo „off”, czyli nic. Podpis <i>3 outs</i> pod nazwą mówi, na ile wyjść źródło idzie. <b>Komputer nagrywa dokładnie to, co wyślesz do kolumny USB.</b></p>
 <ul>
   <li><span class="lbl">CLEAR</span> wyłącza wszystko w wybranym wierszu.</li>
   <li><span class="lbl">RESET</span> wysyła wszystkie źródła, także mikrofony, na słuchawki, głośniki i wyjście liniowe, a do USB nic.</li>
 </ul>
 <div class="warn"><b>Pisk, czyli sprzężenie</b>
-Mikrofony są tuż przy głośnikach. Gdy głośniki grają to, co mikrofony słyszą, powstaje pisk. Wyłącz głośniki albo <span class="lbl">MON</span> przy Mic. Najłatwiej o to po <span class="lbl">RESET</span> w ROUTE.</div>
+Mikrofony są tuż przy głośnikach. Gdy głośniki grają to, co mikrofony słyszą, powstaje pisk. Wyłącz głośniki albo <span class="lbl">MON</span> przy Mic. Najczęściej zdarza się to po naciśnięciu <span class="lbl">RESET</span> w ROUTE.</div>
 
 <h2>Wyjścia</h2>
-<p>Stuknij nazwę wyjścia, żeby otworzyć korektor: niskie, średnie i wysokie tony, każde ±12 dB. <span class="lbl">FLAT</span> ustawia wszystkie na zero. Głośniki i słuchawki mają wspólny korektor, Line out ma swój, a USB nie ma żadnego.</p>
+<p>Stuknij nazwę wyjścia, żeby otworzyć <b>korektor</b>, czyli regulację barwy: niskie, średnie i wysokie tony, każde ±12 dB (dB to jednostka głośności, 0 znaczy „bez zmian”). <span class="lbl">FLAT</span> ustawia wszystkie na zero. Głośniki i słuchawki mają wspólny korektor, Line out ma swój, a USB nie ma żadnego.</p>
 
 <h2>Presety: trzy gotowe, trzy na własne</h2>
 <ul>
@@ -52,25 +52,5 @@ Mikrofony są tuż przy głośnikach. Gdy głośniki grają to, co mikrofony sł
 </ul>
 <p><span class="lbl">LOAD</span> wczytuje preset, <span class="lbl">UNDO</span> wraca do stanu sprzed wczytania. <span class="lbl">SAVE AS</span> zapisuje obecne ustawienia w wybranym miejscu, także w miejscu gotowego presetu. Presety są na karcie SD, więc bez niej nie działają.</p>
 
-<h2>Dwa częste ustawienia</h2>
-<div class="cols">
-<div>
-<h3>Mikrofon do komputera</h3>
-<ol class="steps">
-  <li>Ustaw tryb USB <a href="#komputer">MIDI + Audio</a>, zanim uruchomisz program na komputerze.</li>
-  <li><span class="lbl">IN</span>: sprawdź, czy para zawiera Mic.</li>
-  <li><span class="lbl">ROUTE</span>: przewiń do wiersza Mic, kliknij komórkę USB, podnieś poziom i kliknij.</li>
-  <li>W programie wybierz wejście „Crosspad Audio”.</li>
-</ol>
-</div>
-<div>
-<h3>Syntezator w słuchawkach</h3>
-<ol class="steps">
-  <li>Podłącz go do Line 1/2.</li>
-  <li><span class="lbl">IN</span>: sprawdź, czy para zawiera 1/2.</li>
-  <li>Stuknij nazwę Line 1/2, ustaw Gain, a Monitor na „1/2”.</li>
-  <li>Głośność ustaw paskiem Phones w zakładce <span class="lbl">OUT</span>.</li>
-</ol>
-</div>
-</div>
+<p>Jak podłączyć i usłyszeć gitarę albo syntezator, pokazuje przepis <a href="#gitara">Gitara w CrossPadzie</a>. Jak nagrać mikrofon na komputerze: <a href="#nagrywakomputer">Komputer nagrywa CrossPada</a>.</p>
 </section>

@@ -1,24 +1,24 @@
 <section class="chapter">
-<h1 id="recorder">Recorder: nagrywanie dźwięku</h1>
-<p><b>MODE → pad 5 „Record”.</b> Recorder nagrywa na kartę dźwięk z mikrofonów, z wejść, z padów albo z komputera. Z nagrania wycinasz pętlę i robisz z niej kit w Slicerze albo kładziesz ją na ścieżkę w Arrange.</p>
+<h1 id="recorder">Record: nagrywanie dźwięku</h1>
+<p><b>MODE → pad 5 „Record”.</b> Record nagrywa na kartę dźwięk z mikrofonów, z wejść, z padów albo z komputera. Z nagrania wycinasz pętlę i robisz z niej kit w Slicerze albo kładziesz ją na ścieżkę w Arrange.</p>
 
 <h2>Pierwsze nagranie</h2>
 <ol class="steps">
-  <li>Stukaj <b>przycisk wejścia</b> (obok strzałki ◀), aż pokaże źródło, np. <span class="lbl">MIC</span>.</li>
+  <li>Stukaj w <b>przycisk wejścia</b> (1), aż pokaże źródło, np. <span class="lbl">MIC</span>.</li>
   <li>Zagraj próbnie i spójrz na mierniki. Mają się wyraźnie ruszać, ale nie stać na końcu skali. Poziom wejścia ustawisz w <a href="#mixer">Mixerze</a>.</li>
   <li>Naciśnij <span class="lbl">REC</span>, graj, naciśnij <span class="lbl">STOP</span>.</li>
-  <li>Ustaw znaczniki <span class="lbl">START</span> i <span class="lbl">END</span> tam, gdzie pętla ma się zaczynać i kończyć (<a href="#znaczniki">jak to zrobić</a>).</li>
+  <li>Ustaw znaczniki <span class="lbl">START</span> i <span class="lbl">END</span> tam, gdzie pętla ma się zaczynać i kończyć (<a href="#znaczniki">jak to zrobić</a>). Stuknij <span class="lbl">1b</span>, aż pokaże, ile ma taktów: z tego CrossPad liczy tempo.</li>
   <li>Posłuchaj w kółko i wybierz: <span class="lbl">SAVE</span>, <span class="lbl">SLICE ▸</span> albo <span class="lbl">▸ ARR</span>.</li>
 </ol>
 <p>Jedno nagranie trwa najwyżej 10 minut. Pliki trafiają do folderu <span class="lbl">/crosspad/recordings</span> i dostają kolejne numery: rec_001.wav, rec_002.wav.</p>
 
 <h2>Górny rząd</h2>
-<figure class="shot"><img src="img/recorder.png" alt=""><figcaption>Recorder przed nagraniem</figcaption></figure>
+<figure class="shot"><span class="pic"><img src="img/recorder.png" alt=""><i style="left:14%;top:20%">1</i><i style="left:32%;top:20%">2</i><i style="left:84%;top:35%">3</i><i style="left:3%;top:55%">4</i><i style="left:96%;top:55%">5</i><i style="left:97%;top:85%">6</i></span><figcaption>Nagrany rytm. 1 wejście, 2 nagrywanie, 3 otwarty utwór, 4 START, 5 END, 6 nazwa, długość i tempo pętli</figcaption></figure>
 <table class="beside">
 <tr><th style="width:27%">Klawisz</th><th>Co robi</th></tr>
 <tr><td>przycisk wejścia</td><td>Zmienia źródło, patrz tabela niżej.</td></tr>
 <tr><td><span class="lbl">REC</span> / <span class="lbl">STOP</span></td><td>Zaczyna i kończy nagranie. Obok widać jego czas i mierniki lewego i prawego kanału.</td></tr>
-<tr><td><span class="lbl">FILES</span></td><td>Otwiera nagranie albo inny plik WAV (16-bitowy) z karty. Po lewej są foldery, po prawej pliki. <span class="lbl">Load</span> albo przytrzymanie pliku otwiera go.</td></tr>
+<tr><td><span class="lbl">FILES</span></td><td>Otwiera nagranie albo inny plik WAV z karty. Po lewej są foldery, po prawej pliki. <span class="lbl">Load</span> albo przytrzymanie pliku otwiera go.</td></tr>
 <tr><td>zębatka</td><td><span class="lbl">Auto trim</span> sam stawia znaczniki na początku i końcu dźwięku, w tym nagraniu i w następnych. Druga pozycja odtwarza nagranie raz, tak jak zagrałby je pad.</td></tr>
 </table>
 
@@ -27,25 +27,33 @@
 <tr><td><span class="lbl">MIC</span>, <span class="lbl">LINE 1/2</span>, <span class="lbl">LINE 3/4</span></td><td>Mikrofony i wejścia. Widać tylko dwa z nich, bo CrossPad słucha dwóch naraz. Które, wybierasz w Mixerze (<a href="#para">para wejść</a>).</td></tr>
 <tr><td><span class="lbl">PADS</span></td><td>To, co grasz na padach.</td></tr>
 <tr><td><span class="lbl">USB</span></td><td>Dźwięk z komputera. CrossPad musi być w trybie <a href="#komputer">MIDI + Audio</a>.</td></tr>
-<tr><td><span class="lbl">PITCH</span></td><td>Instrument z Pitch Play. Najpierw go tam otwórz.</td></tr>
+<tr><td><span class="lbl">PITCH</span></td><td>Instrument z Pitch. Najpierw go tam otwórz.</td></tr>
 </table>
 
+<div class="tip"><b>Gdy Record otworzył się z Arrange</b>
+Po <span class="lbl">CLIP EDIT</span> pracujesz na bloku z utworu: <span class="lbl">NORM</span> i <span class="lbl">APPLY</span> od razu zmieniają to, co gra ścieżka, a <span class="lbl">▸ ARR</span> odkłada tam przycięty blok.</div>
+
 <h2>Pętla z nagrania</h2>
-<p>Pod przebiegiem dźwięku widać nazwę pliku, jego długość, długość pętli i jej tempo.</p>
 <table>
 <tr><th style="width:24%">Klawisz</th><th>Co robi</th></tr>
 <tr><td>▶ i przycisk pętli</td><td>Odtwarza fragment między znacznikami: raz albo w kółko.</td></tr>
 <tr><td><span class="lbl">1b</span></td><td>Ile taktów ma pętla. Kolejne stuknięcia: 1, 2, 4, 8. Z tego CrossPad liczy tempo.</td></tr>
 <tr><td><span class="lbl">SAVE</span></td><td>Zapisuje pętlę jako osobny plik.</td></tr>
-<tr><td><span class="lbl">NORM</span></td><td>Zapisuje kopię podgłośnioną tak, że najgłośniejsze miejsce sięga prawie maksimum (−0,3 dB).</td></tr>
+<tr><td><span class="lbl">NORM</span></td><td>Zapisuje kopię podgłośnioną tak mocno, jak się da bez zniekształceń.</td></tr>
 <tr><td><span class="lbl">SLICE ▸</span></td><td>Otwiera pętlę w <a href="#slicer">Slicerze</a>.</td></tr>
 </table>
 
+<h2 id="wlasnyplik">Pętla z telefonu albo komputera</h2>
+<ul>
+  <li><b>Plik:</b> skopiuj go na kartę do folderu <span class="lbl">/crosspad/recordings</span> (<a href="#usbdysk">jak kopiować</a>) i otwórz przyciskiem <span class="lbl">FILES</span>. Musi to być <b>WAV, 44,1 kHz, 16 bitów</b>, jak na płycie CD. Plik MP3 zamień najpierw na taki WAV w programie na komputerze.</li>
+  <li><b>Kabel:</b> połącz wyjście słuchawkowe telefonu z <b>LINE IN 1/2</b>, wybierz wejście <span class="lbl">LINE 1/2</span> i nagraj.</li>
+</ul>
+
 <h2 id="fx">FX: wysokość i filtry</h2>
-<p>To samo okno jest w Recorderze i w Slicerze. Oryginalny plik zawsze zostaje.</p>
+<p>To samo okno jest w Record i w Slicerze. Oryginalny plik zawsze zostaje.</p>
 <table>
 <tr><th style="width:24%">Klawisz</th><th>Co robi</th></tr>
-<tr><td><span class="lbl">PITCH</span></td><td>Wyżej albo niżej, do 12 półtonów (jednej oktawy).</td></tr>
+<tr><td><span class="lbl">PITCH</span></td><td>Wyżej albo niżej, do 12 półtonów, czyli o oktawę.</td></tr>
 <tr><td><span class="lbl">KEEP LENGTH</span> / <span class="lbl">TAPE</span></td><td>Jeden przycisk. KEEP LENGTH zmienia samą wysokość. TAPE działa jak taśma: wyżej znaczy też szybciej i krócej.</td></tr>
 <tr><td><span class="lbl">LOW PASS</span></td><td>Obcina wysokie tony powyżej ustawionej częstotliwości: brzmi ciemniej.</td></tr>
 <tr><td><span class="lbl">HIGH PASS</span></td><td>Obcina niskie tony poniżej ustawionej częstotliwości: brzmi cieniej.</td></tr>
@@ -53,8 +61,8 @@
 <tr><td><span class="lbl">APPLY</span></td><td>Zapisuje kopię z efektami i otwiera ją.</td></tr>
 </table>
 
-<h2>Nagrywanie do utworu</h2>
-<p>Recorder może odtwarzać otwarty utwór, gdy nagrywasz, np. gitarę do gotowej perkusji. Utwór musi już coś zawierać.</p>
+<h2 id="doutworu">Nagrywanie do utworu</h2>
+<p>Record może odtwarzać otwarty utwór, gdy nagrywasz, np. <a href="#gitara">gitarę</a> do gotowej perkusji. Jego nazwa i tempo są w drugim rzędzie; <i>empty</i> znaczy, że jest pusty. Utwór musi już coś zawierać.</p>
 <ol class="steps">
   <li>Włącz <span class="lbl">SYNC</span>.</li>
   <li>W polu <span class="lbl">FROM</span> ustaw takt, od którego utwór ma ruszyć.</li>
@@ -62,6 +70,4 @@
   <li>Naciśnij <span class="lbl">REC</span> i graj. Gdy utwór już gra, nagranie zaczyna się od następnego taktu. <span class="lbl">STOP</span> zatrzymuje jedno i drugie.</li>
   <li>Naciśnij <span class="lbl">▸ ARR</span>, wybierz ścieżkę i takt. Okno napisze, co zostanie zastąpione. <span class="lbl">PUT</span> kładzie pętlę na miejsce.</li>
 </ol>
-<div class="tip"><b>Gdy Recorder otworzył się z Arrange</b>
-Po <span class="lbl">CLIP EDIT</span> pracujesz na bloku z utworu: <span class="lbl">NORM</span> i <span class="lbl">APPLY</span> od razu zmieniają to, co gra ścieżka, a <span class="lbl">▸ ARR</span> odkłada tam przycięty blok.</div>
 </section>
