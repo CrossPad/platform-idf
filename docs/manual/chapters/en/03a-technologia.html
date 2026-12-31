@@ -1,0 +1,64 @@
+<section class="chapter">
+<h1 id="technologia">How CrossPad works</h1>
+
+<p>You do not need this chapter to play. It is for the curious: it explains why CrossPad behaves as it does.</p>
+
+<h2>The path of sound</h2>
+<p>Every sound goes through Mixer. The sources are on the left, the places the sound goes to are on the right:</p>
+
+<svg class="diagram" viewBox="0 0 640 300" xmlns="http://www.w3.org/2000/svg" font-family="Helvetica Neue, Arial, sans-serif" font-size="12">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5d646d"/></marker></defs>
+  <text x="10" y="18" font-weight="700" fill="#16181B">Sources</text>
+  <g fill="#20242A">
+    <rect x="10" y="28" width="170" height="26" rx="5"/><rect x="10" y="60" width="170" height="26" rx="5"/>
+    <rect x="10" y="92" width="170" height="26" rx="5"/><rect x="10" y="124" width="170" height="26" rx="5"/>
+    <rect x="10" y="156" width="170" height="26" rx="5"/><rect x="10" y="188" width="170" height="26" rx="5"/>
+  </g>
+  <g fill="#E8EAED">
+    <text x="20" y="46">Pads → Sampler</text><text x="20" y="78">Pitch → Pitched</text>
+    <text x="20" y="110">Song (Arrange) → Song</text><text x="20" y="142">Metronome → Click</text>
+    <text x="20" y="174">Listening to files → Preview</text><text x="20" y="206">Computer → USB</text>
+  </g>
+  <rect x="10" y="226" width="170" height="64" rx="5" fill="#2C3138"/>
+  <text x="20" y="244" fill="#E8EAED">Inputs: Mic, Line 1/2,</text>
+  <text x="20" y="260" fill="#E8EAED">Line 3/4: two of three</text>
+  <text x="20" y="278" fill="#00FF88">you choose in Mixer</text>
+  <rect x="250" y="70" width="150" height="170" rx="8" fill="#00FF88"/>
+  <text x="325" y="120" text-anchor="middle" font-weight="700" font-size="15" fill="#06120C">MIXER</text>
+  <text x="325" y="146" text-anchor="middle" fill="#06120C">volume · left–right</text>
+  <text x="325" y="164" text-anchor="middle" fill="#06120C">mute · solo</text>
+  <text x="325" y="182" text-anchor="middle" fill="#06120C">how much sound goes</text>
+  <text x="325" y="200" text-anchor="middle" fill="#06120C">to each output</text>
+  <g stroke="#5d646d" stroke-width="1.5" fill="none" marker-end="url(#ar)">
+    <path d="M180,41 L250,110"/><path d="M180,73 L250,125"/><path d="M180,105 L250,140"/>
+    <path d="M180,137 L250,155"/><path d="M180,169 L250,170"/><path d="M180,201 L250,185"/><path d="M180,258 L250,215"/>
+    <path d="M400,110 L460,62"/><path d="M400,155 L460,155"/><path d="M400,200 L460,248"/>
+  </g>
+  <text x="460" y="18" font-weight="700" fill="#16181B">Outputs</text>
+  <g fill="#20242A"><rect x="460" y="36" width="170" height="52" rx="5"/><rect x="460" y="129" width="170" height="52" rx="5"/><rect x="460" y="222" width="170" height="52" rx="5"/></g>
+  <text x="470" y="56" fill="#E8EAED" font-weight="700">Out 1/2 · Phones</text><text x="470" y="74" fill="#9aa1aa">headphones + speakers</text>
+  <text x="470" y="149" fill="#E8EAED" font-weight="700">Out 3/4 · Line out</text><text x="470" y="167" fill="#9aa1aa">line output</text>
+  <text x="470" y="242" fill="#E8EAED" font-weight="700">USB</text><text x="470" y="260" fill="#9aa1aa">what the computer records</text>
+</svg>
+
+<ul>
+  <li><b>Each output is separate.</b> You can send a sound to one output and not to another. So the metronome can play in the headphones only.</li>
+  <li><b>The computer is one of the outputs</b> and also a source, so you hear its sound together with the pads.</li>
+  <li><b>Three inputs, two converters.</b> A converter turns the sound from a socket into digital data. CrossPad has two, so two inputs of three work at once.</li>
+  <li><b>A limiter on every output</b> automatically turns down parts that are too loud, so that nothing crackles.</li>
+</ul>
+
+<h2>Samples and kits</h2>
+<ul>
+  <li><b>Playing straight from the card.</b> CrossPad keeps only the start of each sample in memory and reads the rest from the microSD card while it plays. So samples can be long, and the card must stay in the slot.</li>
+  <li><b>Changing kits without a break.</b> A new kit loads in the background, pad by pad. What is playing now finishes with the old sound. A pad hit while it loads plays right after.</li>
+  <li><b>Voices.</b> A voice is one sound playing. A drum kit plays up to 12 at once, an instrument in Pitch up to 4. The limit of the current kit is on the transport bar, for example 3/12. When there are no voices left, a new hit silences the oldest one.</li>
+</ul>
+
+<h2>Tempo and songs</h2>
+<ul>
+  <li><b>One tempo for everything.</b> Seq, Arrange and the metronome follow the <span class="lbl">BPM</span> field on the transport bar.</li>
+  <li><b>Notes, not sound.</b> Seq remembers which pad you hit and how hard, not the sound itself. You can then play the same rhythm with another kit, even it out or change its tempo.</li>
+  <li><b>One live kit at a time.</b> CrossPad turns a song's other tracks into recordings (chapter <a href="#arrange">Arrange</a>).</li>
+</ul>
+</section>

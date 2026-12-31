@@ -1,0 +1,81 @@
+<section class="chapter">
+<h1 id="obsluga">Handling</h1>
+
+<h2>Encoder, touch, power button</h2>
+<div class="cols">
+<div>
+<h3>Encoder</h3>
+<ul>
+  <li><b>Turning</b> moves the selection (the outline) from button to button.</li>
+  <li><b>A click</b> presses the selected button.</li>
+  <li><b>A hold</b> on a list moves the selection from the list to the buttons next to it.</li>
+  <li>While you change a value, turning fast makes bigger steps.</li>
+</ul>
+<h3>Touch</h3>
+<ul>
+  <li>A tap selects, a drag scrolls or moves a slider.</li>
+  <li>A quick swipe is a shortcut: right goes back, left returns to the screen you used last.</li>
+</ul>
+</div>
+<div>
+<h3>Power button during use</h3>
+<ul>
+  <li><b>A short press means “back”</b>, always one step. It first closes a window or a list, or finishes changing a value, then goes up one level in the app, and last closes the app. On the home screen it does nothing.</li>
+  <li><b>A 0.5 s hold</b> moves the encoder to the transport bar at the top, another hold moves it back. When the bar shows status icons, it opens and closes the drawer.</li>
+</ul>
+</div>
+</div>
+
+<h2 id="wartosci">How to change a value</h2>
+<p>Every number and every slider in CrossPad works like this:</p>
+<ol class="steps">
+  <li><b>Click</b> the value with the encoder. The button lights up.</li>
+  <li><b>Turn</b> until it is right. You usually hear the change at once.</li>
+  <li><b>Click</b> again to finish.</li>
+</ol>
+<p id="znaczniki"><b>Markers on a picture of a sound</b> (<span class="lbl">START</span>, <span class="lbl">END</span> and <span class="lbl">MOVE</span> in Sampler, Record, Slicer and Pitch) have one more step. After the first click you move in big steps, after the second in fine steps: the picture zooms in and one step of the knob is 1 ms, a thousandth of a second (more if you turn fast). The third click finishes. In Sampler and Slicer a <span class="lbl">FAST x10</span> button appears meanwhile: hold it with a finger to move ten times faster.</p>
+
+<h2>MODE map</h2>
+<figure class="shot"><img src="img/home.png" alt=""><figcaption>MODE map: one field for each pad</figcaption></figure>
+<p>The home screen is a map: one field for each pad, in the same layout. You open an app by hitting its pad, tapping its field or with the encoder. The small line under the name says what the app is for. The page <a href="#skrot">The essentials</a> lists them all.</p>
+<ul>
+  <li>In any app, <b>MODE</b> (four small squares on the transport bar) brings up the map. A second tap returns to where you were. The open app has an outline on the map.</li>
+  <li>On the map the pads do not play, they only choose. Music that is already playing carries on.</li>
+  <li><b>More</b> (pad 8) holds the apps that have no pad of their own, and firmware from the card (chapter <a href="#more">Update</a>).</li>
+</ul>
+<p>Prefer icons or a list? Change Setup › Display › <span class="lbl">Home screen</span>. MODE then returns to that screen.</p>
+
+<h2>Transport bar</h2>
+<p>The bar at the top of the screen is in every app and controls what plays: a loop from Seq or a song from Arrange. It is usually mint green, amber during a count-in and red while recording. Buttons that the current app does not use are dimmed. A thin line at the bottom of the bar shows loading progress.</p>
+<div class="tbar">
+  <div>BPM<small>tempo</small></div><div>1.1<small>position</small></div><div>MODE<small>map</small></div><div>REC<small>record</small></div><div>DUB<small>add</small></div><div>PLAY<small>start/stop</small></div><div>♩<small>metronome</small></div><div>CPU<small>voices · battery</small></div>
+</div>
+<table>
+<tr><th style="width:20%">Button</th><th>What it does</th></tr>
+<tr><td><span class="lbl">BPM</span></td><td>Tempo in beats per minute, 20–300. When a computer or another instrument sets the tempo, you cannot change it here (<a href="#zegar">MIDI clock</a>).</td></tr>
+<tr><td>position</td><td>The state (<span class="lbl">STOP</span>, <span class="lbl">COUNT</span>, <span class="lbl">PLAY</span>, <span class="lbl">REC</span>, <span class="lbl">DUB</span>), and under it the place in the music. A <b>beat</b> is one tap of your foot, a <b>bar</b> is four beats. So 2.3 means: second bar, third beat. In Arrange, with the song stopped, you can use it to move the starting point.</td></tr>
+<tr><td>MODE</td><td>MODE map. A hold shows the status icons.</td></tr>
+<tr><td>REC, <span class="lbl">DUB</span></td><td>REC records afresh, DUB adds. The box below says how to end a recording.</td></tr>
+<tr><td>PLAY</td><td>Start and stop. A hold stops and returns to the beginning.</td></tr>
+<tr><td>metronome</td><td>Turns the click on and off; it blinks in time. A hold opens the <b>Metronome</b> window: volume, how often it clicks (1/4, 1/8, 1/16) and the count-in before recording (<span class="lbl">Count-in</span>: none, 1 or 2 bars).</td></tr>
+<tr><td><span class="lbl">CPU</span> or <span class="lbl">VOICES</span>, battery</td><td>How busy CrossPad is (amber from 75%, red from 90%) and how many sounds are playing at once. 3/12 means: three of the twelve that the loaded kit allows. Tap the bar or swipe it sideways to show the status icons.</td></tr>
+</table>
+
+<div class="tip" id="recdub"><b>REC, DUB, PLAY: how to end a pad recording</b>
+<b>PLAY</b> always ends the recording and stops the music. To keep the music playing, press the button that is lit: <b>REC</b> when the bar shows <span class="lbl">REC</span>, or <b>DUB</b> when it shows <span class="lbl">DUB</span>. In a loop, REC turns into DUB by itself after the first pass. If you press REC then, CrossPad starts recording afresh and <b>erases the earlier notes</b>.</div>
+
+<h3>Status icons</h3>
+<table>
+<tr><td style="width:26%">battery, lightning bolt</td><td>battery level; bolt: charging</td></tr>
+<tr><td>USB</td><td>a computer program (such as the crosspad.app website) is connecting; orange: newer firmware is waiting</td></tr>
+<tr><td>Wi-Fi, Bluetooth</td><td>Wi-Fi: signal strength; dimmed Bluetooth icon: on, but nothing is connected</td></tr>
+<tr><td>card · eye · arrow</td><td>a microSD card is in the slot · someone is controlling CrossPad from a browser · back to the transport bar</td></tr>
+</table>
+
+<h2 id="szuflada">Quick settings drawer</h2>
+<p>Swipe down from the top edge of the screen. Here you set volume and brightness without leaving the app.</p>
+<ul>
+  <li><span class="lbl">Speakers</span>, <span class="lbl">Phones</span>, <span class="lbl">Line out</span>: volume of the speakers, the headphones and the line output. <span class="lbl">Speaker</span> turns the speakers on and off.</li>
+  <li><span class="lbl">Pads</span>, <span class="lbl">Screen</span>: brightness of the pads and the screen. The RAM and PSRAM bars at the bottom show memory in use, for the curious.</li>
+</ul>
+</section>
