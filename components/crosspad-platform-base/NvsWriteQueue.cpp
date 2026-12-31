@@ -123,6 +123,7 @@ NvsWriteQueue::Entry* NvsWriteQueue::insert(const char* ns, const char* key, Nvs
         tags_[i] = tag;
         e.kind = kind;
         e.state = kDirty;
+        e.hurried = false;
         e.value = 0;
         e.firstUs = e.changedUs = 0;
         e.gen++;
@@ -138,6 +139,7 @@ NvsWriteQueue::Entry* NvsWriteQueue::insert(const char* ns, const char* key, Nvs
 
 bool NvsWriteQueue::dueNow(const Entry& e, uint64_t now) const
 {
+    if (e.hurried) return true;
     if (now >= e.firstUs && now - e.firstUs >= kMaxAgeUs) return true;
     return now >= e.changedUs && now - e.changedUs >= kQuietUs;
 }
@@ -187,6 +189,16 @@ bool NvsWriteQueue::put(const char* ns, const char* key, NvsKind kind, int32_t v
     // written, this value is now owed: kInFlight is left to the flush that is
     // running, which sees a different gen/value and will not clear it.
     if (pending_ > stats_.pendingHigh) stats_.pendingHigh = pending_;
+    return true;
+}
+
+bool NvsWriteQueue::hurry(const char* ns, const char* key)
+{
+    if (!ns || !key) return false;
+    std::lock_guard<std::mutex> lock(mtx_);
+    Entry* e = find(ns, key);
+    if (!e || e->state != kDirty) return false;
+    e->hurried = true;
     return true;
 }
 
@@ -299,6 +311,7 @@ unsigned NvsWriteQueue::drain(bool all)
                 e.firstUs = doneUs;      // retry from now, not from the first attempt
             } else {
                 e.state = kClean;
+                e.hurried = false;
                 e.changedUs = doneUs;
                 pending_--;              // it is on flash: no longer owed
             }
@@ -345,6 +358,7 @@ uint64_t NvsWriteQueue::nextDueInUs() const
     for (size_t i = 0; i < capacity_; ++i) {
         const Entry& e = slots_[i];
         if (e.state != kDirty) continue;
+        if (e.hurried) return 0;
         uint64_t at = e.changedUs + kQuietUs;
         if (e.firstUs + kMaxAgeUs < at) at = e.firstUs + kMaxAgeUs;
         const uint64_t left = at > now ? at - now : 0;

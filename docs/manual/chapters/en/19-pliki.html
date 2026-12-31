@@ -1,0 +1,31 @@
+<section class="chapter">
+<h1 id="pliki">The microSD card and files</h1>
+<p>Everything you make is on the card. Move files with the <a href="#usbdysk">USB cable</a> or a card reader. For which card to use, see <a href="#karta">First steps</a>.</p>
+<table>
+<tr><th style="width:36%">Folder on the card</th><th>What is in it</th></tr>
+<tr><td><span class="lbl">/crosspad/kits/</span></td><td>Kits to play (the PERF list), including User kits from Slicer.</td></tr>
+<tr><td><span class="lbl">/crosspad/drums/</span></td><td>Drum kits (the DRUMS list).</td></tr>
+<tr><td><span class="lbl">/crosspad/slicer/</span></td><td>Slice kits from Slicer (the SLICE list).</td></tr>
+<tr><td><span class="lbl">/crosspad/pitchplay/</span></td><td>Instruments from Pitch (the PITCH list).</td></tr>
+<tr><td><span class="lbl">/crosspad/recordings/</span></td><td>Recordings from Record and from the pads (REC MODE), their copies with effects, and saved loops.</td></tr>
+<tr><td><span class="lbl">/crosspad/mixer/</span></td><td>Mixer presets.</td></tr>
+<tr><td><span class="lbl">/crosspad/firmware/</span></td><td>Firmware versions, each in its own folder.</td></tr>
+<tr><td><span class="lbl">/SONGS/&lt;name&gt;/</span></td><td>Songs: one folder per song, with its recordings and the exported WAV file.</td></tr>
+</table>
+<p>The settings backup (<span class="lbl">crosspad-settings.json</span>) is outside the folders, at the very top of the card.</p>
+
+<h2 id="kopiapracy">Backing up your work</h2>
+<p>Copy the whole <span class="lbl">crosspad</span> and <span class="lbl">SONGS</span> folders to your computer. If you keep samples in another folder on the card, copy it too.</p>
+<div class="warn"><b>Do not delete recordings that a kit uses</b>
+A kit made in the pad editor holds no sounds, only where they are. If you delete or move a recording, the pad goes silent. So to another card, copy the kit together with its recordings, into the same folders. Kits from Slicer keep their sounds inside.</div>
+
+<h2>Your own kit from a computer</h2>
+<ol class="steps">
+  <li>On the computer, copy a kit folder that has a <span class="lbl">SAMPLES/</span> subfolder, and rename it. Letters with accents, such as Polish ones, are fine.</li>
+  <li>In that subfolder, replace the WAV files, keeping their names. <b>44.1 kHz, 16-bit</b> files are best, mono or stereo.</li>
+  <li>In the file <span class="lbl">kit.json</span>, change the kit name. It is plain text.</li>
+  <li>Put the folder on the card and restart CrossPad. The kit will be in the list.</li>
+</ol>
+<div class="tip"><b>Your own start-up sound</b>
+A WAV file called <span class="lbl">STARTUP.wav</span> in the <span class="lbl">crosspad</span> folder replaces the sound you hear when CrossPad switches on.</div>
+</section>

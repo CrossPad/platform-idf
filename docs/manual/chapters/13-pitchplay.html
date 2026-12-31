@@ -1,32 +1,57 @@
 <section class="chapter">
-<h1 id="pitchplay">Pitch Play: instrument z sampla</h1>
-<p><b>MODE → pad 9 „Pitch”.</b> Pitch Play robi z jednego sampla (albo z kilku stref) instrument melodyczny: pady grają kolejne dźwięki skali albo całe akordy. Grać można też z klawiatury MIDI.</p>
+<h1 id="pitchplay">Pitch: melodie i akordy</h1>
+<p><b>MODE → pad 9 „Pitch”.</b> Pitch robi instrument z jednego dźwięku. Wystarczy jedno nagranie, np. nuta z basu, a pady zagrają nim całą skalę albo akordy. Można też grać z klawiatury MIDI. Gdy pad 9 na mapie jest pusty, Twoje firmware nie ma tej aplikacji.</p>
+
+<h2>Zagraj pierwszą melodię</h2>
+<ol class="steps">
+  <li>Stuknij nazwę instrumentu u góry i wybierz coś z listy.</li>
+  <li>Naciśnij <span class="lbl">SCALE</span>, wybierz <b>tonację</b> (nutę, od której się zaczyna, np. C) i <b>skalę</b> (zestaw nut, które do siebie pasują, np. Minor, czyli smutniejsza molowa, albo Major, weselsza durowa). Na padach zostaną tylko te nuty.</li>
+  <li>Graj. <span class="lbl">OCT -</span> i <span class="lbl">OCT +</span> przesuwają wszystko o oktawę niżej albo wyżej.</li>
+</ol>
 
 <h2>Ekran</h2>
-<figure class="shot"><img src="img/pitchplay.png" alt=""><figcaption>Pitch Play: klawisze, sampel i strefy</figcaption></figure>
-
+<figure class="shot"><img src="img/pitchplay.png" alt=""><figcaption>Pitch: nuty padów, sampel i klawisze</figcaption></figure>
 <ul>
-  <li><b>Góra:</b> przycisk instrumentu (otwiera wybór dźwięku; gwiazdka <span class="lbl">*</span> oznacza niezapisane zmiany), przycisk tonacji i skali (np. <span class="lbl">C Maj</span>; kropka na końcu, gdy grają akordy), <span class="lbl">OCT n</span>, <span class="lbl">CHORD</span>.</li>
-  <li><b>Lewa strona:</b> 16 komórek z nazwami nut; komórka świeci, gdy nuta gra.</li>
-  <li><b>Prawa strona:</b> ostatnia nuta i siła uderzenia, przebieg sampla, atak i wybrzmienie (<span class="lbl">ATK</span>, <span class="lbl">REL</span>), zakres padów (np. „C3 - D#4”) i głośność <span class="lbl">VOL</span>.</li>
-  <li><b>Klawisze:</b> <span class="lbl">SCALE</span>, <span class="lbl">OCT -</span>, <span class="lbl">OCT +</span>, <span class="lbl">CHORD</span>, <span class="lbl">EDIT &gt;</span>.</li>
+  <li><b>U góry:</b> nazwa instrumentu (<span class="lbl">*</span> oznacza niezapisane zmiany), tonacja i skala. Np. <i>C Chr</i> to nuta C i skala chromatyczna. Dalej aktualna oktawa (<i>OCT 2</i>) i to, czy grają akordy.</li>
+  <li><b>Po lewej:</b> 16 pól z nazwami nut, tak jak leżą na padach. Można je też grać palcem.</li>
+  <li><b>Po prawej:</b> ostatnia nuta i siła uderzenia, wykres sampla, atak (jak szybko dźwięk narasta) i <i>REL</i>, czyli ile milisekund cichnie po puszczeniu padu, oraz zakres nut na padach.</li>
+  <li><span class="lbl">VOL</span>: głośność instrumentu, 0–100. Kliknij, kręć, kliknij.</li>
 </ul>
+<p>Gdy Pitch otworzył się ze ścieżki w Arrange, w miejscu <span class="lbl">SCALE</span> jest <span class="lbl">SEQ ▸</span>, które otwiera jej nuty, a PLAY i REC na pasku sterują utworem.</p>
 
-<h2>Wybór dźwięku</h2>
-<p>Stuknij przycisk instrumentu. Lista pokazuje grupy zapisanych instrumentów (np. „BASS (3)”), nagrania z Recordera, <span class="lbl">The card …</span> (dowolny WAV z karty) i <span class="lbl">Save as …</span>. Gdy wybierzesz pojedynczy plik WAV, CrossPad sam wykrywa jego wysokość i ustawia tonację i oktawę tak, żeby sampel wypadł na padach.</p>
+<h2>Wybór i zapis dźwięku</h2>
+<p>Na liście są zapisane instrumenty w grupach, nagrania z Record i <span class="lbl">The card …</span>, czyli dowolny plik WAV z karty. Z pojedynczego pliku CrossPad sam odczyta wysokość i dobierze oktawę.</p>
+<p><span class="lbl">Save as …</span> zapisuje instrument razem z kopiami sampli. Początek nazwy przed podkreśleniem to grupa: „BASS_Reese” znajdziesz w grupie BASS jako „Reese”. Nazwa bez podkreślenia trafia do OTHER. Zapisane instrumenty widać też w przeglądarce kitów, na liście PITCH.</p>
 
-<h2>Skala i akordy</h2>
-<ul>
-  <li><span class="lbl">SCALE</span>: tonacja (<span class="lbl">Key</span>), skala (chromatyczna, dur, moll, dorycka, frygijska, lidyjska, miksolidyjska, dwie pentatoniki, bluesowa, moll harmoniczna) i transpozycja ±12. Pady grają 16 kolejnych stopni skali.</li>
-  <li><span class="lbl">OCT -</span> / <span class="lbl">OCT +</span>: oktawa w dół i w górę.</li>
-  <li><span class="lbl">CHORD</span>: projektant akordów. Do 16 akordów, pad n gra akord n. Pryma, typ (maj, min, 7, maj7, m7, 9, m9, 13, dim, sus4), przewroty <span class="lbl">INV</span>, gotowe zestawy (presety) i rozłożenie dźwięków <span class="lbl">VOICE</span>. <span class="lbl">ADD</span>, <span class="lbl">DEL</span> i <span class="lbl">&lt; MOVE</span> / <span class="lbl">MOVE &gt;</span> dodają, usuwają i przestawiają akordy na liście. <span class="lbl">CHORD ON/OFF</span> włącza i wyłącza granie akordami. Lista akordów zostaje po restarcie.</li>
-</ul>
+<h2>Skala</h2>
+<p>W oknie <span class="lbl">SCALE</span> pasek dwunastu nut pokazuje, które dźwięki należą do skali. Do wyboru jest jedenaście skal, od Chromatic (wszystkie dźwięki po kolei) przez Major i Minor po Blues. Ostatnie pole przesuwa wszystkie nuty wyżej albo niżej, do 12 półtonów (transpozycja).</p>
 
-<h2>Strefy (EDIT)</h2>
-<p>Instrument może mieć do 24 stref, np. ten sam instrument nagrany w kilku wysokościach. <span class="lbl">+ ADD</span> dodaje plik WAV jako strefę, <span class="lbl">ROOT</span> albo <span class="lbl">AUTO</span> ustawia jej nutę bazową, <span class="lbl">LOOP ON/OFF</span> z punktami pętli <span class="lbl">S</span>/<span class="lbl">E</span> pozwala trzymać długie dźwięki, <span class="lbl">START</span> wyznacza początek nuty, a <span class="lbl">XF</span> wygładza szew pętli. <span class="lbl">DEL</span> usuwa strefę.</p>
-<div class="tip"><b>Najwyżej cztery dźwięki naraz</b>
-Instrument w Pitch Play gra do 4 głosów jednocześnie, bo każdy głos przestraja sampel w czasie rzeczywistym. Akordy 9, m9 i 13 mają po pięć dźwięków, więc jeden z nich nie zabrzmi.</div>
+<h2>Akordy</h2>
+<p><span class="lbl">CHORD</span> otwiera listę akordów i od razu włącza granie nimi: pad 1 gra pierwszy, pad 2 drugi. Pady bez akordu milczą. Zmieścisz ich 16, po osiem na stronie. Listę CrossPad pamięta także po wyłączeniu zasilania.</p>
+<table>
+<tr><th style="width:28%">Klawisz</th><th>Co robi</th></tr>
+<tr><td>przycisk zestawu</td><td>Gotowe następstwa akordów na początek.</td></tr>
+<tr><td>nazwa nuty, <b>#</b> i typ</td><td>Od jakiej nuty jest akord i jaki: <i>maj</i> wesoły (dur), <i>min</i> smutny (moll), z cyframi bogatsze. Znak # podnosi nutę o pół tonu.</td></tr>
+<tr><td><span class="lbl">INV</span></td><td>Te same nuty w innej kolejności od dołu (przewrót): akord brzmi podobnie, ale lżej albo ciężej.</td></tr>
+<tr><td><span class="lbl">OCT</span></td><td>Oktawa akordów, 2–5.</td></tr>
+<tr><td><span class="lbl">VOICE</span></td><td>Nuty blisko siebie albo szerzej rozłożone.</td></tr>
+<tr><td><span class="lbl">ADD</span> · <span class="lbl">DEL</span></td><td>Dodaje kopię ostatniego akordu · usuwa wybrany.</td></tr>
+<tr><td><span class="lbl">&lt; MOVE</span> · <span class="lbl">MOVE &gt;</span></td><td>Przestawia akord na liście.</td></tr>
+<tr><td><span class="lbl">CHORD ON/OFF</span></td><td>Akordy albo pojedyncze nuty. Zostają włączone także po zamknięciu okna.</td></tr>
+</table>
+<div class="tip"><b>Cztery dźwięki naraz</b>
+Tyle gra jeden instrument. Akordy 9, m9 i 13 mają po pięć nut, więc jednej nie usłyszysz.</div>
 
-<h2>Zapis</h2>
-<p><span class="lbl">Save as …</span> i nazwa (1–32 znaki). Instrument trafia na kartę razem z kopiami sampli. Część nazwy przed pierwszym podkreśleniem to grupa: „BASS_Reese” zapisze się w grupie BASS jako „Reese”. Zapisane instrumenty znajdziesz też w przeglądarce kitów (lista <span class="lbl">PITCH</span>) i w Sequencerze jako źródło padów.</p>
+<h2 id="strefy">EDIT: strefy</h2>
+<p>Jedno nagranie zagrane dużo wyżej albo niżej niż oryginał brzmi nienaturalnie. Dlatego instrument może mieć do 24 <b>stref</b>, czyli nagrań różnych nut. Każde gra blisko swojej wysokości. Stuknij strefę na liście, żeby ją wybrać.</p>
+<table>
+<tr><th style="width:28%">Klawisz</th><th>Co robi</th></tr>
+<tr><td><span class="lbl">+ ADD</span> · <span class="lbl">DEL</span></td><td>Dodaje plik WAV jako strefę · usuwa wybraną.</td></tr>
+<tr><td><span class="lbl">ROOT</span> · <span class="lbl">AUTO</span></td><td>Jaka nuta jest nagrana w pliku. AUTO rozpoznaje ją samo.</td></tr>
+<tr><td><span class="lbl">START</span></td><td>Od którego miejsca pliku zaczyna się dźwięk (<a href="#znaczniki">zgrubnie, dokładnie, koniec</a>).</td></tr>
+<tr><td><span class="lbl">LOOP ON/OFF</span></td><td>Powtarza fragment sampla, dopóki trzymasz pad.</td></tr>
+<tr><td><span class="lbl">S</span> · <span class="lbl">E</span></td><td>Początek i koniec tego fragmentu.</td></tr>
+<tr><td><span class="lbl">XF</span></td><td>Od <i>crossfade</i>, przenikanie: wygładza miejsce, w którym pętla wraca na początek, żeby nie było stuknięcia.</td></tr>
+</table>
+<p><span class="lbl">◀</span> zamyka strefy i składa instrument na nowo. Jeśli ma już swój plik, zmiany zapisują się same.</p>
 </section>

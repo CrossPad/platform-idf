@@ -1,0 +1,87 @@
+<section class="chapter">
+<h1 id="ustawienia">Setup: settings</h1>
+<div class="shots2"><figure class="shot"><img src="img/settings.png" alt=""><figcaption>Setup: the list of categories</figcaption></figure><figure class="shot"><img src="img/settings_audio.png" alt=""><figcaption>Setup › Audio</figcaption></figure></div>
+<p><b>MODE → pad 16 “Setup”.</b> The list of categories is longer than the screen, so scroll it. Here they are in four groups, with the starting values in brackets. The power button goes back one level. Changes are saved by themselves.</p>
+
+<h2>Everyday settings</h2>
+<table>
+<tr><th style="width:32%">Display</th><th>Screen</th></tr>
+<tr><td><span class="lbl">Brightness</span></td><td>Brightness (100).</td></tr>
+<tr><td><span class="lbl">Theme Color</span></td><td>The colour of highlighted items.</td></tr>
+<tr><td><span class="lbl">Home screen</span></td><td>The home screen: pad map (at first), icon grid or list.</td></tr>
+<tr><td><span class="lbl">Touch Sensitivity</span></td><td>Touch sensitivity (Low). Raise it if the screen misses light taps.</td></tr>
+<tr><td><span class="lbl">Encoder speed-up</span></td><td>Whether turning the encoder fast makes bigger steps: never, when changing a value (at first) or always.</td></tr>
+<tr><td><span class="lbl">Quick Settings Drawer</span></td><td>The <a href="#szuflada">drawer</a> you pull down from the top (on).</td></tr>
+<tr><td><span class="lbl">Perf Stats</span></td><td>Processor and memory meters on the screen (off).</td></tr>
+</table>
+<table>
+<tr><th style="width:32%">Audio</th><th>Sound</th></tr>
+<tr><td><span class="lbl">Buffer</span></td><td>A reserve of sound. Smaller means a shorter delay between a hit and the sound; bigger is safer if you hear crackles.</td></tr>
+<tr><td><span class="lbl">Sample Rate</span></td><td>Leave 44100: the kits are recorded this way. Choose 48000 only if a program on the computer has to work at 48 kHz. The kits then sound the same, and CrossPad offers to <a href="#konwersja">convert them</a>. It takes effect after a restart.</td></tr>
+<tr><td><span class="lbl">Speakers (auto on play)</span></td><td>The speakers play (at first) or stay silent.</td></tr>
+<tr><td>Speakers, Phones, Line out</td><td>The volume of each output, 0–100.</td></tr>
+</table>
+<table>
+<tr><th style="width:32%">USB</th><th>Connection to a computer</th></tr>
+<tr><td><span class="lbl">Mode</span></td><td>MIDI + Audio or MIDI + Serial, see <a href="#komputer">CrossPad and the computer</a>. The row below says which mode is working now.</td></tr>
+<tr><td><span class="lbl">Ask before USB serial</span></td><td>Asks you first when the computer wants to switch the mode (on). Leave it on.</td></tr>
+<tr><td><span class="lbl">Control from computer</span></td><td>Lets a program on the computer operate CrossPad (on).</td></tr>
+<tr><td><span class="lbl">SD card as USB drive</span></td><td>The card as a <a href="#usbdysk">drive on the computer</a>.</td></tr>
+<tr><td><span class="lbl">DAW Output dB</span></td><td>Makes what the computer records louder, 0–36 dB (0).</td></tr>
+<tr><td><i>Routing (advanced, until restart)</i></td><td>Internal connections of the sound chips, for testing. They bypass Mixer and go back to normal after a restart.</td></tr>
+</table>
+
+<h2>Pads, vibration, MIDI</h2>
+<table>
+<tr><th style="width:32%">Pads &amp; LEDs · Vibration</th><th>Light and vibration</th></tr>
+<tr><td><span class="lbl">RGB Brightness</span></td><td>The brightness of the pad lights.</td></tr>
+<tr><td><span class="lbl">Pad MIDI Output</span></td><td>The pads send notes to other devices (on).</td></tr>
+<tr><td><span class="lbl">Vibration Enable</span></td><td>Turns all vibration on and off (on). <span class="lbl">Not available</span>: this CrossPad has none.</td></tr>
+<tr><td><span class="lbl">On Touch</span> · <span class="lbl">Audio to Vibe</span></td><td>Vibration when you touch the screen · vibration to the beat of the music.</td></tr>
+<tr><td><span class="lbl">Input Min</span>, <span class="lbl">Input Max</span>, <span class="lbl">Output Min</span>, <span class="lbl">Output Max</span></td><td>How loud the music must be for vibration to start, and how strong it is.</td></tr>
+</table>
+<p>Everything in the <b>MIDI</b> and <b>BLE MIDI</b> categories is described in the chapter <a href="#midi">MIDI</a>.</p>
+<p>The next category sets how the pads feel a hit. <b>Change it only if something bothers you:</b> the first two rows are enough to start with. Before you begin, make a <a href="#kopia">backup</a>.</p>
+<table>
+<tr><th style="width:32%">Analog / Velocity</th><th>How the pads feel a hit</th></tr>
+<tr><td><span class="lbl">Curve</span></td><td>How the force of a hit turns into loudness: straight (Linear), louder with light playing (Exp Soft) or only with hard hits (Exp Hard).</td></tr>
+<tr><td><span class="lbl">Floor</span></td><td>The quietest possible sound. Raise it if light hits get lost.</td></tr>
+<tr><td><span class="lbl">Hit window (ms)</span></td><td>How long CrossPad measures the force of a hit (6). Shorter means less delay, longer means a more exact force.</td></tr>
+<tr><td><span class="lbl">Mode</span>, <span class="lbl">Adaptive min (ms)</span>, <span class="lbl">Peak drop</span>, <span class="lbl">Peak samples</span></td><td>Measuring for a fixed time, or ending early once the force is falling. The other three fine-tune the second way.</td></tr>
+<tr><td><span class="lbl">Pressure CC base</span>, <span class="lbl">Pan -&gt; CC</span>, <span class="lbl">Pan CC base</span>, <span class="lbl">Min interval (ms)</span>, <span class="lbl">Min delta</span></td><td>Sending finger pressure and position as MIDI values, through the second USB socket: which numbers and how often.</td></tr>
+<tr><td><span class="lbl">Per-Pad Tuning</span></td><td>The same for a single pad, for example one that plays quieter than the rest: sensitivity, left and right balance, curve and threshold, which is how hard you must hit for the pad to play.</td></tr>
+</table>
+<p><b>Motion MIDI</b> turns movement of CrossPad into MIDI (off). There are four places. In each you choose the movement (<span class="lbl">Source</span>), what it should send (<span class="lbl">Sends</span>: a control value or pitch), the <span class="lbl">CC</span> number and the channel.</p>
+
+<h2 id="wifi">Wi-Fi and updates</h2>
+<ol class="steps">
+  <li>Turn on Setup › WiFi › <span class="lbl">WiFi allowed</span>.</li>
+  <li>At <span class="lbl">Find networks</span>, press <span class="lbl">Scan</span>, choose a network and type the password.</li>
+  <li>Press <span class="lbl">Test</span> to check the connection.</li>
+</ol>
+<p>Wi-Fi turns on only when it is needed, and turns off 30 seconds later. Saved networks are lower in the list, and <b>...</b> next to a name connects or removes it.</p>
+<div class="tip"><b>CrossPad suggests a restart</b>
+Wi-Fi does not fit in the memory, usually because a kit is loaded. <span class="lbl">Restart</span> starts network mode, without sound. After an update CrossPad goes back to playing by itself; without one, press <span class="lbl">Exit</span>.</div>
+<table>
+<tr><th style="width:32%">Item</th><th>What it does</th></tr>
+<tr><td><span class="lbl">Link this CrossPad</span></td><td>Links CrossPad to your account on crosspad.app.</td></tr>
+<tr><td><span class="lbl">Remote management</span></td><td>Lets you manage it from your account over the internet (off). Wi-Fi then stays on all the time, and Bluetooth is off.</td></tr>
+<tr><td>Updates</td><td><span class="lbl">Check at startup</span>: looks for a newer version when you switch on (on). <span class="lbl">Channel</span>: Stable is finished versions, Beta is trial ones. <span class="lbl">Check now</span>: looks at once. Nothing installs by itself, see chapter <a href="#aktualizacje">Update</a>.</td></tr>
+</table>
+
+<h2>Backup, information, system</h2>
+<table>
+<tr><th style="width:32%">Item</th><th>What it does</th></tr>
+<tr id="kopia"><td>Backup (SD)</td><td><span class="lbl">Export</span> saves the settings, or only the pad tuning, to the card; <span class="lbl">Import</span> brings them back (USB mode and Bluetooth only after a restart). <b>The backup does not include</b> Wi-Fi networks, Motion MIDI, mutes from the OUT tab in Mixer, USB host › Computer or the Updates settings.</td></tr>
+<tr><td>Programming</td><td>The software of the STM32 chip, which runs the pads and the power. <span class="lbl">DFU Mode</span> is a service mode: do not turn it on without a reason.</td></tr>
+<tr><td>Info</td><td>Software versions, battery state, serial number, board version.</td></tr>
+<tr><td>System › <span class="lbl">Auto Sleep</span></td><td>Saves battery (on): dims after <span class="lbl">Dim After</span> (10 min) and switches off after <span class="lbl">Sleep After</span> (30 min). The second time must be longer.</td></tr>
+<tr><td>System › <span class="lbl">STM Keypad Scan</span></td><td>The pads work (on). When off, they stop responding.</td></tr>
+<tr><td>System › <span class="lbl">Power Long-Press</span></td><td>How long to hold the button to switch CrossPad off (2.4 s).</td></tr>
+<tr><td>System › <span class="lbl">USB Suspend Off</span></td><td>How long CrossPad stays on once the computer sleeps (30 s).</td></tr>
+<tr><td>USB host › <span class="lbl">Computer</span></td><td>The system of the connected computer. CrossPad detects it: leave Auto.</td></tr>
+<tr><td>USB power (board 2.1)</td><td>A graph of the current in the second USB socket, and who is powering whom.</td></tr>
+</table>
+<div class="warn"><b>Factory Reset</b>
+System › <span class="lbl">Factory Reset</span> erases <b>all settings</b> with no way back, including Wi-Fi networks, Motion MIDI and the link to your account. The SD card is not touched. Want your settings back later? Make a backup first (the Backup row). Also reset before you give away or sell the device.</div>
+</section>

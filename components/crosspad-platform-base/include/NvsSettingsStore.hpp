@@ -48,6 +48,9 @@ public:
     /// format is power-fail safe, so a commit cut short costs that key, not the
     /// store. Callers: the soft-off gate and the restart hook.
     static bool queueFlushWait(const char* reason, int maxWaitMs);
+    /// Write the pending value of ns/key now, and only it: for a choice made once
+    /// that a reset a second later must not undo. Does not wait for the write.
+    static void queueWriteNow(const char* ns, const char* key);
     /// Keep every settings write in RAM until holdWrites(false): a restart in
     /// between leaves flash as it was. For a firmware on its trial boot, whose
     /// settings must not outlive it (crosspad-fw/include/switch_settings.h).

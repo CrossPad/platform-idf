@@ -168,6 +168,12 @@ jobs:
       - name: The sources the manual is checked against
         shell: bash
         run: git submodule update --init --depth 1 --jobs 8 components
+      - name: The manual builds
+        shell: bash
+        # Here too: host-tests skips a pull request that only touches docs/.
+        run: |
+          python3 -m venv /tmp/pytest-venv && /tmp/pytest-venv/bin/pip install --quiet pytest
+          /tmp/pytest-venv/bin/python -m pytest -q tools/tests/test_manual_build.py
       - name: The manual's screen words are strings in the code
         shell: bash
         run: python3 tools/manual_labels.py

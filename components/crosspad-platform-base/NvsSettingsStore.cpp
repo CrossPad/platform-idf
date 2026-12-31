@@ -440,6 +440,13 @@ bool NvsSettingsStore::queueFlushWait(const char* reason, int maxWaitMs)
     return request_write(true, reason, maxWaitMs);
 }
 
+void NvsSettingsStore::queueWriteNow(const char* ns, const char* key)
+{
+    // With a writer at work already, or no room for one, the worker's job finds
+    // the value due within its second.
+    if (s_queue && s_queue->hurry(ns, key) && s_queue->hasDue()) spawn_writer(false);
+}
+
 void NvsSettingsStore::holdWrites(bool on)
 {
     if (s_queue) s_queue->hold(on);

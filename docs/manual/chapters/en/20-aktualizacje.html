@@ -1,0 +1,63 @@
+<section class="chapter">
+<h1 id="aktualizacje">Update: new versions and other firmware</h1>
+<p><b>Firmware</b> is the software inside CrossPad. The <b>Update</b> app (<b>MODE → pad 15</b>) installs newer versions of it and other variants, such as games. It needs <a href="#wifi">Wi-Fi</a> for that.</p>
+
+<div class="tip" id="przed"><b>What stays, what changes, what to do first</b>
+<b>Stays:</b> kits, recordings and songs (they are on the card), and your settings and Wi-Fi networks. The new version starts with the ones you have now.<br>
+<b>Changes:</b> only the software. The previous version is kept and you can go back to it.<br>
+<b>Do first:</b> 1. Save the kit if you are changing something in it (leave Sampler, <span class="lbl">Save</span>): after an update CrossPad restarts. 2. Plug in the charger. 3. To be safe, make a <a href="#kopia">settings backup</a> on the card: Setup › Backup (SD) › <span class="lbl">Export</span>.</div>
+
+<h2>Update your CrossPad</h2>
+<ol class="steps">
+  <li>Open the <span class="lbl">Updates</span> tab and press <span class="lbl">Check now</span>.</li>
+  <li>Press <span class="lbl">Update</span> next to the version you want. CrossPad downloads it, installs it and restarts.</li>
+  <li>Do not switch CrossPad off for half a minute after the restart. The new version is checking that it works; if the power goes, the previous one may come back.</li>
+</ol>
+
+<h2>Why it is safe</h2>
+<p>CrossPad has two places for firmware, <b>slots</b> A and B. A new version always goes into the one that is not running. If it does not start properly, CrossPad goes back to the previous one by itself.</p>
+<ul>
+  <li><b>The question <i>Replace the other firmware?</i></b> means: the other slot holds a version that is not on the card, and it will be gone. Choose <span class="lbl">Replace</span> if you do not need it. A version from the Store can be downloaded again later. <span class="lbl">Cancel</span> changes nothing.</li>
+  <li><b>Other firmware and your settings.</b> All firmware versions share: pad sensitivity, screen brightness, USB mode, Bluetooth, clock source, Wi-Fi networks and Mixer levels. The rest come back with your firmware only if it is also on the card. Before you try another one, make a <a href="#kopia">backup</a>.</li>
+</ul>
+
+<h2>Store: more firmware</h2>
+<table>
+<tr><th style="width:30%">Type</th><th>What it is</th></tr>
+<tr><td><b>CrossPad Studio</b></td><td>The full set of music apps. This manual describes it.</td></tr>
+<tr><td><b>CrossPad Minimal</b></td><td>Only the settings, the on-screen manual and the Update app (its list calls it Firmware). For people who build their own firmware.</td></tr>
+<tr><td><b>Single-app firmware</b></td><td>CrossPad becomes, for example, a game or an effect, and starts straight into it.</td></tr>
+</table>
+<p>The <span class="lbl">Music</span>, <span class="lbl">Tools</span> and <span class="lbl">Games</span> shelves sort the list by kind. <span class="lbl">Community</span> adds versions made by other users: they have a warning sign, and CrossPad asks before the first run. A tick means the version is already on the card. Without Wi-Fi you see the last downloaded list.</p>
+<p style="break-after: avoid">Tapping a tile opens a card with a description and buttons:</p>
+<table>
+<tr><th style="width:30%">Button</th><th>What it does</th></tr>
+<tr><td><span class="lbl">Download</span></td><td>Downloads to the SD card. Finish an interrupted download with <span class="lbl">Resume</span>.</td></tr>
+<tr><td><span class="lbl">Install and run</span> · <span class="lbl">Run</span></td><td>Installs from the card and starts it · starts what is already in a slot.</td></tr>
+<tr><td><span class="lbl">Pin</span> · <span class="lbl">Unpin</span></td><td>Protects a version from being removed in a clean-up · removes the protection.</td></tr>
+<tr><td><span class="lbl">Delete from card</span></td><td>Deletes it from the card.</td></tr>
+<tr><td><span class="lbl">Older versions</span></td><td>Shows older releases.</td></tr>
+</table>
+
+<h2>The Updates tab</h2>
+<table>
+<tr><th style="width:30%">Item</th><th>What it does</th></tr>
+<tr><td><span class="lbl">Update</span> · <span class="lbl">Update all</span></td><td>Updates one version · all of them, one after another.</td></tr>
+<tr><td><span class="lbl">Run the new version</span></td><td>Starts a version that is already installed and waiting.</td></tr>
+<tr><td><span class="lbl">THIS FIRMWARE</span></td><td>What is running now and which versions the apps are.</td></tr>
+<tr><td><span class="lbl">OVER USB</span></td><td>Updating from a computer instead of over Wi-Fi. <span class="lbl">Switch USB to CDC</span> changes the <a href="#komputer">USB mode</a> to MIDI + Serial. <span class="lbl">Auto-accept updates over USB</span> skips the question asking for your permission (off).</td></tr>
+</table>
+
+<h2 id="more">Firmware from the card: More</h2>
+<p><b>MODE → pad 8 “More”</b> shows, below the apps, the firmware you already have: in the slots (<span class="lbl">ON THIS BOARD</span>) and on the card (<span class="lbl">ON THE SD CARD</span>). No Wi-Fi is needed here.</p>
+<ul>
+  <li><b>Tap a tile</b> to start that version. If it is only on the card, CrossPad installs it first.</li>
+  <li><b>Hold a tile</b> to open its card.</li>
+  <li>▶ is the firmware running now, <span class="lbl">slot</span> is a version waiting in the other slot, and <span class="lbl">available</span> is a newer version in the Store.</li>
+  <li><span class="lbl">did not start</span> means the version did not start up. Its card has a <span class="lbl">Try this slot again</span> button.</li>
+</ul>
+<p>If you get firmware as a folder, copy it to <span class="lbl">/crosspad/firmware/</span> on the card (<a href="#usbdysk">how to copy files</a>). Its tile appears in More. With the home screen set to grid or list, the same tiles are in the <span class="lbl">Load App from SD</span> app.</p>
+
+<div class="tip"><b>CrossPad offers an STM32 update</b>
+This is the chip that runs the pads and the power. Choose <span class="lbl">Update</span>. It takes about 15 seconds, and the pads do not work during that time. Do not switch CrossPad off then.</div>
+</section>

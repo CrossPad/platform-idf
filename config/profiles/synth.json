@@ -1,0 +1,21 @@
+{
+  "name": "synth",
+  "display_name": "CrossPad Synth",
+  "icon": "icons/synth.png",
+  "description": "Four synthesised instruments: Wire, sixteen strings; Choir, voices under the fingers; Acid, a bass line and drums; Drift, slow textures. No sampler, no radio.",
+  "category": "music",
+  "platform": "esp-idf",
+  "features": {},
+  "top_bar": false,
+  "sample_engine": false,
+  "song_engine": false,
+  "radio": false,
+  "apps_only": true,
+  "home": "grid",
+  "apps": {
+    "wire": { "track": "pinned", "commit": "e80b11fc7f8bde0e52c75c5720da80a2a68ca073" },
+    "choir": { "track": "pinned", "commit": "144ab7097560361e59ab32eb6bfd3c30222ba238" },
+    "acid": { "track": "pinned", "commit": "47656b308de4a67283281ff9e51de294f1677075" },
+    "drift": { "track": "pinned", "commit": "10a25cf9075a8bf5b499d2591b92ad1e75e8033e" }
+  }
+}
