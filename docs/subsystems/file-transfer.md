@@ -11,8 +11,7 @@ Device `main/file_transfer.cpp`, host `tools/fs_transfer.py`
 flash: the partition is erased when the first chunk arrives and the CRC is
 checked after the last, so a failed stream leaves `/assets` empty until the
 next good one. All filesystem work runs on `fx_worker` (5 kB
-**internal** stack — under BLE it cannot be created and verbs answer
-`FS_ERR no_worker …`; `BLE_STOP` first). Chunk size 4096 on both ends, fixed.
+stack in PSRAM). Chunk size 4096 on both ends, fixed.
 Test: `crosspad-hil run fs_transfer [--assets build_v2/assets.bin]`.
 
 Code:
@@ -75,12 +74,10 @@ the host is lockstep so the queue cannot run away.
 
 **Nothing that touches a filesystem runs on the drain loop.** All of it — the
 FAT mount, `fopen`, `readdir`, the reads and the writes — is on a worker task
-(`fx_worker`, prio 4, created on first use, 5 kB stack). That stack has to be
-internal RAM — the worker writes SPI flash, and a task on a PSRAM stack does
-not survive the cache being disabled for that — so with BLE running (launcher
-at ~8 kB internal free, largest block under 4 kB) the worker cannot be created
-and every verb answers `FS_ERR no_worker int_largest=<n> need=5120`.
-`BLE_STOP` first; `crosspad-hil run fs_transfer` reports that state as exit 2. The drain loop parses,
+(`fx_worker`, prio 4, created on first use, 5 kB stack). The stack is in PSRAM:
+a flash write leaves the cache on here, since code and constants run from PSRAM
+too. Only a flash mmap would need an internal stack, and the worker makes none.
+A worker that cannot be created answers `FS_ERR no_worker`. The drain loop parses,
 memcpys into one of two 4 KB PSRAM slots, and posts; the worker writes and
 answers. `FS_PUT` flips the framing *synchronously* and posts the open, so the
 framing never depends on when the worker gets scheduled; a failed open puts it
