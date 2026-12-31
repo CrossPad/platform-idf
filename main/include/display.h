@@ -129,12 +129,6 @@ void setupLVGL()
 {
     lvgl_port_lock(3000); // lock LVGL for setup
     lvgl_stats_install(lv_display_get_default());
-#if LV_USE_SYSMON && LV_USE_PERF_MONITOR
-    /* LVGL's own FPS/CPU label, up since the display was made: the status bar
-     * hides it and shows its own figures when asked, but the splash comes
-     * before the status bar. */
-    lv_sysmon_hide_performance(NULL);
-#endif
     TickType_t startTime = xTaskGetTickCount(); // get the current tick count to limit the welcome screen time
 
 #ifdef BSP_BOARD_CROSSPAD_S3

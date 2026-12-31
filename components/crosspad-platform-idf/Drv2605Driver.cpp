@@ -10,6 +10,7 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/idf_additions.h"
 #include "freertos/queue.h"
 #include "esp_log.h"
 
@@ -61,7 +62,7 @@ Drv2605Driver::Drv2605Driver(II2cDevice& i2c, IClock& clock)
 
 Drv2605Driver::~Drv2605Driver() {
     if (taskHandle_) {
-        vTaskDelete(taskHandle_);
+        vTaskDeleteWithCaps(taskHandle_);
         taskHandle_ = nullptr;
     }
     if (vibrationQueue_) {
@@ -136,8 +137,8 @@ bool Drv2605Driver::initHardware() {
 }
 
 bool Drv2605Driver::startTask(uint32_t stackSize, uint8_t priority, int coreId) {
-    BaseType_t ret = xTaskCreatePinnedToCore(
-        taskEntry, "Drv2605Task", stackSize, this, priority, &taskHandle_, coreId);
+    BaseType_t ret = xTaskCreatePinnedToCoreWithCaps(
+        taskEntry, "Drv2605Task", stackSize, this, priority, &taskHandle_, coreId, MALLOC_CAP_SPIRAM);
     if (ret != pdPASS) {
         ESP_LOGE(TAG, "Failed to create background task");
         return false;
@@ -279,7 +280,7 @@ void Drv2605Driver::startAudioToVibeHw(uint8_t inputMin, uint8_t inputMax,
 
 void Drv2605Driver::taskEntry(void* param) {
     static_cast<Drv2605Driver*>(param)->taskLoop();
-    vTaskDelete(nullptr);
+    vTaskDeleteWithCaps(nullptr);
 }
 
 void Drv2605Driver::taskLoop() {
