@@ -388,6 +388,59 @@ __attribute__((noinline)) static bool verb_mix_solo(const char *cmd, void (*cdc_
     return false;
 }
 
+/* MIX_SC -- the sidechain: "MIXSC: key=… duck=… thr=… depth=… atk=… rel=…
+ * gain=…" (channels in MIX_LVL numbering, "-" for none; gain is the deepest
+ * duck since the last MIX_SC, 1.000 for none). MIX_SC ch off|key|duck sets
+ * what one channel is to it, as the channel window's buttons do;
+ * MIX_SC PARAM thrDb depthDb atkMs relMs sets the shared detector (clamped
+ * by the engine). Saved like MIX_SOLO, after the reply. CDC only. */
+__attribute__((noinline)) static bool verb_mix_sc(const char *cmd, void (*cdc_reply)(const char *text))
+{
+    if (strncmp(cmd, "MIX_SC", 6) != 0 || (cmd[6] != 0 && cmd[6] != ' ')) return false;
+    auto& mx = getMixerEngine();
+    int ch = -1;
+    char role[8] = {};
+    float thr = 0, depth = 0, atk = 0, rel = 0;
+    if (sscanf(cmd, "MIX_SC PARAM %f %f %f %f", &thr, &depth, &atk, &rel) == 4) {
+        mx.setSidechain({thr, depth, atk, rel});
+    } else if (sscanf(cmd, "MIX_SC %d %7s", &ch, role) == 2) {
+        const bool key = !strcmp(role, "key"), duck = !strcmp(role, "duck"), off = !strcmp(role, "off");
+        if (ch < 0 || ch >= mx.maxChannels() || !mx.isChannelActive((uint8_t)ch) || !(key || duck || off)) {
+            cdc_reply("ERR MIX_SC [ch off|key|duck | PARAM thrDb depthDb atkMs relMs]\r\n");
+            return true;
+        }
+        mx.setSidechainKey((uint8_t)ch, key);
+        mx.setSidechainDuck((uint8_t)ch, duck);
+    } else if (cmd[6] != 0) {
+        cdc_reply("ERR MIX_SC [ch off|key|duck | PARAM thrDb depthDb atkMs relMs]\r\n");
+        return true;
+    }
+    if (cmd[6] != 0) {
+        cdc_reply("OK\r\n");
+        lv_async_call_locked([](void*) { getMixerEngine().notifyStateChanged(); }, nullptr);
+        return true;
+    }
+    char reply[160];
+    size_t len = (size_t)snprintf(reply, sizeof(reply), "MIXSC:");
+    for (int pass = 0; pass < 2; ++pass) {
+        len += (size_t)snprintf(reply + len, sizeof(reply) - len, pass ? " duck=" : " key=");
+        bool any = false;
+        for (int i = 0; i < mx.maxChannels() && len < sizeof(reply) - 64; ++i) {
+            if (!mx.isChannelActive((uint8_t)i)) continue;
+            if (!(pass ? mx.isSidechainDuck((uint8_t)i) : mx.isSidechainKey((uint8_t)i))) continue;
+            len += (size_t)snprintf(reply + len, sizeof(reply) - len, "%s%d", any ? "," : "", i);
+            any = true;
+        }
+        if (!any) len += (size_t)snprintf(reply + len, sizeof(reply) - len, "-");
+    }
+    const AudioMixerEngine::SidechainParams p = mx.getSidechain();
+    snprintf(reply + len, sizeof(reply) - len, " thr=%.1f depth=%.1f atk=%.1f rel=%.0f gain=%.3f\r\n",
+             (double)p.thresholdDb, (double)p.depthDb, (double)p.attackMs, (double)p.releaseMs,
+             (double)mx.takeSidechainGain());
+    cdc_reply(reply);
+    return true;
+}
+
 /* MIX_MUTE ch 0|1, MIX_VOL ch pct, MIX_OUT_MUTE out 0|1, MIX_OUT_VOL out pct
  * -- a channel's (MIX_LVL numbering) or an output's mute and level, set
  * with the setters the Mixer's M button and fader use. pct is linear gain
@@ -446,6 +499,7 @@ bool mixer_verbs_handle(const char *cmd, void (*reply)(const char *text))
         || verb_input_mon(cmd, reply)
         || verb_mix_route(cmd, reply)
         || verb_mix_solo(cmd, reply)
+        || verb_mix_sc(cmd, reply)
         || verb_mix_set(cmd, reply)) return true;
 #endif
     return false;

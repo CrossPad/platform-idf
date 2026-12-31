@@ -123,6 +123,7 @@ NvsWriteQueue::Entry* NvsWriteQueue::insert(const char* ns, const char* key, Nvs
         tags_[i] = tag;
         e.kind = kind;
         e.state = kDirty;
+        e.hurried = false;
         e.value = 0;
         e.firstUs = e.changedUs = 0;
         e.gen++;
@@ -138,6 +139,7 @@ NvsWriteQueue::Entry* NvsWriteQueue::insert(const char* ns, const char* key, Nvs
 
 bool NvsWriteQueue::dueNow(const Entry& e, uint64_t now) const
 {
+    if (e.hurried) return true;
     if (now >= e.firstUs && now - e.firstUs >= kMaxAgeUs) return true;
     return now >= e.changedUs && now - e.changedUs >= kQuietUs;
 }
@@ -190,6 +192,16 @@ bool NvsWriteQueue::put(const char* ns, const char* key, NvsKind kind, int32_t v
     return true;
 }
 
+bool NvsWriteQueue::hurry(const char* ns, const char* key)
+{
+    if (!ns || !key) return false;
+    std::lock_guard<std::mutex> lock(mtx_);
+    Entry* e = find(ns, key);
+    if (!e || e->state != kDirty) return false;
+    e->hurried = true;
+    return true;
+}
+
 bool NvsWriteQueue::peek(const char* ns, const char* key, NvsKind kind, int32_t* out) const
 {
     if (!out || !ns || !key) return false;
@@ -230,6 +242,7 @@ unsigned NvsWriteQueue::drain(bool all)
     const uint64_t takeUs = clock_(clockCtx_);
     {
         std::lock_guard<std::mutex> lock(mtx_);
+        if (held_) return 0;
         for (size_t i = 0; i < capacity_ && nItems < kMaxBatch; ++i) {
             Entry& e = slots_[i];
             if (e.state != kDirty) continue;
@@ -298,6 +311,7 @@ unsigned NvsWriteQueue::drain(bool all)
                 e.firstUs = doneUs;      // retry from now, not from the first attempt
             } else {
                 e.state = kClean;
+                e.hurried = false;
                 e.changedUs = doneUs;
                 pending_--;              // it is on flash: no longer owed
             }
@@ -315,10 +329,18 @@ unsigned NvsWriteQueue::drain(bool all)
 unsigned NvsWriteQueue::flushDue() { return drain(false); }
 unsigned NvsWriteQueue::flushAll() { return drain(true); }
 
+void NvsWriteQueue::hold(bool on)
+{
+    std::lock_guard<std::mutex> flushLock(flushMtx_);
+    std::lock_guard<std::mutex> lock(mtx_);
+    held_ = on;
+}
+
 bool NvsWriteQueue::hasDue() const
 {
     if (!slots_) return false;
     std::lock_guard<std::mutex> lock(mtx_);
+    if (held_) return false;
     const uint64_t now = clock_(clockCtx_);
     for (size_t i = 0; i < capacity_; ++i) {
         const Entry& e = slots_[i];
@@ -336,6 +358,7 @@ uint64_t NvsWriteQueue::nextDueInUs() const
     for (size_t i = 0; i < capacity_; ++i) {
         const Entry& e = slots_[i];
         if (e.state != kDirty) continue;
+        if (e.hurried) return 0;
         uint64_t at = e.changedUs + kQuietUs;
         if (e.firstUs + kMaxAgeUs < at) at = e.firstUs + kMaxAgeUs;
         const uint64_t left = at > now ? at - now : 0;

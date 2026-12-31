@@ -108,7 +108,7 @@ def manual_labels(root: Path) -> dict[str, list[str]]:
     for f in sorted(base.rglob("*.html")):
         for line, label in labels_of(f.read_text(encoding="utf-8")):
             if label:
-                found.setdefault(label, []).append(f"{f.relative_to(root)}:{line}")
+                found.setdefault(label, []).append(f"{f.relative_to(root).as_posix()}:{line}")
     return found
 
 

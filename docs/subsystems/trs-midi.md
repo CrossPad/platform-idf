@@ -99,4 +99,14 @@ as slack for the DMA re-arm).
 
 ## Limits
 
-- The ESP reads the STM's stream on channel 1 (`STM32MIDI.begin()`).
+- The ESP hears all 16 channels of the STM's stream and tells the board's own
+  pads from an instrument in it (`crosspad::Stm32PadInput`). A note is a
+  finger's when it is on the pads' channel (Settings, `stm.midiChannel`), in
+  their range, and the STM said PAD_TOUCH for that pad before it (firmware 1.11
+  and later; an older one's pads go by the channel). Every other note plays as
+  a host's note does, over USB or BLE: the pad it maps to, with source
+  `MidiInput`, not recorded as a finger and not sent back to the jack.
+- The channel says who plays, no more: the pad a note maps to does not depend
+  on it, and what is passed on keeps the channel it arrived with.
+- An instrument on the pads' own channel that plays a pad's note in the few
+  ms between a finger's touch and its hit is taken for the finger.

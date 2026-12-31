@@ -5,7 +5,7 @@
 #include <mutex>
 
 namespace crosspad {
-class BleControlMailbox {
+class CompanionMailbox {
     std::mutex mutex_;
     char command_[192]{};
     size_t used_ = 0;

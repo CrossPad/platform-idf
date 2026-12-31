@@ -29,13 +29,12 @@ extern "C" {
  * Returns true if the buffer was consumed as a HIL command.
  */
 bool hil_control_handle_cdc(const char *buff, size_t len);
-void hil_control_ble_poll(void);
 
 /* A reply on the CDC port, through the one writer every verb shares: locked
  * against the other writers, sent in pieces the 256-byte TX FIFO holds. */
 void hil_control_cdc_reply(const char *text);
 
-/* The companion verb set (BLE GATT and SysEx 0x1F fronts): CP_CAPS, the
+/* The companion verb set (SysEx 0x1F and WiFi remote fronts): CP_CAPS, the
  * allowlist below, "ERR unsupported_companion_command" for the rest. The
  * CDC reply lands in `reply` (capacity 481, the mailbox's). */
 void hil_control_companion_handle(const char *command, char *reply, size_t capacity);
@@ -72,6 +71,7 @@ extern std::atomic<uint32_t> g_hil_pad_inject_drop; /* hits refused, queue full 
  * pad; 0xFF = none yet). */
 extern std::atomic<uint32_t> g_hil_stm_press_count;
 extern std::atomic<uint32_t> g_hil_stm_at_count;
+extern std::atomic<uint32_t> g_hil_stm_outside_count;
 extern std::atomic<uint8_t>  g_hil_stm_last_note;
 extern std::atomic<uint8_t>  g_hil_stm_last_pad;
 
@@ -92,7 +92,7 @@ extern std::atomic<uint32_t> g_cdc_max_gap_us; /* longest wait for the drain loo
 extern char g_cdc_max_cmd_verb[20];            /* the command that took max_cmd_us */
 extern std::atomic<uint32_t> g_cdc_last_stack_free; /* main-task stack the last CDC command left, bytes */
 
-/* Around each command on the main task (CDC, BLE, SysEx, the WiFi remote):
+/* Around each command on the main task (CDC, SysEx, the WiFi remote):
  * hil_stack_mark() before it, hil_stack_note() after. The main task's stack
  * is internal RAM (CONFIG_ESP_MAIN_TASK_STACK_SIZE) and every verb runs inside
  * hil_control_handle_cdc()'s frame; CDC_STATS reports the least any command

@@ -1,0 +1,63 @@
+<section class="chapter">
+<h1 id="midi">MIDI: playing with other devices</h1>
+<p><b>MIDI</b> is the language instruments talk in. It does not carry sound, only commands: “play this note this hard”, “we go at this tempo”. A synthesiser or a program on a computer turns them into sound.</p>
+
+<table>
+<tr><th style="width:26%">Connection</th><th>What to do</th></tr>
+<tr><td><b>USB</b></td><td>Plug in the cable. It works at once, in both <a href="#komputer">USB modes</a>.</td></tr>
+<tr><td><b>Bluetooth</b></td><td>Turn on Setup › BLE MIDI › <span class="lbl">Enabled</span>. The rest depends on <span class="lbl">Role</span>. In the Server role, the computer, tablet or phone looks for CrossPad. In the Host role, CrossPad looks for the device itself, such as a keyboard (<span class="lbl">Scan</span>, then <span class="lbl">Connect</span>).</td></tr>
+<tr><td><b>MIDI IN and OUT sockets</b></td><td>Plug in a mini-jack cable. A device with a large round MIDI socket (5 pins) needs an adapter from mini-jack. Makers wire the contacts in two ways, <b>A</b> and <b>B</b>; the manual of your device says which it uses. Not sure? Connect MIDI OUT and press PLAY: if the other device does not start at the same tempo, change Setup › MIDI › <span class="lbl">MIDI Out Type</span>.</td></tr>
+</table>
+<div class="tip"><b>Bluetooth and Wi-Fi do not work at the same time</b>
+The message <i>BLE starts when WiFi stops</i> means that Bluetooth will start when Wi-Fi is done.</div>
+
+<h2>What the pads send and receive</h2>
+<ul>
+  <li>The pads send <b>notes 36–51 on channel 1</b>, with how hard you hit, over USB and Bluetooth. Pad 1 is note 36. <b>Pad notes do not go to the MIDI OUT socket</b>, only tempo, start and stop.</li>
+  <li>A <b>channel</b> is a number from 1 to 16. It tells several instruments on one cable which notes are for them.</li>
+  <li>Notes from the computer play CrossPad; notes from MIDI IN do once <span class="lbl">MIDI -&gt; CrossPad</span> is on.</li>
+</ul>
+
+<h2 id="zegar">A shared tempo: MIDI clock</h2>
+<p><b>MIDI clock</b> is a steady tick that one device sends and the others follow. Thanks to it, CrossPad and, say, a drum machine play in time and start and stop together.</p>
+<p>Choose what CrossPad follows in Setup › MIDI › <span class="lbl">Clock Source</span> (changing it stops playback):</p>
+<table>
+<tr><th style="width:26%">Choice</th><th>What CrossPad follows</th></tr>
+<tr><td><span class="lbl">Auto</span> (at first)</td><td>The computer, if it sends a clock over USB. If not, CrossPad plays at its own tempo.</td></tr>
+<tr><td><span class="lbl">Internal</span></td><td>Always its own tempo.</td></tr>
+<tr><td><span class="lbl">USB</span></td><td>Only the computer.</td></tr>
+<tr><td><span class="lbl">MIDI In</span></td><td>Only the MIDI IN socket, and on board 2.1 also a device in the second USB socket. This choice turns on <span class="lbl">MIDI -&gt; CrossPad</span> by itself.</td></tr>
+<tr><td><span class="lbl">BLE</span></td><td>Only a device connected over Bluetooth.</td></tr>
+</table>
+<ul>
+  <li>When another device gives the tempo, you cannot change it here: <i>Tempo follows the host's MIDI clock</i>.</li>
+  <li>When the outside clock goes quiet, CrossPad waits as long as you set in <span class="lbl">Clock Fallback</span> (1 s at first) and then plays on at the last tempo. <span class="lbl">Never</span> makes it wait for ever.</li>
+  <li>CrossPad sends its own tempo over Bluetooth, the MIDI OUT socket and, on board 2.1, the second USB socket. It does not send it to the computer over USB.</li>
+</ul>
+
+<h2>What goes where: Setup › MIDI</h2>
+<table>
+<tr><th style="width:30%">Switch</th><th>What it does</th><th style="width:20%">At first</th></tr>
+<tr><td><span class="lbl">Send to USB</span></td><td>The pads send notes over USB.</td><td>on</td></tr>
+<tr><td><span class="lbl">Send to BLE</span></td><td>The pads send notes over Bluetooth.</td><td>on</td></tr>
+<tr><td><span class="lbl">Send CC</span></td><td>Instead of notes, the pads send control values (<b>CC</b>), with which a program can, for example, move a slider.</td><td>off</td></tr>
+<tr><td><span class="lbl">MIDI -&gt; Thru</span></td><td>MIDI IN goes straight to MIDI OUT.</td><td>off</td></tr>
+<tr><td><span class="lbl">MIDI -&gt; USB</span></td><td>MIDI IN goes to the computer.</td><td>on</td></tr>
+<tr><td><span class="lbl">MIDI -&gt; BLE</span></td><td>Also sends over Bluetooth the tempo, pad pressure, and any CC and Program Change that came from the computer or MIDI IN. This row does not affect notes.</td><td>on</td></tr>
+<tr><td><span class="lbl">MIDI -&gt; CrossPad</span></td><td>MIDI IN plays CrossPad.</td><td>off</td></tr>
+<tr><td><span class="lbl">USB -&gt; MIDI</span></td><td>What comes from the computer goes to MIDI OUT.</td><td>off</td></tr>
+<tr><td><span class="lbl">ESP -&gt; MIDI</span></td><td>What CrossPad itself sends, such as tempo, goes to MIDI OUT.</td><td>on</td></tr>
+</table>
+<p><span class="lbl">STM MIDI Channel</span> and <span class="lbl">Note Offset</span> concern a chip inside CrossPad: leave them at 0. To shift the notes sent over Bluetooth, use BLE MIDI › <span class="lbl">Send transpose</span>.</p>
+
+<h2>Changing the kit from a computer</h2>
+<p>A program on the computer can change kits by itself during a song. It uses the <b>Program Change</b> command, which means “switch to sound number…”. The number is the place of the kit in the list of all kits. The Bank Select command (CC 0) picks further groups of 128 kits.</p>
+<ul>
+  <li>It works over USB, and through the MIDI IN socket once <span class="lbl">MIDI -&gt; CrossPad</span> is on.</li>
+  <li>Adding a kit to the card shifts the numbers of the kits after it in the list.</li>
+  <li>When you change the kit on CrossPad, the computer gets its number.</li>
+</ul>
+<div class="warn"><b>No question about saving</b>
+A kit change from the computer throws away unsaved pad changes. Some programs send Program Change by themselves when they open a project.</div>
+<p class="small">A computer can control much more on CrossPad, such as pad levels and colours. The full description for software makers: crosspad.app/docs, the MIDI implementation chart page.</p>
+</section>

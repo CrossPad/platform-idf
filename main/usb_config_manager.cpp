@@ -66,22 +66,26 @@ extern "C" void tinyusb_cdc_line_state_changed_callback(int itf, cdcacm_event_t 
  * write it: the Settings dropdown saves for itself, but the CDC command and
  * the SysEx one did not, so a host that switched a board to CDC lost it at the
  * next reboot — with USB Audio the default, that put the board back somewhere
- * the host tools cannot reach. Written only on a real change, so the boot-time
- * re-apply is not an NVS write per power cycle. Only a switch that succeeded
- * is written: the recovery fallback below is not a choice anyone made, and
- * persisting it turned one failed audio start into a board that never tried
- * audio again. */
+ * the host tools cannot reach. Saved only on a real change, so the boot-time
+ * re-apply is not an NVS write per power cycle, and written at once: a reset
+ * in the queue's 5 s of quiet did the same. (The Settings dropdown has set and
+ * queued the value itself by the time it gets here.) Only a switch that
+ * succeeded is written: the recovery fallback below is not a choice anyone
+ * made, and persisting it turned one failed audio start into a board that
+ * never tried audio again. */
 static void persist_mode(usb_mode_t mode)
 {
     auto* settings = crosspad::CrosspadSettings::getInstance();
     if (!settings) return;
     const bool audio = (mode == USB_MODE_AUDIO);
-    if (settings->usbAudioEnabled == audio) return;
-    settings->usbAudioEnabled = audio;
-    /* The one key, as CrosspadSettings::saveTo() names it -- not saveTo()
-     * itself, which rewrites every setting (~140 open/set/commit) for ~100 ms
-     * in the task that parses the pads. */
-    NvsSettingsStore::getInstance().saveBool("cfg_audio", "usb_audio", audio);
+    if (settings->usbAudioEnabled != audio) {
+        settings->usbAudioEnabled = audio;
+        /* The one key, as CrosspadSettings::saveTo() names it -- not saveTo()
+         * itself, which rewrites every setting (~140 open/set/commit) for ~100 ms
+         * in the task that parses the pads. */
+        NvsSettingsStore::getInstance().saveBool("cfg_audio", "usb_audio", audio);
+    }
+    NvsSettingsStore::queueWriteNow("cfg_audio", "usb_audio");
 }
 
 static esp_err_t install_cdc_acm(void)
@@ -365,11 +369,9 @@ esp_err_t usb_config_manager_set_mode(usb_mode_t mode)
     // inside osal_mutex_lock — and a pad hit landing in that window (over the
     // STM32 UART, which keeps running throughout) took the board down.
     midi::EspTinyUsbMidiTransport::setTxBlocked(true);
-    // Nor any write already past that flag. With a host that does not read
-    // MIDI IN, sendMidiPacket() retries a full FIFO after vTaskDelay(1), up to
-    // three times, without looking at the flag again, and a retry landing
-    // after tud_deinit() is that same assert. The render used to be parked
-    // here for 10 ms, which covered it; it runs on now, so the wait stays.
+    // A write already past that flag is over when setTxBlocked() returns, and
+    // one waiting for room looks at the flag again. What this wait gives is
+    // time for the last messages to leave; the render runs on through it.
     vTaskDelay(pdMS_TO_TICKS(10));
 
 #ifdef BSP_BOARD_CROSSPAD_S3

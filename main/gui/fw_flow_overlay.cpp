@@ -17,8 +17,8 @@
 #include "fw_slots.h"
 #include "gui.h"
 #include "lvgl.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-gui/components/power_gesture.h"
-#include "crosspad-gui/widgets/gui_helpers.h"
 #include "CrosspadPlatform.hpp"
 #include "crosspad/pad/PadAnimator.hpp"
 #include "esp_log.h"
@@ -28,8 +28,6 @@
 #include "freertos/idf_additions.h"
 #include <cstdio>
 #include <cstring>
-
-extern lv_indev_t * indev_encoderTop;
 
 static const char * TAG = "fw_flow";
 
@@ -54,7 +52,6 @@ static lv_obj_t *     s_title = nullptr;
 static lv_obj_t *     s_bar = nullptr;
 static lv_obj_t *     s_phase = nullptr;
 static lv_group_t *   s_group = nullptr;        // empty: the encoder does nothing meanwhile
-static lv_group_t *   s_priorGroup = nullptr;
 static uint32_t       s_backToken = 0;
 static uint32_t       s_resultSince = 0;
 
@@ -158,21 +155,14 @@ static void open_overlay(const char * title) {
 
     // An empty group on the encoder: the app's own buttons stay underneath
     // and must not answer an encoder press through the overlay.
-    s_priorGroup = lv_indev_get_group(indev_encoderTop);
-    s_group = lv_group_create();
-    lv_indev_set_group(indev_encoderTop, s_group);
+    s_group = crosspad_gui::nav_group_open();
     s_backToken = crosspad_gui::ui_back_push(back_cb, nullptr);
 }
 
 static void close_overlay() {
     crosspad_gui::ui_back_remove(s_backToken);
     s_backToken = 0;
-    lv_indev_restore_group(indev_encoderTop, s_priorGroup);
-    s_priorGroup = nullptr;
-    if (s_group) {
-        lv_group_delete(s_group);
-        s_group = nullptr;
-    }
+    crosspad_gui::nav_group_close(s_group);
     if (s_overlay) lv_obj_delete(s_overlay);
     s_overlay = nullptr;
     s_title = nullptr;

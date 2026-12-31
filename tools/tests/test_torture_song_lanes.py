@@ -54,6 +54,8 @@ class FakeBoard:
         verb, *args = line.split()
         if verb == "TOPBAR":
             return f"TOPBAR: transport=1 map=0 pads={'Sampler' if self.screen == 'lanes' else tool.SEQS_LOGIC}"
+        if verb == "ASONG" and not args:
+            return f"ASONG: ok=1 len=4 play=0 project={tool.SONG}"
         if verb == "UI_TREE":
             rows = [f"UITREE: i={i} p=0 cls=obj x={x} y={y} w={w} h={h} int=1 hit=1 text={text}"
                     for i, (text, x, y, w, h) in enumerate(self.widgets())]

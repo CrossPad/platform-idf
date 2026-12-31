@@ -23,10 +23,16 @@ heading for the section, at the end of a line for the line) stays when the image
 has what the mark names (`tools/help_for_kit.py`, run by
 `main/collect_assets.cmake`).
 `"home": "list"` makes the app list its home screen (the pad map would be
-mostly empty). NVS is one for every firmware on the board, so a kit's home is
-applied on the first boot after another kit ran (`cfg_display/home_kit` holds
-a tag of the kit that set `home_view`); after that the owner's choice in
-Settings stays. Going back to a kit without `home` opens on the pad map again.
+mostly empty). NVS is one for every firmware on the board and **Settings →
+Display → Home screen** is one key in it (`cfg_display/home_view`), so
+`main/include/kit_home.h` decides at boot whose it is: a kit with `home` opens
+on it the first boot after another kit with a home screen ran (`home_kit`
+holds a tag of the kit `home_view` belongs to) and keeps its owner's pick
+after that; the main firmware gets the pick made in it back (`home_own`, a
+copy kept at its boots, on the switch to the other slot and by the kit that
+puts its own home over it); a single-app kit has no home screen and writes
+none of the three. The copy also brings the pick back after a v1.2.0 kit,
+which wrote the pad map over it. Host test: `main/tests/test_kit_home.cpp`.
 Copy `config/profiles/minimal.json` to start a kit of your own. On a v2 board
 (2026-12-19): 3.10 MB image against the full kit's 3.54 MB, 4.9 MB of PSRAM and
 100 kB of internal RAM free at the home screen.
@@ -177,11 +183,26 @@ Empty → Installed → Trial → Confirmed
 
 | State | Wire text | Set by |
 |---|---|---|
-| `Empty` | `empty` | never installed (the `fw_slots_init()` SHA-mismatch reconciliation only clears the package *name* — it leaves the state alone) |
+| `Empty` | `empty` | no record and no image that would boot (the `fw_slots_init()` SHA-mismatch reconciliation only clears the package *name* — it leaves the state alone) |
 | `Installed` | `installed` | `fw_install_task()` after `esp_ota_end()` succeeds |
 | `Trial` | `trial` | `fw_switch_request()`, right after moving the boot partition, only when the target was `Installed` (a switch between two already-`Confirmed` slots has no trial); also `fw_slots_init()` on any boot where the running image is still `ESP_OTA_IMG_PENDING_VERIFY` — a plain OTA over CDC is a trial as much as a switch is |
 | `Confirmed` | `confirmed` | `fw_confirm_running()` (10 s timer or `FW_CONFIRM`) once the running image is no longer `ESP_OTA_IMG_PENDING_VERIFY`; also `fw_slots_init()` promotes a *running* slot's own stale `Trial`/`RolledBack` on every boot — a slot that is demonstrably executing right now cannot be the one that "did not start last time" |
 | `RolledBack` | `rolledback` | `fw_slots_init()`, when `esp_ota_get_last_invalid_partition()` names the *other* (non-running) slot as `INVALID`/`ABORTED`. Not a dead end: the Firmware app offers that slot again as **Try this slot again**, which calls `fw_slot_clear_rollback()` (back to `Installed`) before the normal switch — a firmware can fail on something since fixed, and the alternative is a slot the device can never use again |
+
+**A slot with no record takes its state from the partition.** The registry is
+in NVS and the images are not: Settings → System → Factory Reset erases the
+first and keeps the second, and so does a UART flash over a blank NVS. On
+every boot `fw_slots_init()` settles a slot that has no `<label>_state`
+(`main/include/fw_slot_adopt.h`): the running slot is `Confirmed` (`Trial`
+while its otadata says `PENDING_VERIFY`); the other slot is `Installed` when
+`esp_image_verify()` accepts its image and otadata does not mark it
+`INVALID`/`ABORTED`, and stays `Empty` otherwise. `Installed`, not
+`Confirmed`: the first switch into it is a trial. The package name is not
+recovered (an unnamed slot). Without this both slots read `empty` after a
+reset, and a kit installed afterwards could not go back to the main firmware:
+Quit and pad 16 both ended in `other slot is empty`. The image check runs once
+per lost record; a slot with no image stops at the header, a damaged image is
+hashed on every boot until something is installed over it.
 
 **Installing never touches the boot slot.** `fw_install_start()` always
 targets `esp_ota_get_next_update_partition(nullptr)` — the slot that is not
@@ -282,8 +303,22 @@ once NVS and the SD card are up, before anything reads a per-firmware
 setting): reads `pending`; if it equals the *running* slot's own package name
 and `<pkg>/settings.json` exists on the card, imports it with
 `settingsImportPerFirmware()` (shared settings excluded — see next section)
-and saves the merged result back to NVS. `pending` is erased in every case,
-whether or not an import happened.
+and saves the merged result back to NVS. `pending` is erased at once when
+nothing was imported, else once the import is on flash: a power cut in between
+has the next boot import it again. A write that fails is tried again every
+10 s.
+
+NVS is one for both slots, so on a firmware's **trial boot** nothing that goes
+through the settings queue is written to it, with a `settings.json` or without:
+a first boot also saves settings of its own, such as the home screen of its kit.
+The mixer desk, the input pair, the current song's name, WiFi networks and the
+account do not go through that queue, and neither does `SETTINGS_RESET`: a
+change to those during a trial stays after a rollback. `fw_slots_init()`
+holds the settings queue (`NvsSettingsStore::holdWrites()`), the firmware runs
+on the values in RAM, and confirming writes them. That goes for every trial, an
+OTA over USB included. A trial that ends in a rollback leaves the other
+firmware's settings as they were, and drops what was changed in Settings during
+it. The order is `main/include/switch_settings.h`.
 
 ## Shared settings
 
@@ -622,7 +657,7 @@ X…" has a chance to paint before the board disappears.
 | `FW_CONFIRM` | `OK` (fire-and-forget) |
 | `APP_SHA` | `APPSHA: <64 hex>` — the running image's `app_elf_sha256`, to compare with `sha256sum build_<rev>/CrossPad.elf` |
 
-None of these is on the companion (SysEx/BLE) allow-list — changing firmware
+None of these is on the companion (SysEx, WiFi remote) allow-list — changing firmware
 needs the user at the device or a trusted CDC host.
 
 ## Hardware traps

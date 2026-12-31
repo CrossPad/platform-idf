@@ -7,17 +7,13 @@ chapter after it, so a chapter added or renamed lands in the contents by itself.
 style.css is inlined. The PDF is printed by headless Chrome (CSS paged media:
 A4, page numbers in the footer, a chapter a page).
 
-Two languages now, one directory each:
+Two languages, one directory each:
 
     pl -- the Polish original, `chapters/*.html`            -> CrossPad-instrukcja.pdf
     en -- the English edition, `chapters/en/*.html`         -> CrossPad-instructions.pdf
 
-`pl` is the default and its file names, chapter set and output are exactly what
-they were, so nothing built before changes. `en` is a start, not an edition: the
-cover, the contents and one chapter are translated (see README.md here for the
-checklist of what is left and the rules a translation follows), and the build
-says out loud how many chapters a language has so nobody mistakes a three-page
-sample for the manual.
+`pl` is the default. The build prints how many chapters it joined and stops when a
+language has fewer than the Polish original.
 
 usage: python3 docs/manual/build.py [--lang pl|en] [--html-only] [--chrome PATH]
 
@@ -127,6 +123,9 @@ def assemble(spec):
     files = sorted(chapter_dir.glob("*.html"))
     if not files:
         sys.exit(f"no chapters for this language in {chapter_dir}")
+    untranslated = sorted({f.name for f in CHAPTERS.glob("*.html")} - {f.name for f in files})
+    if untranslated:
+        sys.exit(f"no {spec['html_lang']} version of: " + ", ".join(untranslated))
     texts = [f.read_text(encoding="utf-8") for f in files]
     body = []
     for f, t in zip(files, texts):
@@ -140,11 +139,14 @@ def assemble(spec):
     missing = sorted(set(re.findall(r'href="#([^"]+)"', "".join(body))) - ids)
     if missing:
         sys.exit("broken links: " + ", ".join(missing))
-    # chapters say img/x.png; the page is printed from build/, and English
-    # chapters live one level deeper -- both reach the same images.
-    depth = len(chapter_dir.relative_to(ROOT).parts)
-    up = "../" * depth
-    body = [b.replace('src="img/', f'src="{up}img/') for b in body]
+    # chapters say img/x.png; every language's page is printed from build/
+    lost = sorted({i for i in re.findall(r'src="(img/[^"]+)"', "".join(body)) if not (ROOT / i).is_file()})
+    if lost:
+        sys.exit("missing pictures: " + ", ".join(lost))
+    body = [b.replace('src="img/', 'src="../img/') for b in body]
+    # a heading row in <thead> is printed again where a table crosses a page
+    body = [re.sub(r"(<table[^>]*>\s*)(<tr>(?:<th[^>]*>.*?</th>)+</tr>)", r"\1<thead>\2</thead>", b, flags=re.S)
+            for b in body]
     style = (ROOT / "style.css").read_text(encoding="utf-8")
     doc = (f'<!doctype html>\n<html lang="{spec["html_lang"]}">\n<head>\n<meta charset="utf-8">\n'
            f'<title>{spec["title"]}</title>\n<style>\n' + style + "</style>\n</head>\n<body>\n\n"
@@ -165,12 +167,7 @@ def main(argv=None):
     BUILD.mkdir(exist_ok=True)
     out_html = BUILD / spec["html"]
     out_html.write_text(doc, encoding="utf-8")
-    # Say what a language actually holds: `en` is a worked example until the
-    # checklist in README.md is done, and a three-page PDF should not look like
-    # a manual.
     print(f"{out_html.relative_to(ROOT)}: {count} chapters, {len(doc)} bytes")
-    if args.lang != "pl":
-        print(f"  ({args.lang}: this is a partial edition -- see docs/manual/README.md)")
     if args.html_only:
         return 0
     chrome = find_chrome(args.chrome)

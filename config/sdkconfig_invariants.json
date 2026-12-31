@@ -30,6 +30,8 @@
      "why": "The prebuilt streamer is opt-in; the default image carries the native engine only. docs/subsystems/sampler-engine.md."}
   ],
   "required_in_revisions": [
+    {"line": "# CONFIG_COMPILER_CXX_EXCEPTIONS is not set",
+     "why": "Their unwind tables are 264 kB of the image, which is copied into PSRAM. docs/subsystems/build-and-memory.md."},
     {"line": "# CONFIG_LV_ATTRIBUTE_FAST_MEM_USE_IRAM is not set",
      "why": "It puts ~68 kB of LVGL blend code in IRAM; off is +67.8 kB of internal RAM. CLAUDE.md, Build Gotchas."},
     {"line": "CONFIG_LV_DRAW_SW_SUPPORT_RGB888=y",

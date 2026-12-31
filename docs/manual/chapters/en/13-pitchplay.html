@@ -1,0 +1,57 @@
+<section class="chapter">
+<h1 id="pitchplay">Pitch: melodies and chords</h1>
+<p><b>MODE → pad 9 “Pitch”.</b> Pitch makes an instrument from one sound. One recording is enough, e.g. a bass note, and the pads play a whole scale or chords with it. You can also play from a MIDI keyboard. If pad 9 on the map is empty, your firmware does not have this app.</p>
+
+<h2>Play your first melody</h2>
+<ol class="steps">
+  <li>Tap the instrument name at the top and choose something from the list.</li>
+  <li>Press <span class="lbl">SCALE</span>, choose a <b>key</b> (the note it starts from, e.g. C) and a <b>scale</b> (notes that fit together, e.g. the sadder Minor or the happier Major). Only these notes stay on the pads.</li>
+  <li>Play. <span class="lbl">OCT -</span> and <span class="lbl">OCT +</span> move everything an octave down or up.</li>
+</ol>
+
+<h2>The screen</h2>
+<figure class="shot"><img src="img/pitchplay.png" alt=""><figcaption>Pitch: pad notes, the sample and the buttons</figcaption></figure>
+<ul>
+  <li><b>At the top:</b> the instrument name (<span class="lbl">*</span> means unsaved changes), the key and the scale. E.g. <i>C Chr</i> is the note C and the chromatic scale. Then the current octave (<i>OCT 2</i>) and whether chords are playing.</li>
+  <li><b>On the left:</b> 16 fields with note names, laid out as on the pads. You can also play them with a finger.</li>
+  <li><b>On the right:</b> the last note and how hard you hit, a picture of the sample, the attack (how fast the sound rises) and <i>REL</i>, how many ms it fades after you let go, and the range of notes on the pads.</li>
+  <li><span class="lbl">VOL</span>: the instrument volume, 0–100. Click, turn, click.</li>
+</ul>
+<p>When Pitch was opened from a track in Arrange, <span class="lbl">SCALE</span> turns into <span class="lbl">SEQ ▸</span>, which opens the track's notes, and PLAY and REC on the bar control the song.</p>
+
+<h2>Choosing and saving a sound</h2>
+<p>The list has saved instruments in groups, Record's recordings and <span class="lbl">The card …</span>, which means any WAV file from the card. For a single file, CrossPad finds the pitch and octave itself.</p>
+<p><span class="lbl">Save as …</span> saves the instrument with copies of its samples. The part before an underscore is the group: “BASS_Reese” is “Reese” in the BASS group. A name without an underscore goes to OTHER. They also show in the kit browser's PITCH list.</p>
+
+<h2>Scale</h2>
+<p>In the <span class="lbl">SCALE</span> window, a strip of twelve notes shows the scale's notes. There are eleven scales, from Chromatic (all notes one after another) through Major and Minor to Blues. The last field moves all notes up or down, up to 12 semitones (transpose).</p>
+
+<h2>Chords</h2>
+<p><span class="lbl">CHORD</span> opens a list of chords and turns chord playing on at once: pad 1 plays the first, pad 2 the second. Pads without a chord are silent. There is room for 16, eight to a page. The list stays when CrossPad is switched off.</p>
+<table>
+<tr><th style="width:28%">Button</th><th>What it does</th></tr>
+<tr><td>set button</td><td>Ready-made chord progressions to start with.</td></tr>
+<tr><td>note name, <b>#</b> and type</td><td>The chord's base note and type: <i>maj</i> happy (major), <i>min</i> sad (minor), with numbers for richer ones. The # sign raises the note by a semitone.</td></tr>
+<tr><td><span class="lbl">INV</span></td><td>Same notes, different one at the bottom (inversion): similar, but lighter or heavier.</td></tr>
+<tr><td><span class="lbl">OCT</span></td><td>The octave of the chords, 2–5.</td></tr>
+<tr><td><span class="lbl">VOICE</span></td><td>Notes close together or spread wider.</td></tr>
+<tr><td><span class="lbl">ADD</span> · <span class="lbl">DEL</span></td><td>Adds a copy of the last chord · removes the selected one.</td></tr>
+<tr><td><span class="lbl">&lt; MOVE</span> · <span class="lbl">MOVE &gt;</span></td><td>Moves a chord along the list.</td></tr>
+<tr><td><span class="lbl">CHORD ON/OFF</span></td><td>Chords or single notes. Chords stay on after you close the window too.</td></tr>
+</table>
+<div class="tip"><b>Four notes at a time</b>
+One instrument plays that many. The 9, m9 and 13 chords have five notes, so you will not hear one of them.</div>
+
+<h2 id="strefy">EDIT: zones</h2>
+<p>A recording played much higher or lower sounds unnatural. So an instrument can have up to 24 <b>zones</b>: recordings of different notes. Each one plays near its own pitch. Tap a zone in the list to select it.</p>
+<table>
+<tr><th style="width:28%">Button</th><th>What it does</th></tr>
+<tr><td><span class="lbl">+ ADD</span> · <span class="lbl">DEL</span></td><td>Adds a WAV file as a zone · removes the selected one.</td></tr>
+<tr><td><span class="lbl">ROOT</span> · <span class="lbl">AUTO</span></td><td>Which note is recorded in the file. AUTO detects it by itself.</td></tr>
+<tr><td><span class="lbl">START</span></td><td>Where in the file the sound begins (<a href="#znaczniki">coarse, fine, done</a>).</td></tr>
+<tr><td><span class="lbl">LOOP ON/OFF</span></td><td>Repeats a part of the sample while you hold the pad.</td></tr>
+<tr><td><span class="lbl">S</span> · <span class="lbl">E</span></td><td>The start and end of that part.</td></tr>
+<tr><td><span class="lbl">XF</span></td><td>From <i>crossfade</i>: smooths the point where the loop jumps back to its start, so there is no click.</td></tr>
+</table>
+<p><span class="lbl">◀</span> closes the zones and builds the instrument again. If it already has its own file, the changes are saved by themselves.</p>
+</section>
