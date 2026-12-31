@@ -43,7 +43,7 @@ over USB is an OTA of the full image, which lands in the other slot.
 CrossPad Studio's design: its transport bar with the keys in the same places --
 BPM, the position (tap: SEQ), MENU, REC (the tab's track; a take on REC's tab;
 the last track on SEQ and MIX), UNDO where Studio has DUB, PLAY, the metronome
-(tap: on / off, held for 500 ms: its page), then CPU / voices / battery. The bar is red while something records.
+(tap: on / off, held for 500 ms: its page), then CPU / voices / battery (the quick settings). The bar is red while something records.
 Under it the head (what the tab plays with: tap the name to change it; the value
 at the right), the content, the keys, seven tabs, in the kit browser's colours;
 MIX has the mixer's channel strips, whose faders slide up and down, other values
@@ -108,7 +108,7 @@ and the tempo are the beat's. NEW and COPY take the sound of the sequence they c
 - What two sequences have alike is there once: the heads, the renders, the files. SLICER has 64 heads: when
   the sequences want more, or the memory is short, a slice plays as sequence A has it and it is said
   (`memory full: slices of C not all as set`).
-- In `beat.json` the keys at the top (`eq`, `pads`, `pad_edit`, `slice_edit`, `tone`) are the first
+- In `beat.json` the keys at the top (`eq`, `pads`, `pad_edit`, `slice_edit`, `tone`, `sample_pitch`) are the first
   sequence's, `sounds` has the others: `{"seq": 2, ...}`, or `{"seq": 3, "as": 2}`. A beat without
   `sounds` has the one set in every sequence.
 
@@ -134,6 +134,22 @@ A slice (`SeqSound::slice`, `slice_edit` in `beat.json`) is edited the same way,
 from its cut, so it moves with CUT. Its VOL, PAN and PITCH are kept in the edit, as MIX / PADS has only
 the drums. CHOKE 1 is how slices come (one at a time), 0 lets one ring on. The last key is RESET:
 the slice as it was cut. New cuts or another sample end the edits (`View::cutsRev`).
+
+## Quick settings
+
+The device's drawer comes down over the app from the screen's top edge, pulled down or opened with the battery
+(`Obj::Battery`; with the drawer turned off in Settings that opens MENU): Beat Flow covers the launcher's status bar, so it
+gives the drawer an edge of its own to hang from (`statusbar_set_drawer_anchor()`), and gives it back when it closes.
+
+## PITCH and VOL in SLICER
+
+PITCH stands beside CUT in SLICER's head: the whole sample, -12 to +12 semitones (`SeqSound::samplePitch`,
+`sample_pitch` in `beat.json`), a sequence its own. It is played, not rendered
+(`StudioSampler::setSamplePitch()`): each slice's hit is transposed by it on top of the slice's own PITCH, so it
+costs no memory, is heard from the next hit on and makes a slice shorter as it goes up. PITCH in FX keeps the
+length. Turned while the beat stands, the chosen slice is heard. It is in the export and in a freeze; turning it
+thaws a frozen SLICER track. New cuts keep it, another sample starts at 0. HAND CUT plays the sample as recorded.
+VOL beside it is the track's level, the fader of MIX (`BeatMeta::level`), so the beat's and not a sequence's.
 
 ## FX in SLICER
 
@@ -215,7 +231,26 @@ in the last sixteenth before the one is recorded on the one. Engine:
 
 ## STEPS
 
-The key beside REC on DRUMS, SLICER, 808 and PITCH (UNDO is on the bar). The
+The key beside REC on DRUMS, SLICER, 808 and PITCH (UNDO is on the bar). A tap
+turns the pads into steps and back; held for half a second it opens the encoder's.
+
+**The pads as steps** (`gridding()`). The tab's screen and keys stay (SLICER
+shows four slices as rows); the pads are the sixteen steps of one bar of the
+chosen sound, step 1 on pad 1. The other rows stand back, a white frame is round
+the bar the pads are, the head has the sound and BAR. The LEDs show its steps in
+its colour, dimmer when softer, the quarters faintly, the playhead over them.
+
+- A pad sets its step as it goes down; one that was there goes when the pad is
+  let go. A new step has the velocity of the encoder's VEL, not the pad's.
+- The encoder: the sound, heard while nothing plays; its click, or BAR: the next
+  bar. A touch on a row chooses its sound, on the steps also the bar.
+- Steps held and the encoder turned: their velocity, 5 a detent.
+- 808 and PITCH: a step held (250 ms) and a later pad hit: the note lasts to
+  there. A pad inside a long note ends it there. LEN in the head is the next one's.
+- STEPS, the power button, REC, LOAD, EDIT or another tab ends it. Note repeat
+  waits until the pads play.
+
+**The encoder's steps.** The
 grid shows one bar, sixteen steps, the cells as high as their velocity; the pad
 played last is the row. The encoder's turn walks the steps, past the row's end
 into the next pad's; its click puts a hit on the step or takes it out, also while
