@@ -94,3 +94,33 @@ constexpr size_t kHilWrapLineChars = 8 + WRAP_STATS_COUNT * 32;
 /// WRAP: <wrapped function>=<calls since boot> for every linker wrap, in
 /// WRAP_STATS_LIST's order. @p calls holds WRAP_STATS_COUNT counts.
 size_t hil_text_wrap_stats(char *out, size_t cap, const uint32_t *calls);
+
+/// PAD_INFO's line, built in three steps over one buffer; each takes the
+/// length so far and returns the new one, always inside @p cap:
+/// "PADINFO: idx= num= kit= vol= pan= mode= dirty= count=", then
+/// " | [i] 'sample' start..end" per layer, then the line's end. A layer that
+/// does not fit whole is left out (count= still says how many the pad has).
+struct HilPadInfoHead {
+    int         idx;
+    unsigned    number;
+    const char *kitPath;
+    int         volume;
+    int         pan;
+    unsigned    mode;
+    bool        dirty;
+    unsigned    count;
+};
+size_t hil_text_pad_info_begin(char *out, size_t cap, const HilPadInfoHead &head);
+size_t hil_text_pad_info_layer(char *out, size_t cap, size_t n, unsigned layer, const char *sample,
+                               unsigned start, unsigned end);
+size_t hil_text_pad_info_end(char *out, size_t cap, size_t n);
+
+/// What a MIX_PRESET line asks for. Bad is every line that is none of the
+/// four forms: it gets an error, never a report that reads as done.
+enum class HilMixPresetAction : uint8_t { List, Load, Save, Undo, Bad };
+struct HilMixPresetCmd {
+    HilMixPresetAction action;
+    int                slot;       ///< as typed, 1-based (Load, Save)
+    char               name[24];   ///< Save
+};
+HilMixPresetCmd hil_parse_mix_preset(const char *cmd);

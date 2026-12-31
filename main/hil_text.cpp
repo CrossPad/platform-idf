@@ -223,3 +223,51 @@ size_t hil_text_wrap_stats(char *out, size_t cap, const uint32_t *calls)
     append(out, cap, n, "\r\n");
     return n;
 }
+
+size_t hil_text_pad_info_begin(char *out, size_t cap, const HilPadInfoHead &head)
+{
+    const size_t fieldsEnd = cap > kLineEndChars ? cap - kLineEndChars : 0;
+    size_t n = 0;
+    append(out, fieldsEnd, n, "PADINFO: idx=%d num=%u kit=%s vol=%d pan=%d mode=%u dirty=%d count=%u",
+           head.idx, head.number, head.kitPath, head.volume, head.pan, head.mode, head.dirty ? 1 : 0,
+           head.count);
+    return n;
+}
+
+size_t hil_text_pad_info_layer(char *out, size_t cap, size_t n, unsigned layer, const char *sample,
+                               unsigned start, unsigned end)
+{
+    const size_t fieldsEnd = cap > kLineEndChars ? cap - kLineEndChars : 0;
+    if (n + 1 >= fieldsEnd) return n;
+    const size_t before = n;
+    const int want = snprintf(out + n, fieldsEnd - n, " | [%u] '%s' %u..%u", layer, sample, start, end);
+    if (want < 0 || (size_t)want >= fieldsEnd - n) {
+        out[before] = '\0';   // half a layer reads as a layer with another name
+        return before;
+    }
+    return n + (size_t)want;
+}
+
+size_t hil_text_pad_info_end(char *out, size_t cap, size_t n)
+{
+    if (cap == 0) return 0;
+    n = n < cap ? n : cap - 1;
+    append(out, cap, n, "\r\n");
+    return n;
+}
+
+HilMixPresetCmd hil_parse_mix_preset(const char *cmd)
+{
+    static const char kVerb[] = "MIX_PRESET";
+    const size_t verbLen = sizeof(kVerb) - 1;
+    HilMixPresetCmd c{HilMixPresetAction::Bad, 0, {0}};
+    if (strncmp(cmd, kVerb, verbLen) != 0) return c;
+    const char *arg = cmd + verbLen;
+    if (*arg != '\0' && *arg != ' ') return c;
+    while (*arg == ' ') ++arg;
+    if (*arg == '\0')                                        c.action = HilMixPresetAction::List;
+    else if (sscanf(arg, "LOAD %d", &c.slot) == 1)            c.action = HilMixPresetAction::Load;
+    else if (sscanf(arg, "SAVE %d %23[^\r\n]", &c.slot, c.name) == 2) c.action = HilMixPresetAction::Save;
+    else if (strcmp(arg, "UNDO") == 0)                        c.action = HilMixPresetAction::Undo;
+    return c;
+}

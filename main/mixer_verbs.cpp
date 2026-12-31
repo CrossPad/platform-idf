@@ -144,6 +144,11 @@ __attribute__((noinline)) static bool verb_mix_eq(const char *cmd, void (*cdc_re
                 cdc_reply("ERR MIX_EQ out band ...\r\n");
                 return true;
             }
+            /* More outputs than EQs: past the last one the engine sets nothing. */
+            if (out >= kMixerEqOutputs) {
+                cdc_reply("ERR MIX_EQ out has no EQ\r\n");
+                return true;
+            }
             crosspad::EqSettings eq = mx.getOutputEq((uint8_t)out);
             if (strncmp(rest, "ON", 2) == 0)       eq.on = true;
             else if (strncmp(rest, "OFF", 3) == 0) eq.on = false;
@@ -213,13 +218,11 @@ static void mix_preset_task(void *arg)
 {
     const auto cdc_reply = reinterpret_cast<void (*)(const char *)>(arg);   // the verb's reply path
     auto& pr = crosspad::getMixerPresets();
-    const char *cmd = s_mix_preset_cmd;
-    int n = 0;
-    char name[24] = {0};
-    bool ok = true;
-    if (sscanf(cmd, "MIX_PRESET LOAD %d", &n) == 1)                ok = pr.load(n - 1);
-    else if (sscanf(cmd, "MIX_PRESET SAVE %d %23[^\r\n]", &n, name) == 2) ok = pr.save(n - 1, name);
-    else if (strcmp(cmd, "MIX_PRESET UNDO") == 0)                   ok = pr.undo();
+    const HilMixPresetCmd c = hil_parse_mix_preset(s_mix_preset_cmd);
+    bool ok = true;   // a bare MIX_PRESET only reports
+    if (c.action == HilMixPresetAction::Load)      ok = pr.load(c.slot - 1);
+    else if (c.action == HilMixPresetAction::Save) ok = pr.save(c.slot - 1, c.name);
+    else if (c.action == HilMixPresetAction::Undo) ok = pr.undo();
     pr.refresh();
     char reply[320];
     int len = snprintf(reply, sizeof(reply), "MIXPRE: ok=%d undo=%d dir=%s", ok ? 1 : 0, pr.canUndo() ? 1 : 0,
@@ -280,7 +283,11 @@ __attribute__((noinline)) static bool verb_mix_lvl(const char *cmd, void (*cdc_r
  * board (09.10.2026). */
 __attribute__((noinline)) static bool verb_mix_preset(const char *cmd, void (*cdc_reply)(const char *text))
 {
-    if (strncmp(cmd, "MIX_PRESET", 10) == 0) {
+    if (strncmp(cmd, "MIX_PRESET", 10) == 0 && (cmd[10] == 0 || cmd[10] == ' ')) {
+        if (hil_parse_mix_preset(cmd).action == HilMixPresetAction::Bad) {
+            cdc_reply("MIXPRE: ERR MIX_PRESET [LOAD n|SAVE n name|UNDO]\r\n");
+            return true;
+        }
         if (s_mix_preset_busy) { cdc_reply("MIXPRE: ERR busy\r\n"); return true; }
         s_mix_preset_busy = true;
         snprintf(s_mix_preset_cmd, sizeof(s_mix_preset_cmd), "%s", cmd);
