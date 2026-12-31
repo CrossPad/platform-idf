@@ -44,6 +44,7 @@ except ImportError:
 
 CHUNK_SIZE = 4096
 ACK_WINDOW = 2   # chunks in flight; see stream()
+FAIL_SETTLE_S = 0.3   # after an error in the middle of a stream; see stream()
 
 EXIT_OK = 0
 EXIT_FAIL = 1
@@ -132,14 +133,18 @@ def stream(ser, data, label, final_ok, final_err):
             deciles = show_progress(f"{label}: {acked * 100 // total}% ({acked}/{total}) "
                                     f"{speed:.0f} KB/s", acked * 100 // total, deciles)
         elif resp.startswith(final_err):
+            # The board drops what was still in flight and reads commands
+            # again once the port has been quiet for 250 ms.
+            if sent < total:
+                time.sleep(FAIL_SETTLE_S)
             raise DeviceError(resp)
         elif resp.startswith(final_ok):
             print()
             return resp
         # anything else is noise from the console or a stale line
 
-    # Everything is on the device; the commit (CRC check, flash erase+write and
-    # read-back verify, or the file rename) still has to finish.
+    # Everything is on the device; the commit (CRC check, the first page and
+    # the read-back verify, or the file rename) still has to finish.
     print()
     ser.timeout = 180
     while True:
@@ -177,7 +182,7 @@ def cmd_assets(ser, args):
     if resp != 'ASSETS_READY':
         raise DeviceError(resp)
 
-    print("Device ready. Streaming (nothing is erased until the CRC matches)...")
+    print("Device ready. Streaming (the old assets are erased now; keep the cable in)...")
     stream(ser, image, 'Assets', 'ASSETS_OK', 'ASSETS_ERROR')
     print("Assets written and verified. The device is restarting.")
     return EXIT_OK

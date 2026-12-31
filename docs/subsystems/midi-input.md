@@ -27,8 +27,8 @@ Everything that is not the CrossPad protocol ends in
 
 | Message | What the board does | Where |
 |---|---|---|
-| Note on / note off (0x90/0x80) | a host's note is the pad it maps to (`stm32NoteToPad`, `noteOffset`) and reaches the sampler engine through the event bus; with DAW Control running the notes go to the app instead. Whatever the pad logic sends while the MIDI task dispatches USB input -- the played pad's own note, its aftertouch -- does not go back out on USB (`s_usbInputTask` in `UsbMidiOutput`): a host does not get its own notes back, and two CrossPads, one the other's USB host, do not bounce a note between them (it ran at ~700 messages a second and starved the audio stream). The STM and BLE still get it, and SysEx replies are not affected | `main/midiCallbacks.cpp:595-601`, `:326-386`, `MidiInputHandler.cpp:22-45` |
-| Control change (0xB0) | CC in the pad-pan band (`ccPanBase … +15`, default base 48: `crosspad-core/include/crosspad/config/Configuration_adv.h:31`) is taken as the board's own pad pan stream coming back and is consumed there; every other CC is forwarded per the routing flags | `midiCallbacks.cpp:622-635` |
+| Note on / note off (0x90/0x80) | a host's note is the pad that plays it (`host_note_pad()`: the kit's note map, else the grid from `keyOffset`; the board's own pads come back by `stm32NoteToPad`, `noteOffset`) and reaches the sampler engine through the event bus; with DAW Control running the notes go to the app instead. Whatever the pad logic sends while a port's message is dispatched -- the played pad's own note, its aftertouch -- does not go back out on that port, USB, BLE or the STM (`MidiPortScope`, honoured by `MidiInputHandler`): a host does not get its own notes back, and two CrossPads, one the other's USB host, do not bounce a note between them (it ran at ~700 messages a second and starved the audio stream). The other ports still get it, and SysEx replies are not affected | `main/midiCallbacks.cpp` (`host_note_on()`, `stm_note_on()`), core `MidiInputHandler.cpp`, `Stm32PadInput.cpp` |
+| Control change (0xB0) | CC in the pad-pan band (`ccPanBase … +15`, default base 48: `crosspad-core/include/crosspad/config/Configuration_adv.h:31`) is taken as the board's own pad pan stream coming back and is consumed there, from the STM on the pads' channel only; every other CC is forwarded per the routing flags | `midiCallbacks.cpp:622-635` |
 | **Bank Select MSB / LSB (CC 0 / CC 32)** | latched per channel as the bank for the next Program Change on that channel; also forwarded as an ordinary CC | `main/midi_kit_pc.cpp` (`kit_change_control_change`) |
 | Channel aftertouch / poly aftertouch (0xD0 / 0xA0) | pad pressure (`notifyPadPressure`) and forwarding | `midiCallbacks.cpp:636-643`, `:659-665` |
 | Pitch bend (0xE0) | forwarded; the sampler does not bend on it | `midiCallbacks.cpp:644-646`, `:670-672` |
@@ -39,7 +39,8 @@ Everything that is not the CrossPad protocol ends in
 | Song select / position, MMC, MTC | nothing: no callback is registered for them and the library does not deliver them to this code | (absence is the fact to know) |
 
 What the board **sends** is a different switchboard — pad notes, aftertouch, the
-pad-pan CC stream, the encoder's CC 1 and CC 64, the clock it generates, BLE and
+pad-pan CC stream, the encoder's CC 1 and CC 64, Motion MIDI's controllers and
+pitch bend when it is switched on (off by default; chart §3b), the clock it generates, BLE and
 TRS copies — gated by `keypad.send2STM/send2USB/send2BLE`
 (`MidiInputHandler.cpp:92-163`, `docs/subsystems/ble-midi.md`), and described in
 `docs/subsystems/trs-midi.md` for the jacks.
@@ -267,8 +268,8 @@ Over CDC they are 0..255.
   profile, which has no CDC, the LED side still works (SysEx `0x1D 0x0D-0x0F`)
   and the shipped CC defaults still ride levels, but the map itself cannot be
   pointed at a different target there. Adding `MIDI_CC` and `LED_HOST` to the
-  companion allowlist (`main/companion_sysex.cpp`, over SysEx `0x1F` on USB MIDI
-  or BLE) is the next step, and `MIDI_CC STATUS`/`LEDHOST:` print `job=` and
+  companion allowlist (`main/companion_sysex.cpp`, over SysEx `0x1F` on USB
+  MIDI) is the next step, and `MIDI_CC STATUS`/`LEDHOST:` print `job=` and
   `mixer=` so a missing verb or a missing job is visible rather than silent.
 - **The echo is a second transmitter on the same wire.** A host that learns by
   ear, or a DAW template that maps a CC to a fader *and* keeps its own value, can be

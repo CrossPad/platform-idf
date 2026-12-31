@@ -4,14 +4,14 @@
 
 ## In short
 
-Browser companion control shares NimBLE: custom GATT service `7e400001-b5a3-f393-e0a9-e50e24dcca9e`, bounded request/reply mailbox, main-task HIL dispatch. The same verb set rides USB MIDI SysEx `0x1F` (`main/companion_sysex.cpp`, `crosspad-hil companion "<VERB>"`) — that is the control plane of the MIDI+UAC2 profile, which has no CDC. A host's request for the CDC profile (SysEx `0x1B 01`) is confirmed **on the device** unless `USB_GUARD 0` (persisted; a development board sets it once). Protocol and limits: `docs/subsystems/ble-midi.md`. No files or OTA over BLE or SysEx.
+**BLE carries MIDI and nothing else.** The peripheral has one custom service, BLE MIDI; control, settings, files and OTA are on USB. The companion verb set rides USB MIDI SysEx `0x1F` (`main/companion_sysex.cpp`, `crosspad-hil companion "<VERB>"`) — that is the control plane of the MIDI+UAC2 profile, which has no CDC. A host's request for the CDC profile (SysEx `0x1B 01`) is confirmed **on the device** unless `USB_GUARD 0` (persisted; a development board sets it once).
 
 NimBLE, both roles, routed through the same `MidiInputHandler` as every other
 transport (`components/crosspad-platform-idf/EspBleMidi.{hpp,cpp}`, wiring in
 `main/midiCallbacks.cpp`). Lazy-started after boot per `wireless.enableBLE`.
 **Cost: ~30–60 kB of internal RAM while running** — with BLE up the launcher sits
 at ~8 kB free, which is why `v1.0.0-rc1` ships it off and why anything that needs
-an internal stack (audio tasks, `fx_worker`) must be checked against `MEM` /
+an internal stack (the audio tasks) must be checked against `MEM` /
 `MEM_BLOCKS`. Off-device: `BLE_ENABLE 0|1` (persisted — `crosspad-hil ble enable off`
 puts a development board in the rc1 shape), `BLE_START|STOP|STATUS|SCAN|CONNECT|SEND|TXOFF`.
 
@@ -145,71 +145,11 @@ link through ALSA (rtmidi, which the package already uses), with bluetoothctl
 doing the connect; bleak stays useful only on a host without the driver.
 
 
-## Browser companion control (protocol 1)
-
-The peripheral also exposes service `7e400001-b5a3-f393-e0a9-e50e24dcca9e`.
-The advertisement keeps the BLE MIDI UUID to retain MIDI discovery; Web Bluetooth
-requests the control UUID through `optionalServices`. This works directly between
-the browser and ESP32, without a host application or crosspad-hil daemon.
-
-- RX `7e400002-…`: acknowledged GATT writes, printable ASCII command terminated
-  by LF, at most 190 characters. Browsers split writes into 20-byte chunks for
-  the default ATT MTU. One command may be pending at a time.
-- Reply `7e400003-…`: GATT read/long-read. Byte 0 is `0` while pending, or `1`
-  followed by the complete text response (at most 480 bytes). A new request
-  clears the old response before its last chunk is accepted. The client polls
-  with a 15-second deadline and disconnects on timeout to discard stale state.
-- `CP_CAPS` returns `CP_CAPS 1 control=1 files=0`. The allowlist
-  (`hil_control_companion_handle()`, shared with the SysEx front below) is
-  `UI_STATE`, `STM_FW_INFO`, `APP_LIST`, `APP_START <name>`, `APP_STOP`,
-  `PAD_PRESS`, `PAD_RELEASE`, `ENC_ROTATE <n>`, `ENC_PRESS [ms]`, `LED_STATE`,
-  `KIT_LOAD <n>`, `KIT_STATUS`, `SETTINGS_STATUS`, `USB_GUARD` (read
-  only), `FW_CHECK` (starts a catalog check; `FW_DOWNLOAD` stays CDC-only),
-  and `HOST_INFO` / `FW_LATEST` (a host reporting in — see below) —
-  what the companion's remote panel needs. **Over BLE, `FW_CHECK` stops
-  BLE:** the check leases WiFi and BLE gives way while WiFi runs, so the link
-  may drop while the check runs (the reply `OK` comes first). Over SysEx on
-  USB nothing drops. Files, OTA, settings
-  writes and arbitrary HIL verbs answer `ERR unsupported_companion_command`.
-  Every allowed verb replies synchronously from the handler and
-  in one line; a multi-line verb such as `APP_VERSIONS` or `KIT_LIST` would
-  overflow the 480-byte reply, so it stays CDC-only. While the USB serial
-  guard prompt is on the screen, `ENC_*` answers `ERR guard_prompt_active`:
-  the host that asked for the serial profile must not be the one that
-  presses Allow.
-- GATT callbacks only copy into a bounded mailbox. `hil_control_ble_poll()` runs
-  on the existing main command loop, reuses HIL handlers, and captures replies
-  only from that task. Concurrent CDC and asynchronous HIL replies keep their
-  USB destination. Disconnect increments a generation counter so a completed
-  old request cannot leak to a new peer. A completed write (the chunk ending
-  in LF) calls the wake registered with `bleCompanionSetWake()`: `main.cpp`
-  posts an empty message to `app_queue`, so the loop answers at once instead
-  of on its periodic pass (1 s, 10 s while an OTA or file stream is active).
-- No extra task or independent Bluetooth stack is created. Enable BLE in
-  peripheral/server mode using the existing device setting. This service uses
-  the existing BLE connection policy; enable BLE only when companion access is
-  intended. No erase/flash/settings-reset commands are permitted by this API.
-
-The browser companion negotiates CP_CAPS and shows status,
-Start Sampler and Stop app controls. Firmware without the service stays usable
-as BLE MIDI, with an explicit firmware-upgrade message.
-
-Validation: host C++ mailbox tests (fragmentation, overflow, concurrent requests,
-disconnect generation); companion-side ATT chunking/timeout/injection tests;
-Chromium simulated GATT control test. On a v2 board (2026-09-11, bleak
-from the host's radio, MTU 23): `CP_CAPS` 240 ms on the
-first exchange, then `UI_STATE`/`APP_START`/`APP_STOP`/`PAD_*` 55–65 ms,
-`STM_FW_INFO` 135 ms, `APP_LIST` 111 ms; `MEM` and a 189-character command
-answer `ERR unsupported_companion_command`, a 200-byte write is refused at the ATT
-level. `hil_control_ble_poll()` keeps its buffers static: 673 bytes of them
-on the main task's stack, above a handler that reads a file through LittleFS
-(`STM_FW_INFO`), overflow it (a StackCanary in `main`). `COREDUMP_INFO` is the
-check after any change on this path.
-
 ## Companion control over SysEx (0x1F) and the USB serial guard
 
-The same verb set, over USB MIDI, for the profile a DAW user actually runs:
-MIDI + UAC2 has no CDC endpoint, but its MIDI port is there in both profiles.
+A bounded set of the CDC verbs, over USB MIDI, for the profile a DAW user
+actually runs: MIDI + UAC2 has no CDC endpoint, but its MIDI port is there in
+both profiles. There is no such front over BLE.
 Spec: `docs/design/2026-09-12-usb-serial-guard-sysex-companion-design.md`;
 catalog of record: crosspad-hil `knowledge/sysex.yaml` `companion`.
 
@@ -218,13 +158,31 @@ catalog of record: crosspad-hil `knowledge/sysex.yaml` `companion`.
   the last one, ≤ 200 payload bytes each, the CDC reply text verbatim
   (`\r\n` included; a byte ≥ 0x80 becomes `?`). A second request while one is
   in flight answers `ERR busy` at once; a malformed one `ERR bad_request`.
+- `CP_CAPS` returns `CP_CAPS 1 control=1 files=0`. The allowlist
+  (`hil_control_companion_handle()`, shared with the WiFi remote, which takes
+  some verbs out again: [wifi.md](wifi.md)) is what the companion's remote
+  panel needs: `UI_STATE`, `STM_FW_INFO`, `APP_LIST`, `APP_START <name>`,
+  `APP_STOP`, `PAD_PRESS`, `PAD_RELEASE`, `ENC_ROTATE <n>`, `ENC_PRESS [ms]`,
+  `LED_STATE`, `KIT_LOAD <n>`, `KIT_STATUS`, `SETTINGS_STATUS`, `USB_GUARD`
+  (read only), `FW_CHECK` (starts a catalog check; `FW_DOWNLOAD` stays
+  CDC-only), `HOST_INFO` / `FW_LATEST` (a host reporting in — see below),
+  the twin's verbs ([twin-protocol.md](twin-protocol.md)), `WIFI_*`
+  ([wifi.md](wifi.md)) and the diagnostics named in the function. Files, OTA
+  and every other verb answer `ERR unsupported_companion_command`.
+- Every allowed verb replies synchronously from the handler, in at most 480
+  bytes; a multi-line verb such as `KIT_LIST` would overflow that, so it stays
+  CDC-only. While the USB serial guard prompt is on the screen, `ENC_*`
+  answers `ERR guard_prompt_active`: the host that asked for the serial
+  profile must not be the one that presses Allow.
 - Threads (`main/companion_sysex.cpp`): the MIDI task's SysEx callback fills a
-  second `BleControlMailbox` and wakes the main loop through `app_queue`; the
-  main loop executes the verb (`companion_sysex_poll()` beside
-  `hil_control_ble_poll()`); the MIDI task sends the chunks
+  `CompanionMailbox` and wakes the main loop through `app_queue`; the
+  main loop executes the verb (`companion_sysex_poll()`); the MIDI task sends the chunks
   (`companion_sysex_pump()` at the top of its loop, before it drains RX) so
   USB MIDI TX keeps one writer and a finished reply always leaves before the
-  next request can overwrite it. Static buffers, as on the BLE path.
+  next request can overwrite it. The buffers are static: 673 bytes of them on
+  the main task's stack, above a handler that reads a file through LittleFS
+  (`STM_FW_INFO`), overflow it (a StackCanary in `main`). `COREDUMP_INFO` is
+  the check after any change on this path.
 - Host side: `crosspad-hil companion "<VERB ...>"` (works in both profiles),
   and the browser page's **Connect MIDI** (Web MIDI with sysex; the port whose
   name contains "crosspad" and not "MIDI+Serial" or "Hub").
@@ -260,7 +218,7 @@ remote → switch → back, and the hardware run (`CROSSPAD_HW_MIDI=1`, 10.7 s)
 
 The companion verbs also carry the other direction's news — what the computer
 on the other end of the cable is doing. No protocol of its own: two allowed
-verbs (`main/host_info.cpp`), on all three fronts.
+verbs (`main/host_info.cpp`), on CDC and SysEx.
 
 - `HOST_INFO cpu=<pct> ram=<used_mb>/<total_mb> time=<unix_s> tz=<min_east>`,
   every 2 s. Sets `CrosspadStatus::hostCpuPct`/`hostRamUsedMb`/`hostRamTotalMb`
@@ -287,8 +245,8 @@ verbs (`main/host_info.cpp`), on all three fronts.
   DAW Control has a host row (CPU, RAM, the board's clock) and a firmware row;
   Settings → Info adds "Update: vX at play.crosspad.app/device" whenever
   `fwUpdateAvailable` is set.
-- Stack: this runs on the main task's 5 kB stack when it comes in over SysEx
-  or BLE, so the reply text is built in `noinline` helpers, not in the frame
+- Stack: this runs on the main task's 5 kB stack when it comes in over
+  SysEx, so the reply text is built in `noinline` helpers, not in the frame
   every CDC verb passes through.
 
 Sender today: the crosspad-hil MIDI hub (`crosspad_hil/midi_hub.py`,

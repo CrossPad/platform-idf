@@ -6,6 +6,7 @@
  */
 
 #include "include/file_transfer.h"
+#include "include/fx_range.h"
 
 #include <string.h>
 #include <stdio.h>
@@ -27,6 +28,7 @@
 #include "wear_levelling.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/idf_additions.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "tusb_cdc_acm.h"
@@ -46,16 +48,22 @@ static const char *TAG = "file_xfer";
 static_assert(sizeof("FS_GET 4294967295 4294967295 ") - 1 + FX_PATH_MAX <= CDC_LINE_MAX,
               "an FS_* line with the longest path must fit the CDC line buffer");
 #define FX_CHUNK         4096         /* host chunk == flash page == ack unit */
-#define FX_WORKER_STACK  5120         /* internal RAM: the worker writes flash */
+#define FX_WORKER_STACK  5120
 #define FX_SLOTS         2            /* staging slots: fill one, write other */
 #define FX_IO_BUF        2048         /* device->host read buffer             */
 #define FX_STALL_US      (15 * 1000 * 1000)
+/* How long the host has to be silent after a refused write before the pipe
+ * reads lines again: the chunks it sent before it saw the error arrive within
+ * tens of milliseconds, a person or a tool with the next command does not. */
+#define FX_FAIL_QUIET_US (250 * 1000)
 
 /* ── Roots ───────────────────────────────────────────────────────────── */
 
 #define FX_ROOT_ASSETS   "/assets"
 #define FX_ROOT_SPIFLASH "/spiflash"
+#ifndef FX_ROOT_SDCARD   /* main/tests points this at a folder on the host */
 #define FX_ROOT_SDCARD   "/sdcard"
+#endif
 
 static wl_handle_t s_wl = WL_INVALID_HANDLE;
 
@@ -159,8 +167,8 @@ static void fx_replyf(const char *fmt, ...)
 
 enum : uint8_t {
     OP_ROOTS, OP_LIST, OP_STAT, OP_DELETE, OP_MKDIR, OP_GET,
-    OP_PUT_OPEN, OP_PUT_DATA, OP_PUT_DONE, OP_PUT_ABORT, OP_ASSETS_WRITE,
-    OP_ASSETS_DONE, OP_ASSETS_READ
+    OP_PUT_OPEN, OP_PUT_DATA, OP_PUT_DONE, OP_PUT_ABORT, OP_ASSETS_OPEN,
+    OP_ASSETS_WRITE, OP_ASSETS_DONE, OP_ASSETS_ABORT, OP_ASSETS_READ
 };
 
 typedef struct {
@@ -170,8 +178,6 @@ typedef struct {
     uint8_t  *ptr;      /* staging slot for OP_PUT_DATA   */
     char      path[FX_PATH_MAX];
 } fx_req_t;
-
-static void stream_free(void);   /* frees the assets staging buffer */
 
 static QueueHandle_t     s_req_q  = nullptr;
 static SemaphoreHandle_t s_slots  = nullptr;
@@ -185,7 +191,6 @@ static volatile fx_state_t s_state = FX_IDLE;
 static size_t   s_total   = 0;
 static size_t   s_recv    = 0;
 static uint32_t s_want_crc = 0;
-static bool     s_force   = false;
 static int64_t  s_last_rx_us = 0;
 
 /* The image is streamed into flash, not staged whole: this board runs with
@@ -193,8 +198,13 @@ static int64_t  s_last_rx_us = 0;
  * does not fit once anything else is loaded. Page 0 is held back and written
  * last, the way stm32_fw_update.c does it — an interrupted transfer then
  * leaves no valid superblock, and app_main's format_if_mount_failed makes a
- * fresh empty partition rather than a half-old one. */
+ * fresh empty partition rather than a half-old one.
+ * All of s_a_* is the worker's alone, set up and let go in queue order: the
+ * drain loop ends a stream, and begins the next, while chunks of the old one
+ * are still on their way to flash. */
 static uint8_t *s_a_page0 = nullptr;   /* first FX_CHUNK bytes, written last */
+static uint32_t s_a_total = 0;         /* announced size                     */
+static bool     s_a_force = false;     /* no superblock check                */
 static uint32_t s_a_off = 0;           /* bytes handed to flash so far       */
 static uint32_t s_a_crc = 0;           /* rolling CRC of what arrived        */
 static bool     s_a_erased = false;
@@ -210,6 +220,15 @@ static char     s_put_tmp[FX_PATH_MAX + 8];
 static char     s_put_final[FX_PATH_MAX];
 static uint32_t s_put_crc = 0;
 static size_t   s_put_written = 0;
+/* Which upload is meant, counted by the drain loop at each FS_PUT: the worker
+ * may still be ending one when the next is accepted. */
+static uint32_t          s_put_id = 0;          /* the drain loop's latest    */
+static uint32_t          s_put_open_id = 0;     /* the one the worker opened  */
+/* The upload whose write was refused, and when; the host has been told. Set by
+ * the worker, read by the drain loop, which stops storing the payload and goes
+ * back to lines once the host has stopped sending (fx_stream_settle()). */
+static volatile uint32_t s_put_failed_id = 0;
+static volatile int64_t  s_put_fail_us = 0;
 
 /* ── Assets partition ────────────────────────────────────────────────── */
 
@@ -293,6 +312,32 @@ static AssetsVerifyErr assets_verify(const esp_partition_t *part, uint32_t total
     return AssetsVerifyErr::None;
 }
 
+/* Runs on the worker, after the last slot of a stream or when it was given up. */
+static void assets_close(void)
+{
+    free(s_a_page0);
+    s_a_page0 = nullptr;
+}
+
+/* Runs on the worker, behind whatever an earlier stream left in the queue. */
+static void assets_open(uint32_t size, bool force)
+{
+    assets_close();   /* an abort that found the queue full never got here */
+    s_a_page0 = (uint8_t *)heap_caps_malloc(FX_CHUNK, MALLOC_CAP_SPIRAM);
+    if (!s_a_page0) s_a_page0 = (uint8_t *)malloc(FX_CHUNK);
+    if (!s_a_page0) {
+        s_state = FX_IDLE;
+        fx_reply("ASSETS_ERROR nomem_page0\r\n");
+        return;
+    }
+    s_a_total = size;
+    s_a_force = force;
+    s_a_off = 0;
+    s_a_crc = 0;
+    s_a_erased = false;
+    fx_reply("ASSETS_READY\r\n");
+}
+
 /* Runs on the worker. The image arrives in FX_CHUNK slots and goes straight to
  * flash; only page 0 is held back, so an interrupted transfer leaves an
  * unmountable partition that app_main reformats rather than a plausible-looking
@@ -326,14 +371,14 @@ static void assets_write_slot(uint8_t *slot, uint32_t n)
     }
     xSemaphoreGive(s_slots);
 
-    crosspad::getPadAnimator().setProgress((float)s_a_off / (float)s_total);
-    fx_replyf("OK %u/%u\r\n", (unsigned)s_a_off, (unsigned)s_total);
+    crosspad::getPadAnimator().setProgress((float)s_a_off / (float)s_a_total);
+    fx_replyf("OK %u/%u\r\n", (unsigned)s_a_off, (unsigned)s_a_total);
 }
 
 /* Everything received. Judge it, then commit page 0 and read the whole thing
  * back — a write that reported OK but did not land is exactly the failure this
  * partition cannot absorb silently. */
-static void assets_finish(uint32_t want_crc)
+static void assets_judge(uint32_t want_crc)
 {
     auto &anim = crosspad::getPadAnimator();
     const esp_partition_t *part = assets_partition();
@@ -347,7 +392,7 @@ static void assets_finish(uint32_t want_crc)
         anim.playError();
         return;   /* page 0 stays unwritten: the partition reformats on boot */
     }
-    if (!s_force && !looks_like_littlefs(s_a_page0, FX_CHUNK)) {
+    if (!s_a_force && !looks_like_littlefs(s_a_page0, FX_CHUNK)) {
         fx_reply("ASSETS_ERROR not_littlefs\r\n");
         anim.playError();
         return;
@@ -359,7 +404,7 @@ static void assets_finish(uint32_t want_crc)
     }
 
     uint32_t crc = 0;
-    switch (assets_verify(part, s_total, &crc)) {
+    switch (assets_verify(part, s_a_total, &crc)) {
         case AssetsVerifyErr::NoMem:    fx_reply("ASSETS_ERROR verify_nomem\r\n"); anim.playError(); return;
         case AssetsVerifyErr::ReadFail: fx_reply("ASSETS_ERROR verify_read\r\n");  anim.playError(); return;
         case AssetsVerifyErr::None:     break;
@@ -373,11 +418,20 @@ static void assets_finish(uint32_t want_crc)
     }
 
     ESP_LOGW(TAG, "assets image written (%u bytes, crc %08x) — restarting",
-             (unsigned)s_total, (unsigned)crc);
+             (unsigned)s_a_total, (unsigned)crc);
     anim.playSuccess();
     fx_reply("ASSETS_OK\r\n");
     vTaskDelay(pdMS_TO_TICKS(200));
     esp_restart();
+}
+
+/* Runs on the worker, after the last slot. Every way out of the verdict that
+ * does not restart the board gives the first-page buffer back: the stream is
+ * over, and the next ASSETS_BEGIN allocates its own. */
+static void assets_finish(uint32_t want_crc)
+{
+    assets_judge(want_crc);
+    assets_close();
 }
 
 /* Public: the same erase/write/verify core as the streaming CDC path above,
@@ -414,8 +468,7 @@ static void do_assets_read(uint32_t off, uint32_t want)
     const esp_partition_t *part = assets_partition();
     if (!part) { fx_reply("FS_ERR no_partition\r\n"); return; }
     if (off >= part->size) { fx_reply("FS_ERR bad_offset\r\n"); return; }
-    uint32_t len = (want == 0) ? part->size - off : want;
-    if (off + len > part->size) len = part->size - off;
+    const uint32_t len = fx_read_len(off, want, part->size);
 
     uint8_t *buf = (uint8_t *)heap_caps_malloc(FX_IO_BUF, MALLOC_CAP_SPIRAM);
     if (!buf) buf = (uint8_t *)malloc(FX_IO_BUF);
@@ -602,7 +655,21 @@ static void put_cleanup(bool removeTmp)
  * the drain loop only flips the framing (deterministically, before the host
  * can send a byte) and the worker does the open, answering FS_READY or the
  * error and putting the framing back if it failed. */
-static void do_put_open(const char *path, uint32_t size, uint32_t crc);
+static void do_put_open(const char *path, uint32_t id);
+
+/* The card refused a write (full, pulled, worn out). The .part file goes, the
+ * host gets its one error line, and the drain loop is told to stop treating
+ * the pipe as this file: the host stops sending at the error, so the bytes
+ * the header announced are never going to arrive. */
+static void put_fail_write(void)
+{
+    ESP_LOGE(TAG, "FS_PUT write failed at %u", (unsigned)s_put_written);
+    put_cleanup(true);
+    s_put_fail_us = esp_timer_get_time();
+    s_put_failed_id = s_put_open_id;
+    fx_reply("FS_ERR write\r\n");
+    crosspad::getPadAnimator().playError();
+}
 
 static void do_put_data(uint8_t *slot, uint32_t n)
 {
@@ -619,12 +686,41 @@ static void do_put_data(uint8_t *slot, uint32_t n)
     }
     xSemaphoreGive(s_slots);
     if (!ok) {
-        ESP_LOGE(TAG, "FS_PUT write failed at %u", (unsigned)s_put_written);
-        put_cleanup(true);
-        fx_reply("FS_ERR write\r\n");
+        put_fail_write();
         return;
     }
     fx_replyf("OK %u/%u\r\n", (unsigned)s_put_written, (unsigned)s_total);
+}
+
+/* The whole, closed .part under its real name. On FatFs a rename refuses a
+ * name that is taken, so there the old file steps aside as .bak -- the name
+ * the kit and song loaders fall back to -- and goes only once the new one is
+ * in. A cut in between leaves the old file as .bak; with no file under the
+ * real name that .bak is the file, and stays until the new one is in too.
+ * LittleFS replaces in one step, so the first rename is all /assets needs.
+ * Returns 0 or the errno, and then the old file is where it was. */
+static int put_swap_in(void)
+{
+    char bak[sizeof(s_put_tmp)];
+    snprintf(bak, sizeof(bak), "%s.bak", s_put_final);
+
+    struct stat st = {};
+    const bool had = stat(s_put_final, &st) == 0;
+    if (!had && errno != ENOENT) return errno;
+    if (had && S_ISDIR(st.st_mode)) return EISDIR;
+
+    if (rename(s_put_tmp, s_put_final) != 0) {
+        if (!had) return errno;
+        unlink(bak);
+        if (rename(s_put_final, bak) != 0) return errno;
+        if (rename(s_put_tmp, s_put_final) != 0) {
+            const int e = errno;
+            if (rename(bak, s_put_final) != 0) ESP_LOGE(TAG, "FS_PUT: the old file is %s", bak);
+            return e;
+        }
+    }
+    unlink(bak);
+    return 0;
 }
 
 /* Host -> device completion. The payload was streamed straight to a .part
@@ -633,9 +729,20 @@ static void do_put_data(uint8_t *slot, uint32_t n)
  * its real name once the CRC matches. */
 static void do_put_done(uint32_t wantCrc)
 {
-    if (!s_put_f) { fx_reply("FS_ERR no_transfer\r\n"); return; }
-    fclose(s_put_f);
+    if (!s_put_f) {
+        /* A refused write already ended this transfer and said so. */
+        if (s_put_failed_id != s_put_open_id) fx_reply("FS_ERR no_transfer\r\n");
+        return;
+    }
+    /* The tail of the file may still sit in the stdio buffer: the close is
+     * the write that can be refused, and a file that lost its end must not be
+     * renamed into place on the strength of a CRC computed from RAM. */
+    const bool closed = (fclose(s_put_f) == 0);
     s_put_f = nullptr;
+    if (!closed) {
+        put_fail_write();
+        return;
+    }
 
     if (s_put_crc != wantCrc) {
         ESP_LOGE(TAG, "FS_PUT crc mismatch: got %08x want %08x",
@@ -647,9 +754,7 @@ static void do_put_done(uint32_t wantCrc)
         return;
     }
 
-    unlink(s_put_final);   /* FATFS f_rename refuses an existing destination */
-    if (rename(s_put_tmp, s_put_final) != 0) {
-        const int e = errno;
+    if (const int e = put_swap_in()) {
         put_cleanup(true);
         fx_replyf("FS_ERR rename_%d\r\n", e);
         return;
@@ -666,7 +771,7 @@ static void fx_worker_task(void *)
         if (xQueueReceive(s_req_q, &r, portMAX_DELAY) != pdTRUE) continue;
         switch (r.op) {
             case OP_ROOTS:   do_roots();                      break;
-            case OP_PUT_OPEN: do_put_open(r.path, r.a, r.b);  break;
+            case OP_PUT_OPEN: do_put_open(r.path, r.a);       break;
             case OP_LIST:    do_list(r.path);                 break;
             case OP_STAT:    do_stat(r.path);                 break;
             case OP_DELETE:  do_delete(r.path);               break;
@@ -676,8 +781,10 @@ static void fx_worker_task(void *)
             case OP_PUT_DATA:  do_put_data(r.ptr, r.a);       break;
             case OP_PUT_DONE:  do_put_done(r.b);              break;
             case OP_PUT_ABORT: put_cleanup(true);             break;
+            case OP_ASSETS_OPEN:  assets_open(r.a, r.b != 0);     break;
             case OP_ASSETS_WRITE: assets_write_slot(r.ptr, r.a); break;
             case OP_ASSETS_DONE:  assets_finish(r.b);             break;
+            case OP_ASSETS_ABORT: assets_close();                 break;
             default: break;
         }
     }
@@ -693,8 +800,11 @@ static bool worker_ready(void)
     if (!s_req_q || !s_slots) return false;
     /* Priority 4: above the priority-1 drain loop that feeds it, below the
      * audio tasks it must never stall. */
-    if (xTaskCreatePinnedToCore(fx_worker_task, "fx_worker", FX_WORKER_STACK, nullptr, 4,
-                                &s_worker, 0) != pdPASS) {
+    /* PSRAM stack: the worker writes flash, but code and constants run from
+     * PSRAM too (CONFIG_SPIRAM_FETCH_INSTRUCTIONS, CONFIG_SPIRAM_RODATA), so a
+     * write leaves the cache on. Only a flash mmap would need an internal one. */
+    if (xTaskCreatePinnedToCoreWithCaps(fx_worker_task, "fx_worker", FX_WORKER_STACK, nullptr, 4,
+                                        &s_worker, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
         s_worker = nullptr;
         ESP_LOGE(TAG, "worker task create failed");
         return false;
@@ -702,29 +812,12 @@ static bool worker_ready(void)
     return true;
 }
 
-/* The stack has to be internal RAM (the worker writes SPI flash, and a task on
- * a PSRAM stack cannot survive the cache being disabled for that), so this is
- * the one verb family that fails when the board is out of it — with BLE up
- * the launcher sits at ~8 kB free, largest block under 4 kB. Saying so in the
- * reply turns "no_worker" from a mystery into "stop BLE first". */
-static void reply_no_worker(const char *prefix)
-{
-    fx_replyf("%s no_worker int_largest=%u need=%u\r\n", prefix,
-              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-              (unsigned)FX_WORKER_STACK);
-}
-
 static bool post(const fx_req_t *r)
 {
     return s_req_q && xQueueSend(s_req_q, r, pdMS_TO_TICKS(1000)) == pdTRUE;
 }
 
-/* ── Stream teardown ─────────────────────────────────────────────────── */
-
-static void stream_free(void)
-{
-    if (s_a_page0) { free(s_a_page0); s_a_page0 = nullptr; }
-}
+/* ── Staging slots ───────────────────────────────────────────────────── */
 
 /* The staging slots are allocated once and kept. Freeing them at the end of a
  * transfer would mean the drain loop releasing a buffer the worker may still
@@ -760,7 +853,7 @@ static bool slot_flush(uint8_t op)
     r.op  = op;
     r.a   = (uint32_t)s_slot_fill;
     r.ptr = s_slot_buf[s_slot_next];
-    if (!post(&r)) { xSemaphoreGive(s_slots); return false; }
+    if (!post(&r)) return false;   /* still held: stream_fail() gives it back */
 
     s_slot_next = (uint8_t)((s_slot_next + 1) % FX_SLOTS);
     s_slot_fill = 0;
@@ -792,7 +885,7 @@ static bool handle_assets_begin(const char *cmd)
     const esp_partition_t *part = assets_partition();
     if (!part)             { fx_reply("ASSETS_ERROR no_partition\r\n"); return true; }
     if (size > part->size) { fx_replyf("ASSETS_ERROR too_big_%u\r\n", (unsigned)part->size); return true; }
-    if (!worker_ready())   { reply_no_worker("ASSETS_ERROR"); return true; }
+    if (!worker_ready())   { fx_reply("ASSETS_ERROR no_worker\r\n"); return true; }
     /* ASSETS_OK restarts the board, and a restart before the running image
      * confirmed itself rolls it back to the other slot. */
     if (fw_running_on_trial()) { fx_reply("ASSETS_ERROR trial\r\n"); return true; }
@@ -802,32 +895,33 @@ static bool handle_assets_begin(const char *cmd)
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
         return true;
     }
-    s_a_page0 = (uint8_t *)heap_caps_malloc(FX_CHUNK, MALLOC_CAP_SPIRAM);
-    if (!s_a_page0) s_a_page0 = (uint8_t *)malloc(FX_CHUNK);
-    if (!s_a_page0) { fx_reply("ASSETS_ERROR nomem_page0\r\n"); return true; }
     s_slot_fill = 0;
     s_slot_held = false;
-    s_a_off = 0;
-    s_a_crc = 0;
-    s_a_erased = false;
-
     s_total  = size;
     s_recv   = 0;
     s_want_crc = crc;
-    s_force  = (strncmp(flag, "FORCE", 5) == 0);
     s_last_rx_us = esp_timer_get_time();
-    s_state  = FX_RX_ASSETS;
+    s_state  = FX_RX_ASSETS;   /* before the worker answers, as in handle_fs_put() */
+
+    fx_req_t r = {};
+    r.op = OP_ASSETS_OPEN;
+    r.a  = size;
+    r.b  = (strncmp(flag, "FORCE", 5) == 0);
     ESP_LOGW(TAG, "assets stream started, size=%u crc=%08x force=%d",
-             size, crc, (int)s_force);
-    fx_reply("ASSETS_READY\r\n");
+             size, crc, (int)r.b);
+    if (!post(&r)) {
+        s_state = FX_IDLE;
+        fx_reply("ASSETS_ERROR busy\r\n");
+    }
     return true;
 }
 
 /* Worker: create the .part file and hand the framing decision back to the
  * host by answering FS_READY (or FS_ERR, which also puts the pipe back into
  * text mode — the host has sent nothing yet either way). */
-static void do_put_open(const char *path, uint32_t size, uint32_t crc)
+static void do_put_open(const char *path, uint32_t id)
 {
+    s_put_open_id = id;
     if (!root_ready(path)) {
         s_state = FX_IDLE;
         fx_reply("FS_ERR mount\r\n");
@@ -846,7 +940,7 @@ static void do_put_open(const char *path, uint32_t size, uint32_t crc)
     }
     s_put_crc = 0;
     s_put_written = 0;
-    ESP_LOGI(TAG, "FS_PUT %s size=%u crc=%08x", s_put_final, (unsigned)size, (unsigned)crc);
+    ESP_LOGI(TAG, "FS_PUT %s size=%u crc=%08x", s_put_final, (unsigned)s_total, (unsigned)s_want_crc);
     fx_reply("FS_READY\r\n");
 }
 
@@ -865,14 +959,12 @@ static bool handle_fs_put(const char *cmd)
     const char *path = cmd + 7 + consumed;
     if (*path == '\0') { fx_reply("FS_ERR usage\r\n"); return true; }
     if (!path_ok(path))  { fx_reply("FS_ERR bad_path\r\n"); return true; }
-    if (!worker_ready()) { reply_no_worker("FS_ERR"); return true; }
+    if (!worker_ready()) { fx_reply("FS_ERR no_worker\r\n"); return true; }
     if (s_put_f)         { fx_reply("FS_ERR busy\r\n"); return true; }
     if (!slots_alloc())  { fx_reply("FS_ERR nomem\r\n"); return true; }
 
     fx_req_t r = {};
     r.op = OP_PUT_OPEN;
-    r.a  = size;
-    r.b  = crc;
     if (!copy_path(r.path, sizeof(r.path), path)) {
         fx_reply("FS_ERR bad_path\r\n");
         return true;
@@ -883,6 +975,7 @@ static bool handle_fs_put(const char *cmd)
     s_slot_fill = 0;
     s_slot_held = false;
     s_want_crc = crc;
+    r.a = ++s_put_id;
     s_last_rx_us = esp_timer_get_time();
     /* Set before the open is even attempted: the framing must not depend on
      * when the worker gets scheduled. The host cannot send a payload byte
@@ -953,7 +1046,7 @@ bool fx_handle_cdc(const char *buff, size_t len)
     if (r.op != OP_ROOTS && r.op != OP_ASSETS_READ && !path_ok(r.path)) {
         fx_reply("FS_ERR bad_path\r\n"); return true;
     }
-    if (!worker_ready())                      { reply_no_worker("FS_ERR"); return true; }
+    if (!worker_ready())                      { fx_reply("FS_ERR no_worker\r\n"); return true; }
     if (!post(&r))                            { fx_reply("FS_ERR busy\r\n"); return true; }
     return true;
 }
@@ -970,20 +1063,63 @@ static void stream_fail(const char *reason)
     const bool assets = (s_state == FX_RX_ASSETS);
     s_state = FX_IDLE;
     if (s_slot_held) { xSemaphoreGive(s_slots); s_slot_held = false; }
-    stream_free();
-    if (!assets) {
-        fx_req_t r = {};
-        r.op = OP_PUT_ABORT;
-        post(&r);
-    }
+    fx_req_t r = {};
+    r.op = assets ? OP_ASSETS_ABORT : OP_PUT_ABORT;
+    post(&r);
     fx_replyf("%s %s\r\n", assets ? "ASSETS_ERROR" : "FS_ERR", reason);
     crosspad::getPadAnimator().playError();
+}
+
+/* A file transfer whose write was refused: the payload is no longer stored. */
+static bool put_failed_stream(void)
+{
+    return s_state == FX_RX_FILE && s_put_failed_id == s_put_id;
+}
+
+/* Back to lines after a refused write, with no second error line. */
+static void put_failed_end(void)
+{
+    s_state = FX_IDLE;
+    if (s_slot_held) { xSemaphoreGive(s_slots); s_slot_held = false; }
+    s_slot_fill = 0;
+}
+
+/* Every verb is capitals, digits and underscores, then a space or the end of
+ * the line; the line may be cut anywhere by USB. */
+static bool may_begin_a_command(const uint8_t *data, size_t len)
+{
+    size_t i = 0;
+    while (i < len && (data[i] == '\r' || data[i] == '\n')) i++;
+    if (i == len) return true;
+    if (data[i] < 'A' || data[i] > 'Z') return false;
+    while (i < len && ((data[i] >= 'A' && data[i] <= 'Z') ||
+                       (data[i] >= '0' && data[i] <= '9') || data[i] == '_')) i++;
+    return i == len || data[i] == ' ' || data[i] == '\r' || data[i] == '\n';
+}
+
+void fx_stream_settle(int64_t arrived_us, int64_t quiet_us, const uint8_t *data, size_t len)
+{
+    if (!put_failed_stream()) return;
+    if (quiet_us < FX_FAIL_QUIET_US || arrived_us - s_put_fail_us < FX_FAIL_QUIET_US) return;
+    /* A host that stalled may still owe a chunk it was sending. */
+    if (!may_begin_a_command(data, len)) return;
+    put_failed_end();
 }
 
 void fx_process_data(const uint8_t *data, size_t len)
 {
     if (s_state == FX_IDLE) return;
     s_last_rx_us = esp_timer_get_time();
+
+    if (put_failed_stream()) {
+        /* What the host had already sent when it read the error. Counted and
+         * dropped: as lines, a sample's bytes would be echoed back as unknown
+         * commands, and a text file's lines could run as real ones. */
+        const size_t remaining = s_total - s_recv;
+        s_recv += len < remaining ? len : remaining;
+        if (s_recv >= s_total) put_failed_end();
+        return;
+    }
 
     size_t off = 0;
     while (off < len && s_state != FX_IDLE) {
@@ -1014,15 +1150,14 @@ void fx_process_data(const uint8_t *data, size_t len)
     s_state = FX_IDLE;
     if (!post(&r)) fx_reply(assets ? "ASSETS_ERROR busy\r\n" : "FS_ERR busy\r\n");
     /* The slots are still in flight to the worker; it gives the semaphore back
-     * as it consumes them. Freeing them here would pull the buffer out from
-     * under a write in progress, so they are released on the next allocation
-     * instead — slots_alloc() starts from a clean stream_free(). */
+     * as it consumes them. */
 }
 
 void fx_abort_timeout(void)
 {
     if (s_state == FX_IDLE) return;
     if (esp_timer_get_time() - s_last_rx_us < FX_STALL_US) return;
+    if (put_failed_stream()) { put_failed_end(); return; }
     ESP_LOGE(TAG, "transfer timed out at %u/%u", (unsigned)s_recv, (unsigned)s_total);
     stream_fail("timeout");
 }

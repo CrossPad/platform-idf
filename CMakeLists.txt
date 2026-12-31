@@ -266,6 +266,37 @@ if(NOT CROSSPAD_ACCOUNT_URL STREQUAL "https://crosspad.app")
     message(WARNING "CrossPad account URL: ${CROSSPAD_ACCOUNT_URL} -- a bench image, not for release")
 endif()
 
+# exFAT, the format cards over 32 GB (SDXC) are sold with. Opt-in: it works on
+# the hardware, but we recommend a card formatted as FAT32
+# (docs/subsystems/build-and-memory.md). FatFs can read exFAT, but ESP-IDF
+# fixes the switch at 0 in ffconf.h and has no Kconfig for it, so the build
+# uses the IDF's own fatfs component, copied to the build directory with that
+# line changed. FF_USE_LABEL goes to 1 with it: the exFAT code reads it in
+# a C expression, where the IDF's name for an unset Kconfig does not compile
+# (nothing calls the label functions, so the linker drops them). A component
+# named here replaces the IDF's of the same name; nothing of it is checked in.
+option(CROSSPAD_SD_EXFAT "Mount exFAT SD cards: works, FAT32 is recommended (build-and-memory.md)" OFF)
+if(CROSSPAD_SD_EXFAT)
+    set(_fatfs_src "$ENV{IDF_PATH}/components/fatfs")
+    set(_fatfs_dst "${CMAKE_BINARY_DIR}/idf_patched/fatfs")
+    file(COPY "${_fatfs_src}/" DESTINATION "${_fatfs_dst}"
+         PATTERN "ffconf.h" EXCLUDE
+         PATTERN "host_test" EXCLUDE
+         PATTERN "test_*" EXCLUDE)
+    file(READ "${_fatfs_src}/src/ffconf.h" _ffconf)
+    foreach(_opt FF_FS_EXFAT FF_USE_LABEL)
+        set(_ffconf_before "${_ffconf}")
+        string(REGEX REPLACE "(#define[ \t]+${_opt}[ \t]+)[A-Z0-9_]+" "\\11" _ffconf "${_ffconf}")
+        if(_ffconf STREQUAL _ffconf_before)
+            message(FATAL_ERROR "${_fatfs_src}/src/ffconf.h: no \"#define ${_opt}\" to set to 1")
+        endif()
+    endforeach()
+    file(CONFIGURE OUTPUT "${_fatfs_dst}/src/ffconf.h" CONTENT "${_ffconf}" @ONLY)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_fatfs_src}/src/ffconf.h")
+    list(APPEND EXTRA_COMPONENT_DIRS "${_fatfs_dst}")
+    message(WARNING "CrossPad: exFAT SD cards on -- works, but FAT32 is recommended (docs/subsystems/build-and-memory.md)")
+endif()
+
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
 project(CrossPad)

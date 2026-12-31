@@ -217,7 +217,8 @@ static void platform_onKitLoadFinished(bool success) {
         // The orchestrator cannot know the card is gone; replace its generic
         // message once we can check.
         if (bsp_sdcard_get_handle() == nullptr) {
-            crosspad_gui::statusbar_process_loader_status(100, true, true, "No SD card");
+            crosspad_gui::statusbar_process_loader_status(100, true, true,
+                bsp_sdcard_unreadable() ? "Card not readable" : "No SD card");
         }
         return;
     }

@@ -4,9 +4,10 @@
 
 ## In short
 
-Timing lives in `main/power_button.cpp`; resolution in crosspad-gui
-`components/power_gesture.cpp` (`powerBack()`, `powerToggleQuickSettings()`),
-portable to the PC simulator.
+`main/power_button.cpp` only samples the STM; click / hold timing lives in
+crosspad-gui `components/power_button_classifier.h` (`PowerButtonClassifier`)
+and resolution in `components/power_gesture.cpp` (`powerBack()`,
+`powerToggleQuickSettings()`), both portable to the PC simulator.
 
 | Gesture | Threshold | Effect |
 |---------|-----------|--------|
@@ -28,14 +29,20 @@ back. A downward swipe from the top edge opens the quick-settings drawer
 level, returning `true`; a dynamically created overlay pushes its own handler with
 `ui_back_push()` / `ui_back_remove()`. **Never restore a saved encoder group
 unguarded** — use `lv_indev_restore_group()` (a freed group left on the indev
-panics). HIL: `PWR_GESTURE CLICK|HOLD`.
+panics). A window takes the encoder with crosspad-gui's `nav_group_open()` and
+gives it back with `nav_group_close()`. HIL: `PWR_GESTURE CLICK|HOLD`.
 
 ## In detail
 
-Timing lives in `main/power_button.cpp` (reads `REG_IN_BUTTONS` alongside the
-STM power state, one 2-byte I2C transfer, 40 ms cadence); resolution lives in
-`components/crosspad-gui/src/components/power_gesture.cpp` (`powerBack()`,
-`powerToggleQuickSettings()`) so it's portable to the PC simulator too.
+`main/power_button.cpp` samples the button (reads `REG_IN_BUTTONS` alongside
+the STM power state, one 2-byte I2C transfer, 40 ms cadence) and feeds each
+sample to crosspad-gui's `PowerButtonClassifier`
+(`components/crosspad-gui/include/crosspad-gui/components/power_button_classifier.h`),
+which owns the timing: the click / hold threshold (`kPowerHoldMs`), the wake
+guard (`kPowerWakeGuardMs`) and the LIGHT-sleep cancel window. Resolution lives
+in `components/crosspad-gui/src/components/power_gesture.cpp` (`powerBack()`,
+`powerToggleQuickSettings()`). Both are portable, so the PC simulator runs the
+same classifier and gestures from its emulated button.
 
 | Gesture | Threshold | Effect |
 |---------|-----------|--------|
@@ -78,9 +85,10 @@ straight to the launcher instead of stepping back one level.
 From bundled STM **1.4** `power_btn.c` does not call `sleep_enter_light()`
 on the `BTN_ARMED_SLEEP` release, so the drawer hold only opens the drawer. On
 STM ≤1.3 the same hold also dims the screen and pads underneath it, and the
-ESP's `REG_CMD_USER_ACTIVITY` kick (`kLightCancelWindowMs`, 2.5 s,
-`main/power_button.cpp`) cancels that a beat later; against 1.4 the kick is a
-no-op. Auto-dim by idle timeout is a different path (`inactivity.c`).
+ESP's `REG_CMD_USER_ACTIVITY` kick (`kPowerLightCancelWindowMs`, 2.5 s, in
+crosspad-gui's `power_button_classifier.h`; sent from `main/power_button.cpp`)
+cancels that a beat later; against 1.4 the kick is a no-op. Auto-dim by idle
+timeout is a different path (`inactivity.c`).
 
 The soft-off threshold is `REG_CTL_LONG_PRESS`, which the ESP pushes from
 `Stm32Settings::longPressMs` on every `pushAll()` — the STM's own compile-time
@@ -141,6 +149,13 @@ LoadProhibited, taskLVGL. Use `lv_indev_restore_group(indev, saved)`
 (crosspad-gui `widgets/gui_helpers.h`), which checks the group against LVGL's
 live list (`lv_group_by_index`) and leaves the indev alone when it is gone.
 Reproduced as: Sampler → Edit → Browse → into a folder → power click.
+
+**A window over the app opens its group with `nav_group_open()` and closes it
+with `nav_group_close()`** (crosspad-gui `components/nav_group.h`). A saved
+pointer is not enough where windows close out of order: the dialog a firmware
+switch was confirmed in is gone before the switch's own window, and pairing or
+a scan can end under a USB prompt. The saved group is then dead, and the
+encoder is left on none, or it is taken from the window on top.
 
 **HIL:** `PWR_GESTURE CLICK|HOLD` over CDC drives the whole chain without a
 finger. PC sim: Space/Ctrl fire `power_click`/`power_hold`.

@@ -1,4 +1,6 @@
 import io
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -130,3 +132,17 @@ def test_a_url_from_gitmodules_cannot_run_anything(world, monkeypatch, url):
     answer = sp.on_server(url, world["pushed"], [])
     assert answer is not True and answer is not False                 # refused, never "on the server"
     assert not Path("/tmp/pwned").exists()
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="no sh on PATH")
+def test_the_hook_passes_over_a_python3_that_does_not_run(tmp_path):
+    # Windows without Python 3 from the Store: `python3` is a placeholder that only prints and fails.
+    for name, body in (("python3", "echo 'Python was not found' >&2; exit 49"),
+                       ("python", '[ "$1" = "-c" ] || echo "checked with python"')):
+        (tmp_path / name).write_bytes(f"#!/bin/sh\n{body}\n".encode())
+        (tmp_path / name).chmod(0o755)
+    hook = Path(__file__).resolve().parents[1] / "githooks" / "pre-push"
+    r = subprocess.run([shutil.which("sh"), str(hook), "origin", "url"], stdin=subprocess.DEVNULL,
+                       env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
+                       capture_output=True, text=True)
+    assert r.returncode == 0 and "checked with python" in r.stdout

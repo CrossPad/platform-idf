@@ -1,0 +1,44 @@
+<section class="chapter">
+<h1 id="slicer">Slicer: a kit from one loop</h1>
+<p><b>MODE → pad 6 “Slicer”.</b> Slicer cuts a loop, e.g. a drum beat or a piece of a record, into at most 16 <b>slices</b>. Each gets its own pad, and you save them as a kit.</p>
+
+<h2>From a loop to a kit</h2>
+<ol class="steps">
+  <li>Open a loop: with <span class="lbl">SLICE ▸</span> in Record, or with the first button at the top of Slicer (before you choose, it reads <i>pick a t…</i>, short for <i>pick a take</i>, “choose a recording”).</li>
+  <li>Choose how to cut. Do this first: every change works out the cuts again and erases your corrections.</li>
+  <li>Play the pads and correct the cuts with <span class="lbl">SEL</span>, <span class="lbl">MOVE</span>, <span class="lbl">+</span> and <span class="lbl">DEL</span>.</li>
+  <li>Press <span class="lbl">KIT</span>, choose the type of kit and type a name.</li>
+  <li>Wait until the <span class="lbl">SAVING KIT n%</span> box is gone. To play it: <b>MODE → pad 13 “Kits”</b>, the <span class="lbl">PERF</span> list (User kit) or <span class="lbl">SLICE</span> (Slice kit), choose it and press <span class="lbl">LOAD</span>.</li>
+</ol>
+
+<h2>How to cut</h2>
+<figure class="shot"><span class="pic"><img src="img/slicer.png" alt=""><i style="left:13%;top:20%">1</i><i style="left:35%;top:20%">2</i><i style="left:31%;top:56%">3</i><i style="left:2%;top:90%">4</i></span><figcaption>A loop cut into 9 slices: 1 file, 2 way of cutting, 3 selected slice (the number above the line is the pad number), 4 the SEL button, which selects a slice</figcaption></figure>
+<table class="beside">
+<tr><th style="width:18%">Mode</th><th>How it cuts</th></tr>
+<tr><td><span class="lbl">HITS</span></td><td>At every hit. <span class="lbl">SENS</span> is the sensitivity 0–100: the higher it is, the more cuts.</td></tr>
+<tr><td><span class="lbl">EQUAL</span></td><td>Into equal parts, from 2 to 16.</td></tr>
+<tr><td><span class="lbl">FREE</span></td><td>By ear. The first pad hit starts the loop (once); each later hit on a dark pad cuts there. A lit pad plays from its cut.</td></tr>
+</table>
+<p>The top row also has <span class="lbl">PITCH</span>, the pitch of the whole loop up to 12 semitones up or down (higher means faster), and <span class="lbl">▶</span>, which plays the loop over and over. In HITS and EQUAL modes, a pad you hit plays its slice and selects it at once.</p>
+
+<h2>The bottom row</h2>
+<table>
+<tr><th style="width:18%">Button</th><th>What it does</th></tr>
+<tr><td><span class="lbl">SEL</span></td><td>Selects a slice: turn the encoder, you hear each one at once.</td></tr>
+<tr><td><span class="lbl">MOVE</span></td><td>Moves the start of a slice (<a href="#znaczniki">coarse, fine, done</a>). The first one moves the whole loop.</td></tr>
+<tr><td><span class="lbl">+</span></td><td>Splits the selected slice in two: at the spot that is playing now, or in the middle if nothing plays.</td></tr>
+<tr><td><span class="lbl">DEL</span></td><td>Joins the selected slice with the one before it. The first one cannot be removed.</td></tr>
+<tr><td><span class="lbl">ATK</span></td><td>How softly each slice starts: 0 at once, 500 fades in over half a second.</td></tr>
+<tr><td><span class="lbl">SNAP</span></td><td>Moves each cut to the nearest moment of silence, so nothing clicks. Usually on.</td></tr>
+<tr><td><span class="lbl">FX</span></td><td>Pitch and filters, <a href="#fx">the same window as in Record</a>. Here <span class="lbl">LISTEN</span> plays in a loop, and <span class="lbl">NORMALIZE</span> also makes it louder. The cuts stay where they are.</td></tr>
+<tr><td><span class="lbl">KIT</span></td><td>Saves the kit.</td></tr>
+</table>
+
+<h2>User kit or Slice kit</h2>
+<table>
+<tr><th style="width:18%">Choice</th><th>What you get</th><th style="width:32%">When</th></tr>
+<tr><td><span class="lbl">User kit</span></td><td>Each slice is a separate file. The kit goes to the PERF list.</td><td>You want to change pads one by one later in Sampler.</td></tr>
+<tr><td><span class="lbl">Slice kit</span></td><td>One loop, and the pads play parts of it, always one at a time. The kit goes to the SLICE list.</td><td>You want to rearrange the beat and adjust cuts later.</td></tr>
+</table>
+<p>A name has up to 32 characters, without <b>/ \ : * ? " &lt; &gt; |</b>, and must not repeat. When Slicer was opened from Arrange (<span class="lbl">Slicer edit ...</span>), it asks only for the name and gives the new kit to the track at once.</p>
+</section>

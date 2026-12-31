@@ -6,7 +6,12 @@
 CONFIG_IDF_TARGET="esp32s3"
 
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y
-CONFIG_COMPILER_CXX_EXCEPTIONS=y
+# No C++ exceptions: their tables were 264 kB of the image, four 64 kB pages of
+# PSRAM, for three catches. A container that finds no memory restarts the board
+# either way; code that must live with that asks first (crosspad-core
+# util/HeapRoom.hpp) or uses new (std::nothrow), which is crosspad-platform-idf's
+# nothrow_new.cpp (libstdc++'s needs exceptions).
+CONFIG_COMPILER_CXX_EXCEPTIONS=n
 
 # Memory
 CONFIG_SPIRAM=y
@@ -60,8 +65,8 @@ CONFIG_UART_ISR_IN_IRAM=y
 # TinyUSB Configuration
 # MSC is the USB transfer profile (docs/subsystems/usb-transfer-mode.md). The
 # buffer is CFG_TUD_MSC_EP_BUFSIZE, a static allocation inside the class driver
-# that costs its size in internal RAM in every profile — four sectors is more
-# than a full-speed bulk link can keep busy.
+# that costs its size in internal RAM in every profile, so it stays small:
+# transfer mode moves the card's data through a larger one from the heap.
 CONFIG_TINYUSB_MSC_ENABLED=y
 CONFIG_TINYUSB_MSC_BUFSIZE=2048
 CONFIG_TINYUSB_MIDI_COUNT=1
@@ -112,7 +117,6 @@ CONFIG_BSP_LCD_DRAW_BUF_HEIGHT=30
 
 # LVGL Configuration
 CONFIG_LV_CONF_SKIP=y
-CONFIG_LV_PERF_MONITOR_ALIGN_TOP_RIGHT=y
 # LVGL's allocator is a Kconfig choice and the revision's sdkconfig.v* decides
 # it, not this file: v2 builds LV_USE_CUSTOM_MALLOC (the hooks at the end of
 # main/lvgl_mem_psram.c), v1 still LV_USE_CLIB_MALLOC
@@ -133,8 +137,10 @@ CONFIG_LV_FONT_MONTSERRAT_24=y
 CONFIG_LV_USE_OBSERVER=y
 # SCREENSHOT over CDC (hil_control.cpp): the screen as a BMP on the card.
 CONFIG_LV_USE_SNAPSHOT=y
-CONFIG_LV_USE_SYSMON=y
-CONFIG_LV_USE_PERF_MONITOR=y
+# LVGL 9.3's own FPS/CPU counter: perf_update_timer_cb divides by the ms since
+# its last report and can panic on 0. The status bar counts frames itself
+# (lvgl_stats_frames).
+# CONFIG_LV_USE_SYSMON is not set
 CONFIG_LV_USE_LOG=y
 CONFIG_LV_ASSERT_HANDLER_INCLUDE="lvgl_assert_handler.h"
 CONFIG_LV_USE_FS_POSIX=y

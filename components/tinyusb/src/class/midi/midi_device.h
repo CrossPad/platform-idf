@@ -79,6 +79,9 @@ uint32_t tud_midi_n_packet_write_n(uint8_t itf, const uint8_t packets[], uint32_
 // CrossPad: bytes the TX FIFO has room for
 uint32_t tud_midi_n_write_available(uint8_t itf);
 
+// CrossPad: bytes of event packets the host took since boot
+uint32_t tud_midi_n_sent_bytes(uint8_t itf);
+
 //--------------------------------------------------------------------+
 // Application API (Single Interface)
 //--------------------------------------------------------------------+

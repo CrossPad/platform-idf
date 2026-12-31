@@ -24,10 +24,9 @@
 #endif
 #include "esp_err.h"
 #include "bsp_sdmmc.h"
-#include "wifi_link.h"
-#include "fw_updater.h"
-#include "cp_account.h"
+#include "factory_reset.h"
 #include "lv_async_safe.h"
+#include "lvgl_stats.h"
 #include "../audio/audio_task.h"
 extern "C" esp_err_t bsp_display_brightness_set(int brightness_percent);
 #include "display/lv_display_private.h"
@@ -115,16 +114,27 @@ public:
         return s_kb;
     }
 
+    /* Over at least half a second, the last figure in between. Our own count:
+     * LVGL 9.3's perf monitor divides by the time since its last report and
+     * takes the LVGL task down when that is 0 ms. */
+    static uint32_t framesPerSecond() {
+        static uint32_t s_fps = 0, s_frames = 0;
+        static int64_t s_atUs = 0;
+        const int64_t now = esp_timer_get_time();
+        const int64_t us = now - s_atUs;
+        if (us >= 500000) {
+            const uint32_t frames = lvgl_stats_frames();
+            s_fps = (uint32_t)(((int64_t)(frames - s_frames) * 1000000 + us / 2) / us);
+            s_frames = frames;
+            s_atUs = now;
+        }
+        return s_fps;
+    }
+
     crosspad_gui::PerfStats getPerfStats() override {
         crosspad_gui::PerfStats ps = {};
 
-        // FPS from LVGL perf monitor
-#if LV_USE_PERF_MONITOR
-        lv_display_t * disp = lv_display_get_default();
-        if (disp) {
-            ps.fps = disp->perf_sysmon_info.calculated.fps_avg_total;
-        }
-#endif
+        ps.fps = framesPerSecond();
 
         // Per-core CPU usage via FreeRTOS idle task deltas
         getPerCoreCpu(&ps.cpu0_pct, &ps.cpu1_pct);
@@ -271,17 +281,8 @@ public:
     bool usbTransferSupported() override { return true; }
     void requestUsbTransfer() override { usb_transfer_request(); }
 
-    // Saved WiFi networks live outside CrosspadSettings (shared by both A/B
-    // slots), so the reset forgets them here; the reset has turned WiFi off,
-    // which stops a running radio. The updater's result and choices live in
-    // NVS "fwupd" the same way, and its RAM copies would write them back, so
-    // it forgets under its own lock. The crosspad.app link (NVS "cpacct") goes
-    // too: a board that changes hands must not stay on the owner's account.
-    void onFactoryReset() override {
-        wifi_factory_reset();
-        fw_updater_forget();
-        cp_account_forget();
-    }
+    bool factoryResetErasesAll() override { return true; }
+    bool eraseAllAndRestart() override { return factory_reset_start(); }
 
     /* LVGL is built without an OS layer here, so a callback posted from the
      * pad task goes through the display-lock forwarder, which never makes the

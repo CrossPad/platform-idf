@@ -31,9 +31,8 @@ void bleMidi_stop();
 bool bleMidi_deferred_for_wifi();
 
 /// WiFi takes the radio: from here to bleMidi_wifi_release() no start is made,
-/// only remembered. A running stack is stopped after replyDelayMs (a reply
-/// still leaving over BLE). True = it was running.
-bool bleMidi_wifi_hold(uint32_t replyDelayMs);
+/// only remembered, and a running stack is stopped. True = it was running.
+bool bleMidi_wifi_hold();
 
 /// The radio is off again: makes the start asked for meanwhile, else, with
 /// restore (it was running at the hold) and BLE enabled in settings, restarts
@@ -55,6 +54,6 @@ void onNoteOff(uint8_t channel, uint8_t note, uint8_t velocity, uint16_t timesta
 
 void onControlChange(uint8_t channel, uint8_t controller, uint8_t value, uint16_t timestamp);
 
-void onNoteOn2Audio(midi::Channel channel, byte note, byte velocity);
-
-void onNoteOff2Audio(midi::Channel channel, byte note, byte velocity);
+/** For @p ms the STM's notes on the pads' channel are taken for a finger's
+ *  without the touch that announces one: its virtual pads send none. */
+void midi_stm_pads_untouched(uint32_t ms);

@@ -1,0 +1,73 @@
+<section class="chapter">
+<h1 id="recorder">Record: recording sound</h1>
+<p><b>MODE → pad 5 “Record”.</b> Record saves sound to the card from the microphones, the inputs, the pads or a computer. Cut a loop from it, then make a kit in Slicer or put it on a track in Arrange.</p>
+
+<h2>Your first recording</h2>
+<ol class="steps">
+  <li>Tap the <b>input button</b> (1) until it shows the source, e.g. <span class="lbl">MIC</span>.</li>
+  <li>Play a test. The meters should move clearly, but not stay at the top. You set the input level in <a href="#mixer">Mixer</a>.</li>
+  <li>Press <span class="lbl">REC</span>, play, press <span class="lbl">STOP</span>.</li>
+  <li>Put the <span class="lbl">START</span> and <span class="lbl">END</span> markers where the loop begins and ends (<a href="#znaczniki">how to do it</a>). Tap <span class="lbl">1b</span> until it shows how many bars the loop has: CrossPad works out the tempo from this.</li>
+  <li>Listen to it in a loop and choose: <span class="lbl">SAVE</span>, <span class="lbl">SLICE ▸</span> or <span class="lbl">▸ ARR</span>.</li>
+</ol>
+<p>One recording lasts 10 minutes at most. The files go to the folder <span class="lbl">/crosspad/recordings</span> and are numbered in turn: rec_001.wav, rec_002.wav.</p>
+
+<h2>The top row</h2>
+<figure class="shot"><span class="pic"><img src="img/recorder.png" alt=""><i style="left:14%;top:20%">1</i><i style="left:32%;top:20%">2</i><i style="left:84%;top:35%">3</i><i style="left:3%;top:55%">4</i><i style="left:96%;top:55%">5</i><i style="left:97%;top:85%">6</i></span><figcaption>A recorded beat. 1 input, 2 record, 3 open song, 4 START, 5 END, 6 name, length and tempo of the loop</figcaption></figure>
+<table class="beside">
+<tr><th style="width:27%">Button</th><th>What it does</th></tr>
+<tr><td>input button</td><td>Changes the source, see the table below.</td></tr>
+<tr><td><span class="lbl">REC</span> / <span class="lbl">STOP</span></td><td>Starts and ends a recording. Next to it: time and left and right meters.</td></tr>
+<tr><td><span class="lbl">FILES</span></td><td>Opens a recording or another WAV file from the card. Folders are on the left, files on the right. <span class="lbl">Load</span>, or holding a file, opens it.</td></tr>
+<tr><td>gear</td><td><span class="lbl">Auto trim</span> sets the markers at the start and end of the sound, now and in later recordings. The second item plays the recording once, as a pad would.</td></tr>
+</table>
+
+<table>
+<tr><th style="width:24%">Source</th><th>What it records</th></tr>
+<tr><td><span class="lbl">MIC</span>, <span class="lbl">LINE 1/2</span>, <span class="lbl">LINE 3/4</span></td><td>The microphones and inputs. Only two show: CrossPad listens to two at a time. You choose which in Mixer (<a href="#para">the input pair</a>).</td></tr>
+<tr><td><span class="lbl">PADS</span></td><td>What you play on the pads.</td></tr>
+<tr><td><span class="lbl">USB</span></td><td>Sound from the computer. CrossPad must be in <a href="#komputer">MIDI + Audio</a> mode.</td></tr>
+<tr><td><span class="lbl">PITCH</span></td><td>The instrument from Pitch. Open it there first.</td></tr>
+</table>
+
+<div class="tip"><b>When Record was opened from Arrange</b>
+After <span class="lbl">CLIP EDIT</span> you work on a block of the song: <span class="lbl">NORM</span> and <span class="lbl">APPLY</span> change at once what the track plays, and <span class="lbl">▸ ARR</span> puts the trimmed block back there.</div>
+
+<h2>A loop from a recording</h2>
+<table>
+<tr><th style="width:24%">Button</th><th>What it does</th></tr>
+<tr><td>▶ and the loop button</td><td>Plays the part between the markers: once or over and over.</td></tr>
+<tr><td><span class="lbl">1b</span></td><td>How many bars the loop has. Each tap: 1, 2, 4, 8. CrossPad works out the tempo from this.</td></tr>
+<tr><td><span class="lbl">SAVE</span></td><td>Saves the loop as a separate file.</td></tr>
+<tr><td><span class="lbl">NORM</span></td><td>Saves a copy made as loud as it can be without distortion.</td></tr>
+<tr><td><span class="lbl">SLICE ▸</span></td><td>Opens the loop in <a href="#slicer">Slicer</a>.</td></tr>
+</table>
+
+<h2 id="wlasnyplik">A loop from a phone or a computer</h2>
+<ul>
+  <li><b>File:</b> copy it to the folder <span class="lbl">/crosspad/recordings</span> on the card (<a href="#usbdysk">how to copy</a>) and open it with <span class="lbl">FILES</span>. It must be <b>WAV, 44.1 kHz, 16 bit</b>, as on a CD. First turn an MP3 file into such a WAV with a program on the computer.</li>
+  <li><b>Cable:</b> connect the headphone output of the phone to <b>LINE IN 1/2</b>, choose the input <span class="lbl">LINE 1/2</span> and record.</li>
+</ul>
+
+<h2 id="fx">FX: pitch and filters</h2>
+<p>The same window is in Record and in Slicer. The original file is always kept.</p>
+<table>
+<tr><th style="width:24%">Button</th><th>What it does</th></tr>
+<tr><td><span class="lbl">PITCH</span></td><td>Higher or lower, up to 12 semitones, which is one octave.</td></tr>
+<tr><td><span class="lbl">KEEP LENGTH</span> / <span class="lbl">TAPE</span></td><td>One button. KEEP LENGTH changes only the pitch. TAPE works like tape: higher also means faster and shorter.</td></tr>
+<tr><td><span class="lbl">LOW PASS</span></td><td>Cuts the high tones above the set frequency: it sounds darker.</td></tr>
+<tr><td><span class="lbl">HIGH PASS</span></td><td>Cuts the low tones below the set frequency: it sounds thinner.</td></tr>
+<tr><td><span class="lbl">LISTEN</span></td><td>Plays the loop with your settings. Here a change of pitch always sounds like TAPE.</td></tr>
+<tr><td><span class="lbl">APPLY</span></td><td>Saves a copy with the effects and opens it.</td></tr>
+</table>
+
+<h2 id="doutworu">Recording into a song</h2>
+<p>Record can play the open song while you record, e.g. a <a href="#gitara">guitar</a> over finished drums. Its name and tempo are in the second row; <i>empty</i> means there is nothing in it. The song must already hold something.</p>
+<ol class="steps">
+  <li>Turn on <span class="lbl">SYNC</span>.</li>
+  <li>In the <span class="lbl">FROM</span> field, set the bar where the song should start.</li>
+  <li><span class="lbl">PRE</span> gives a count-in: none, 1 bar or 2 bars.</li>
+  <li>Press <span class="lbl">REC</span> and play. If the song is already playing, recording starts at the next bar. <span class="lbl">STOP</span> stops both.</li>
+  <li>Press <span class="lbl">▸ ARR</span>, choose a track and a bar. The window says what will be replaced. <span class="lbl">PUT</span> puts the loop in place.</li>
+</ol>
+</section>

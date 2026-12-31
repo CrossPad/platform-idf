@@ -1,0 +1,95 @@
+<section class="chapter">
+<h1 id="sequencer">Seq: rhythms and loops</h1>
+<p><b>MODE → pad 2 “Seq”.</b> Seq remembers what you play on the pads and repeats it over and over. Such a loop is called a <b>scene</b>. It is 1 to 8 <b>bars</b> long (a bar is four metronome beats), and you can have eight scenes. You can then fix the notes on the screen.</p>
+
+<p>First time? Start with the recipe <a href="#rytm">A first rhythm</a>: it also says where a rhythm is saved and how to get back to it.</p>
+
+<h2>The screen</h2>
+<figure class="shot"><span class="pic"><img src="img/sequencer.png" alt=""><i style="left:0;top:8%">1</i><i style="left:0;top:23%">2</i><i style="left:42%;top:31%">3</i><i style="left:16%;top:37%">4</i><i style="left:39%;top:83%">5</i></span><figcaption>GRID view with a rhythm in one bar</figcaption></figure>
+<ul>
+  <li><b>1 <a href="#obsluga">Transport bar</a></b>: tempo, REC, DUB, PLAY, metronome.</li>
+  <li><b>2 Green row</b>: the Seq buttons (below).</li>
+  <li><b>3 Bar strip</b>, the thin one: the scene number on the left (<i>S1</i>), the bars of the loop in the middle, its length on the right. The lighter bar is on screen. Tap a bar to show it, or the end of the strip to open the <a href="#scena">scene window</a>.</li>
+  <li><b>4 Ruler</b>: on the left, three icons for the views (GRID, STEP, PAD), then the beats of the bar.</li>
+  <li><b>5 Notes</b>: each coloured square is one hit. The brighter, the harder.</li>
+</ul>
+
+<h3>Green row</h3>
+<table>
+<tr><th style="width:20%">Button</th><th>What it does</th></tr>
+<tr><td><span class="lbl">MODE</span></td><td>Switches the row: <span class="lbl">SEQ</span> for playing or <span class="lbl">EDIT</span> for fixing notes. Not the MODE on the transport bar.</td></tr>
+<tr><td><span class="lbl">LOOP</span></td><td>Loop length, for example <i>4b</i> is 4 bars. Opens the Tempo window. <b>Shortening a loop erases the notes past its new end</b>, and you cannot undo this.</td></tr>
+<tr><td><span class="lbl">GRID</span></td><td>How fine the grid is, from <span class="lbl">1/8</span> to <span class="lbl">1/32</span>. 1/16 is four squares per metronome beat: a good choice to start with. 1/32 is twice as fine. A T after the number means <b>triplets</b>, three notes in the time of two.</td></tr>
+<tr><td><span class="lbl">SWING</span></td><td>Swing: every second note comes a little late, so the rhythm sways. Opens the Swing window.</td></tr>
+<tr><td><span class="lbl">POS</span></td><td>The bar on screen; tap for the next. While playing, <span class="lbl">LIVE</span> means the screen follows the music, <span class="lbl">FREE</span> that it stays on the chosen bar. A hold opens the scene window.</td></tr>
+<tr><td><span class="lbl">REP</span></td><td>Note repeat: a held pad plays over and over in the chosen rhythm, from <span class="lbl">1/4</span> to <span class="lbl">1/32</span>, also in triplets (<span class="lbl">TRIP</span>). ✓ hides the list and keeps your choice, <span class="lbl">OFF</span> turns it off. Recording saves the repeats.</td></tr>
+<tr><td><span class="lbl">M</span> · <span class="lbl">S</span></td><td>Mutes the selected pad / leaves only that one (solo).</td></tr>
+</table>
+
+<h2>Recording: REC and DUB</h2>
+<ul>
+  <li><b>REC records afresh.</b> In the first pass of the loop, what you play replaces the old notes. From the second pass CrossPad only adds, and the transport bar shows <span class="lbl">DUB</span>.</li>
+  <li><b>DUB adds.</b> Press it during play to add sounds, again to finish.</li>
+</ul>
+<p>The box <a href="#recdub">REC, DUB, PLAY</a> says how to stop without erasing anything.</p>
+
+<h2>Three views</h2>
+<table>
+<tr><th style="width:12%">View</th><th>What it shows and how it works</th></tr>
+<tr><td><b>GRID</b></td><td>All 16 pads in one bar, pad 1 at the bottom. Tap an empty square to add a note. Tap a note to select it, tap again to remove it. Tapping a name on the left selects the pad.</td></tr>
+<tr><td><b>STEP</b></td><td>Eight pads and the 16 steps of a bar, as on a drum machine. A tap turns a step on and off. <i>1-8</i> / <i>9-16</i> on the ruler changes the page. Before each pad name are: a dot (mutes the pad), a volume knob and a pan knob. The two knobs change the pad in the kit, like <a href="#padmix">Pad Mix</a>.</td></tr>
+<tr><td><b>PAD</b></td><td>One pad up close, handy with the encoder: the bar in two rows, the strength of each note as a column and the values of the selected note. Below is a small map of all pads over the whole loop; tap it to change pad and bar.</td></tr>
+</table>
+<p>Hitting a pad selects it and its nearest note. <b>With the encoder:</b> click the note field (it gets a lime frame), turn to move the cursor across the squares, click to add, select and remove notes, and hold to finish.</p>
+
+<h2>Fixing notes: EDIT</h2>
+<figure class="shot"><img src="img/sequencer_edit.png" alt=""><figcaption>The green row after switching MODE to EDIT</figcaption></figure>
+<p>Tap <span class="lbl">MODE</span> in the green row until it shows <span class="lbl">EDIT</span>. Changes apply to the bar on screen.</p>
+<table class="beside">
+<tr><th style="width:27%">Button</th><th>What it does</th></tr>
+<tr><td><span class="lbl">SCOPE</span></td><td>What you change: the selected note (<span class="lbl">NOTE</span>), all notes of the pad (<span class="lbl">ROW</span>) or the whole bar (<span class="lbl">BAR</span>). The chosen notes have a lime frame.</td></tr>
+<tr><td><span class="lbl">NUDGE</span> ◀ ▶</td><td>Moves notes a little earlier or later, by half a square at most. In STEP view an amber dot marks a moved note.</td></tr>
+<tr><td><span class="lbl">VEL</span> ◀ ▶</td><td>Strength of the hit, 10 less or more (1–127).</td></tr>
+<tr><td><span class="lbl">LEN</span></td><td>Note length, from 1/32 to 1/2.</td></tr>
+<tr><td><span class="lbl">QNT</span></td><td><b>Quantise</b>: moves notes exactly onto the grid lines. The # sign on the button stands for this grid.</td></tr>
+<tr><td><span class="lbl">BAR</span></td><td><span class="lbl">COPY</span> copies the bar on screen. Go to another bar and press <span class="lbl">PASTE</span>: the copy replaces its notes.</td></tr>
+</table>
+
+<h2>Tempo window</h2>
+<figure class="shot"><img src="img/sequencer_tempo.png" alt=""><figcaption>Tempo window</figcaption></figure>
+<ul>
+  <li><span class="lbl">BPM</span>: tempo; <span class="lbl">TAP</span> lets you tap it in. <span class="lbl">HOST CLOCK</span> means <a href="#zegar">another device</a> sets the tempo.</li>
+  <li><span class="lbl">LOOP</span>: loop length in bars.</li>
+  <li><span class="lbl">METRONOME</span>: on/off switch, sound, volume.</li>
+  <li><span class="lbl">COUNT-IN</span>: clicks before a recording starts, also in Arrange. Off at first.</li>
+  <li><span class="lbl">REC QUANT</span>: evens out your hits while you record. Choose <span class="lbl">1/16</span> to start with.</li>
+  <li><span class="lbl">STRENGTH</span>: how strongly it evens them out. 100% puts notes exactly on the grid, 50% leaves some looseness.</li>
+</ul>
+
+<h2>Swing window</h2>
+<ul>
+  <li><span class="lbl">AMOUNT</span>: how much swing, 50–75%. 50% is straight, 66% sways a lot, as in the blues. <span class="lbl">STRAIGHT</span> goes back to straight, <span class="lbl">PRESETS</span> are ready-made amounts.</li>
+  <li><span class="lbl">SWING ON</span>: which notes sway: every half beat (1/8), every quarter beat (1/16) or finer (1/32).</li>
+  <li><span class="lbl">APPLY TO</span>: all pads or only the selected one. <span class="lbl">GROOVE</span> shows how the notes will move.</li>
+</ul>
+<p>Each scene has its own swing. When you turn it off, the notes go back to their places.</p>
+
+<h2 id="scena">Scene window</h2>
+<p>Open it by tapping the end of the bar strip or by holding <span class="lbl">POS</span>.</p>
+<table>
+<tr><th style="width:24%">Button</th><th>What it does</th></tr>
+<tr><td>◀ <span class="lbl">Seq n/m</span> ▶</td><td>Chooses the scene. While playing, the change waits for the end of the loop, and you see for example “Seq 1&gt;2”.</td></tr>
+<tr><td><span class="lbl">+ ADD</span> · <span class="lbl">− DEL</span></td><td>Adds an empty scene / removes the current one. The last one cannot be removed.</td></tr>
+<tr><td><span class="lbl">x2</span> · <span class="lbl">/2</span></td><td>Doubles the loop, repeating the notes / keeps its first half. Does not work while recording.</td></tr>
+<tr><td><span class="lbl">ERASE</span></td><td>Hold it and hit a pad: all of that pad's notes in the scene are gone.</td></tr>
+<tr><td><span class="lbl">CLEAR</span></td><td>Removes all notes of the scene. Press twice (<span class="lbl">SURE?</span>).</td></tr>
+<tr><td><span class="lbl">KIT</span></td><td>What the pads play: the loaded kit or an instrument from Pitch. With an instrument the pads play notes, and <span class="lbl">16 LEVELS</span> does not work.</td></tr>
+<tr><td><span class="lbl">SYNC</span> · <span class="lbl">16 LEVELS</span></td><td>The loop starts together with the song in Arrange · the last pad in 16 volumes or pitches, <a href="#levels">as in Sampler</a>.</td></tr>
+<tr><td><span class="lbl">◀ ARR</span> · <span class="lbl">EDIT ▶</span></td><td>Go to Arrange / to Sampler or Pitch, to change the sound of the pads.</td></tr>
+<tr><td><span class="lbl">BOUNCE</span></td><td>Turns the scene into a recording and puts it in Arrange on an audio track or an empty one. In the <span class="lbl">TRACK</span> window it turns the whole track into one. <span class="lbl">PRE</span> next to it is a count-in, like <span class="lbl">COUNT-IN</span>.</td></tr>
+</table>
+
+<h2>When the song has a kit track</h2>
+<p>If the open song has a kit track in <a href="#arrange">Arrange</a>, Seq shows that track's block instead of a scene, and REC replaces its notes. With several, it picks the armed one, the one you record to. The bar strip then shows <i>T1</i> (track 1), and the scene window is called <span class="lbl">TRACK</span>. PLAY then controls the whole song, and you cannot change scenes or length. For separate rhythms, make a new song.</p>
+<p class="small">Limits: 8 scenes, 8 bars and 192 notes per scene. Scenes save by themselves, with the open song (<a href="#rytm">when, and how to come back to them</a>).</p>
+</section>

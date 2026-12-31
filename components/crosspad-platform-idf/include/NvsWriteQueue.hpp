@@ -30,7 +30,8 @@
 //   * A changed value is *pending* until either the quiet period has passed
 //     since the last change to that key (so a whole drag is one write) or the
 //     max-age has passed since it first went pending (so a host that keeps a
-//     fader moving is answered within maxAge and not at every message).
+//     fader moving is answered within maxAge and not at every message), or
+//     the caller hurried it (a choice made once, like the USB profile).
 //   * Reads answer from the queue: the value a host asked for a step ago is
 //     what a read-back shows, whether or not it is on flash yet. A read-back
 //     that showed the old value would make a control loop write twice as much.
@@ -127,6 +128,11 @@ public:
     /// flight: an erase that ran beside one would be answered by it afterwards.
     void forget(const char* ns, const char* key = nullptr);
 
+    /// Make the pending value of ns/key due now: a choice made once, not a
+    /// slider's step, need not wait out the quiet period. False when nothing is
+    /// pending for the key.
+    bool hurry(const char* ns, const char* key);
+
     /// Write every entry whose cooldown has elapsed. Returns how many went to
     /// the sink. Safe to call from several tasks: a flush is serialised, and a
     /// key edited during one is written again on the next pass.
@@ -135,6 +141,11 @@ public:
     /// Write everything pending, elapsed or not — the before-a-restart call.
     /// Returns how many went to the sink.
     unsigned flushAll();
+
+    /// While held, nothing goes to the sink: values are taken and read back as
+    /// always, and stay pending whatever their age, flushAll() included. No
+    /// write is running once hold(true) returns.
+    void hold(bool on);
 
     /// True when flushDue() would write something now.
     bool hasDue() const;
@@ -157,6 +168,7 @@ private:
         uint64_t firstUs = 0;    // when this edit first went pending
         NvsKind kind = NvsKind::U8;
         State state = kEmpty;
+        bool hurried = false;    // due whatever its age, until it is on flash
         uint32_t gen = 0;        // bumped by every accepted put, to spot a change mid-flush
     };
 
@@ -193,6 +205,7 @@ private:
     uint32_t* tags_ = nullptr;
     static uint32_t tagOf(const char* ns, const char* key);
 
+    bool held_ = false;      // guarded by mtx_
     unsigned pending_ = 0;   // entries kDirty or kInFlight; kept as states change
 
     size_t capacity_ = 0;

@@ -38,6 +38,7 @@
 #include "stm32_reg_map.h"
 #include "include/usb_power.h"
 #include "midi_loop_test.h"
+#include "EspTinyUsbMidiTransport.h"
 
 #include <algorithm>
 #include <atomic>
@@ -143,7 +144,6 @@ extern "C" void     audio_mixer_prof_enable(bool on, void *mixer);
 extern "C" void     audio_mixer_prof_read(void *mixer, char *out, uint32_t cap);
 #include "indev/encoder_hil.h"
 #include "EspBleMidi.hpp"
-#include "BleCompanion.hpp"
 #include "processMIDI.hpp"
 #include "esp_heap_caps.h"
 #include "performance_monitor.h"
@@ -162,6 +162,9 @@ extern std::atomic<uint32_t> g_stm_uart_ovf;      /* stm32_uart.cpp */
 extern std::atomic<uint32_t> g_stm_sbuf_drop;     /* EspStm32MidiTransport.cpp */
 extern std::atomic<uint32_t> g_usb_midi_tx_ok;    /* midi_esp_tinyusb_transport.cpp */
 extern std::atomic<uint32_t> g_usb_midi_tx_fail;
+extern std::atomic<uint32_t> g_event_bus_full;    /* EspEventBus.cpp */
+extern std::atomic<uint32_t> g_event_bus_wait_max_us;
+static uint32_t s_usb_midi_sent_base;             /* sentBytes() at PAD_STATS_RESET */
 
 /* Serialises cdc_reply(). Two tasks write the same FIFO: the CDC drain loop
  * and PITCHED_BENCH's own task, which emits a row per measurement while the
@@ -553,7 +556,7 @@ static void handle_settings_reset(void)
 
 /* USB transfer mode: the SD card as a USB drive. Entering and leaving are both
  * reboots (usb_transfer.h), so the reply goes out first and the restart waits
- * for it. Deliberately CDC-only — there is no SysEx or BLE way in, because
+ * for it. Deliberately CDC-only — there is no SysEx way in, because
  * handing a host the storage must need the user at the device. */
 static const char *usb_msc_state_name(usb_transfer_state_t state)
 {
@@ -582,10 +585,11 @@ static void handle_usb_msc(const char *args)
         bsp_sdcard_get_bus(&width, &khz);
         char reply[144];
         snprintf(reply, sizeof(reply),
-                 "USB_MSC: active=%d card=%d state=%s size_mb=%llu read_kb=%u write_kb=%u width=%d freq=%d\r\n",
+                 "USB_MSC: active=%d card=%d state=%s size_mb=%llu read_kb=%u write_kb=%u width=%d freq=%d unreadable=%d\r\n",
                  active ? 1 : 0, card ? 1 : 0, usb_msc_state_name(st.state),
                  (unsigned long long)(st.cardBytes >> 20),
-                 (unsigned)st.readKiB, (unsigned)st.writeKiB, width, khz);
+                 (unsigned)st.readKiB, (unsigned)st.writeKiB, width, khz,
+                 bsp_sdcard_unreadable() ? 1 : 0);
         cdc_reply(reply);
         return;
     }
@@ -601,7 +605,7 @@ static void handle_usb_msc(const char *args)
 
 /* Network mode (net_mode.h): entering and leaving are both restarts, so the
  * reply goes out first and the restart waits for it. CDC-only like USB_MSC —
- * the companion allow-list has no NET_ entry, so there is no SysEx or BLE way
+ * the companion allow-list has no NET_ entry, so there is no SysEx way
  * in. From transfer mode it is refused: the host may still be writing. */
 static constexpr const char *kNetModeUsage = "ERR NET_MODE 0|1 [TAB=wifi|store|updates]\r\n";
 
@@ -1269,10 +1273,11 @@ static void handle_pad_stats(void)
 {
     /* Every stage a pad hit crosses here, so a missing burst can be placed:
      * STM link → parsed presses → sampler → USB MIDI. */
-    char reply[200];
+    char reply[352];
     snprintf(reply, sizeof(reply),
              "PADSTATS: press=%u release=%u inj_drop=%u played=%u last=%u:%u freeslots=%d stm=%u at=%u rxmsg=%u "
-             "uart_ovf=%u sbuf_drop=%u usb_tx=%u usb_drop=%u\r\n",
+             "uart_ovf=%u sbuf_drop=%u usb_tx=%u usb_drop=%u usb_sent=%u outside=%u "
+             "bus_full=%u bus_wait_us=%u\r\n",
              (unsigned)g_hil_pad_press_count.load(),
              (unsigned)g_hil_pad_release_count.load(),
              (unsigned)g_hil_pad_inject_drop.load(),
@@ -1285,7 +1290,11 @@ static void handle_pad_stats(void)
              (unsigned)g_stm_uart_ovf.load(),
              (unsigned)g_stm_sbuf_drop.load(),
              (unsigned)g_usb_midi_tx_ok.load(),
-             (unsigned)g_usb_midi_tx_fail.load());
+             (unsigned)g_usb_midi_tx_fail.load(),
+             (unsigned)(MIDI_NAMESPACE::EspTinyUsbMidiTransport::sentBytes() - s_usb_midi_sent_base),
+             (unsigned)g_hil_stm_outside_count.load(),
+             (unsigned)g_event_bus_full.load(),
+             (unsigned)g_event_bus_wait_max_us.load());
     cdc_reply(reply);
 }
 
@@ -1651,7 +1660,7 @@ static void handle_ble_devices(void)
 /* ── Heavy verbs, off the CDC task ────────────────────────────────────
  *
  * The CDC drain loop (main task, 5 kB stack) is also where the WiFi remote,
- * BLE companion and SysEx companion commands run. It validates, hands work
+ * and SysEx companion commands run. It validates, hands work
  * to the owner and answers; it does not do the work. A verb whose result
  * takes longer than a few ms either answers at once and leaves the result to
  * a status verb, or -- where the reply *is* the result and a host already
@@ -2547,11 +2556,12 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
     if (strcmp(cmd, "WRAP_STATS") == 0) {
         /* Calls since boot of every linker wrap (wrap_stats.h): a zero after
          * a normal boot is a wrap an IDF, TinyUSB or LVGL update took out of
-         * the path. A snapshot first: the counts move while the line is built. */
-        /* A boot that renames and deletes nothing says nothing about these
-         * two: asked for a file that is not there, they write nothing. */
-        if (!g_wrap_calls[WRAP_f_rename]) rename("/sdcard/.none", "/sdcard/.none2");
-        if (!g_wrap_calls[WRAP_f_unlink]) unlink("/sdcard/.none");
+         * the path. A snapshot first: the counts move while the line is built.
+         * Counters only, never the card: this is the loop that answers every
+         * verb, and a card busy right after the boot held it for 7 s. A boot
+         * that renames or deletes nothing reads 0 there; crosspad-hil's smoke
+         * makes and removes a file of its own (FS_PUT, FS_DELETE) before it
+         * judges them. */
         uint32_t calls[WRAP_STATS_COUNT];
         memcpy(calls, g_wrap_calls, sizeof(calls));
         char out[kHilWrapLineChars];
@@ -2717,6 +2727,11 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
                                   [](uint8_t v) { crosspad::getStm32CommandSender().sendBrightness(v); }, true);
             }, nullptr);
         }
+        return true;
+    }
+    if (strncmp(cmd, "LVGL_SLOW", 9) == 0) {
+        /* The frames over 80 ms, and what each spent its time on. */
+        lvgl_stats_slow_dump([](const char* l) { cdc_reply(l); });
         return true;
     }
     if (strncmp(cmd, "LVGL_STATS", 10) == 0) {
@@ -2968,10 +2983,14 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         g_hil_last_note_on = 0;
         g_hil_stm_press_count = 0;
         g_hil_stm_at_count = 0;
+        g_hil_stm_outside_count = 0;
+        g_event_bus_full = 0;
+        g_event_bus_wait_max_us = 0;
         g_stm_uart_ovf = 0;
         g_stm_sbuf_drop = 0;
         g_usb_midi_tx_ok = 0;
         g_usb_midi_tx_fail = 0;
+        s_usb_midi_sent_base = MIDI_NAMESPACE::EspTinyUsbMidiTransport::sentBytes();
         stm32_get_rx_msg_count(true);
         g_note_lat_last_us = 0; g_note_lat_max_us = 0; g_note_lat_count = 0; g_note_lat_sum_us = 0;
         cdc_reply("OK\r\n");
@@ -3071,7 +3090,8 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
         // STM-side virtual pads: STM_VPAD <rate_hz> <count> [hold_ms] [mode]
         // | STOP | (no args = status). Hits leave the STM on the physical
         // pad's own path — note-on, pressure stream, note-off — so the whole
-        // link is measured.
+        // link is measured. No PAD_TOUCH comes with them: the parser takes
+        // them for a finger's without one for as long as the run lasts.
         if (strncmp(cmd + 8, " STOP", 5) == 0) {
             cdc_reply(stm32_i2c_write_u8(REG_CMD_VPAD, 0) == ESP_OK ? "OK\r\n" : "ERR i2c\r\n");
             return true;
@@ -3090,6 +3110,7 @@ bool hil_control_handle_cdc(const char *buff, size_t len)
                 cdc_reply("ERR i2c\r\n");
                 return true;
             }
+            midi_stm_pads_untouched(count * 1000u / rate + hold + 1000);
         }
         uint8_t d[36];
         if (stm32_i2c_read(REG_DEBUG_VPAD, d, sizeof(d)) != ESP_OK) {
@@ -3786,8 +3807,8 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
          * counts since boot, nothing set or cleared. */
         strcmp(command, "WRAP_STATS") == 0 ||
         /* Per-channel peaks, routes and mutes: which channel carries what is
-         * on an output, in the USB audio profile (over the WiFi remote or
-         * BLE -- the listing is longer than a SysEx reply). Read-only. */
+         * on an output, in the USB audio profile (over the WiFi
+         * remote -- the listing is longer than a SysEx reply). Read-only. */
         strcmp(command, "MIX_LVL") == 0 ||
         /* The same argument, for the three the first pass left out. A report
          * of "everything stutters in the audio profile" cannot be chased with
@@ -3820,7 +3841,7 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
         strcmp(command, "APP_SHA") == 0 || strcmp(command, "APP_VERSIONS") == 0 ||
         /* The read-only forms only, matched whole: `RT_PROF 1` starts the
          * render profiler and `SMPL_POLY n` changes the engine's voice caps,
-         * and a prefix match let both through from BLE, SysEx and the WiFi
+         * and a prefix match let both through from SysEx and the WiFi
          * remote. */
         strcmp(command, "RT_PROF") == 0 || strcmp(command, "SMPL_POLY") == 0 ||
         /* Settings -> Audio -> Buffer, read or chosen: the latency a DAW on
@@ -3837,7 +3858,7 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
         strncmp(command, "HOST_INFO", 9) == 0 || strncmp(command, "FW_LATEST", 9) == 0 ||
         strcmp(command, "FW_UPD_STATUS") == 0 || strcmp(command, "FW_CATALOG") == 0 ||
         /* Start a catalog check: answers OK at once and leases WiFi on the job
-         * task, so it is safe from SysEx/BLE/the WiFi remote. Exact
+         * task, so it is safe from SysEx and the WiFi remote. Exact
          * match: it takes no arguments. FW_DOWNLOAD stays CDC-only. */
         strcmp(command, "FW_CHECK") == 0 ||
         strncmp(command, "FW_CATALOG ", 11) == 0 || strcmp(command, "ACCT_STATUS") == 0 ||
@@ -3849,10 +3870,9 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
     if (!allowed) { snprintf(reply, capacity, "ERR unsupported_companion_command\r\n"); return; }
     /* WiFi verbs CDC serves alone. SCAN and PING answer from a task of their
      * own, and the companion mailbox is filled before this handler returns.
-     * UP and DOWN are the host's lease: over BLE the radio stops BLE right
-     * after the reply, so the peer could never send the DOWN, and the radio
-     * would stay up with BLE off until a reboot. Matched by verb name, the
-     * way wifi_verbs_handle() reads it, so arguments do not slip past. */
+     * UP and DOWN are a host's lease, and a host that leaves without the DOWN
+     * keeps the radio up and BLE off until a reboot. Matched by verb name,
+     * the way wifi_verbs_handle() reads it, so arguments do not slip past. */
     static const char *const kCdcOnlyWifi[] = {"WIFI_SCAN", "WIFI_PING", "WIFI_UP", "WIFI_DOWN"};
     for (const char *verb : kCdcOnlyWifi) {
         const size_t n = strlen(verb);
@@ -3873,18 +3893,4 @@ void hil_control_companion_handle(const char *command, char *reply, size_t capac
     companionReplyTask.store(nullptr);
     companionReplyBuffer = nullptr;
     if (!handled || !reply[0]) snprintf(reply, capacity, "ERR unsupported_companion_command\r\n");
-}
-
-/* The browser twin mirrors touch and pads to whoever asked, so it is a USB
- * host's to start: BLE peers get no TWIN verbs. The motion stream goes out on
- * USB MIDI only, so a BLE peer has nothing to keep alive. */
-static void ble_companion_handle(const char *command, char *reply, size_t capacity) {
-    if (strncmp(command, "TWIN", 4) == 0 || strncmp(command, "MOTION ", 7) == 0) {
-        snprintf(reply, capacity, "ERR twin_usb_only\r\n"); return;
-    }
-    hil_control_companion_handle(command, reply, capacity);
-}
-
-void hil_control_ble_poll(void) {
-    crosspad::bleCompanionPoll(ble_companion_handle);
 }

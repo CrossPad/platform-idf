@@ -5,6 +5,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "docs" / "manual"))
 import build as mb  # noqa: E402
 
 
+def manual(tmp, monkeypatch, **chapters):
+    """A manual of its own in tmp: the same chapters, by name, in Polish and in English."""
+    (tmp / "style.css").write_text("body{}", encoding="utf-8")
+    (tmp / "img").mkdir()
+    (tmp / "img" / "home.png").write_bytes(b"")
+    en = tmp / "chapters" / "en"
+    en.mkdir(parents=True)
+    for name, text in chapters.items():
+        for d in (en.parent, en):
+            (d / f"{name}.html").write_text(text, encoding="utf-8")
+    monkeypatch.setattr(mb, "ROOT", tmp)
+    monkeypatch.setattr(mb, "CHAPTERS", en.parent)
+    return en
+
+
 def spec(tmp, name="en"):
     return {"dir": tmp / "chapters" / name, "toc_label": "Contents", "html_lang": "en",
             "title": "t", "html": "x.full.html", "pdf": "x.pdf"}
@@ -28,39 +43,38 @@ def test_polish_defaults_are_what_they_were():
     assert mb.LANGS["en"]["pdf"] == "CrossPad-instructions.pdf"
 
 
-def test_assemble_rewrites_image_paths_at_the_depth_of_the_language(tmp_path, monkeypatch):
-    (tmp_path / "style.css").write_text("body{}", encoding="utf-8")
-    deep = tmp_path / "chapters" / "en"
-    deep.mkdir(parents=True)
-    (deep / "02-x.html").write_text('<h1 id="x">X</h1><img src="img/home.png">', encoding="utf-8")
-    monkeypatch.setattr(mb, "ROOT", tmp_path)
+def test_assemble_points_the_pictures_out_of_the_build_folder(tmp_path, monkeypatch):
+    manual(tmp_path, monkeypatch, x='<h1 id="x">X</h1><img src="img/home.png">')
     doc, count = mb.assemble(spec(tmp_path))
     assert count == 1
-    assert '../../img/home.png' in doc          # chapters/en is one level deeper
+    assert 'src="../img/home.png"' in doc       # every language is printed from build/
     assert '<html lang="en">' in doc
 
 
-def test_a_link_into_an_untranslated_chapter_fails_the_language(tmp_path, monkeypatch):
-    # This is what keeps a partial edition honest: an href to a chapter that is
-    # not there yet is an error, not a page that prints half-broken.
-    (tmp_path / "style.css").write_text("body{}", encoding="utf-8")
-    d = tmp_path / "chapters" / "en"
-    d.mkdir(parents=True)
-    (d / "02-x.html").write_text('<h1 id="x">X</h1><a href="#obsluga">Handling</a>', encoding="utf-8")
-    monkeypatch.setattr(mb, "ROOT", tmp_path)
+def stopped(tmp_path):
     try:
         mb.assemble(spec(tmp_path))
     except SystemExit as e:
-        assert "obsluga" in str(e)
-    else:
-        raise AssertionError("a broken link should stop the build")
+        return str(e)
+    raise AssertionError("this should stop the build")
 
 
-def test_the_translated_english_example_builds():
-    # The example shipped in this repo must actually assemble: three chapters,
-    # and no link pointing at a chapter that does not exist yet.
+def test_a_broken_link_or_a_missing_picture_stops_the_build(tmp_path, monkeypatch):
+    en = manual(tmp_path, monkeypatch, x='<h1 id="x">X</h1><a href="#nowhere">Handling</a>')
+    assert stopped(tmp_path) == "broken links: nowhere"
+    (en / "x.html").write_text('<h1 id="x">X</h1><img src="img/gone.png">', encoding="utf-8")
+    assert stopped(tmp_path) == "missing pictures: img/gone.png"
+
+
+def test_a_chapter_without_a_translation_stops_the_language(tmp_path, monkeypatch):
+    en = manual(tmp_path, monkeypatch, a='<h1 id="a">A</h1>', b='<h1 id="b">B</h1>')
+    (en / "b.html").unlink()
+    assert stopped(tmp_path) == "no en version of: b.html"
+
+
+def test_the_english_edition_builds_whole():
     doc, count = mb.assemble(mb.LANGS["en"])
-    assert count == 3
+    assert count == len(list(mb.CHAPTERS.glob("*.html")))
     assert "Welcome to CrossPad" in doc
 
 
@@ -83,13 +97,9 @@ def test_the_browser_is_found_on_the_machine_it_runs_on():
                           which=lambda n: None) is None                       # nothing found
 
 
-def test_the_polish_original_still_builds_exactly_as_it_did():
-    # CI builds this language, so the refactor has to leave it alone. Beyond the
-    # unit expectations below, the branch was checked by running the old and the
-    # new build.py over the same tree and comparing the generated page byte for
-    # byte: identical (109 452 bytes both).
+def test_the_polish_original_builds_whole():
     doc, count = mb.assemble(mb.LANGS["pl"])
-    assert count == 25                                  # cover + contents + 23 chapters
+    assert count == len(list(mb.CHAPTERS.glob("*.html"))) > 20
     assert '<html lang="pl">' in doc
     assert "<h1>Spis treści</h1>" in doc                # the generated contents label
     assert "crosspad-instrukcja" not in doc             # names live in build.py, not the page
