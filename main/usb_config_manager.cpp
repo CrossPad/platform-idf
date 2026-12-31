@@ -66,22 +66,26 @@ extern "C" void tinyusb_cdc_line_state_changed_callback(int itf, cdcacm_event_t 
  * write it: the Settings dropdown saves for itself, but the CDC command and
  * the SysEx one did not, so a host that switched a board to CDC lost it at the
  * next reboot — with USB Audio the default, that put the board back somewhere
- * the host tools cannot reach. Written only on a real change, so the boot-time
- * re-apply is not an NVS write per power cycle. Only a switch that succeeded
- * is written: the recovery fallback below is not a choice anyone made, and
- * persisting it turned one failed audio start into a board that never tried
- * audio again. */
+ * the host tools cannot reach. Saved only on a real change, so the boot-time
+ * re-apply is not an NVS write per power cycle, and written at once: a reset
+ * in the queue's 5 s of quiet did the same. (The Settings dropdown has set and
+ * queued the value itself by the time it gets here.) Only a switch that
+ * succeeded is written: the recovery fallback below is not a choice anyone
+ * made, and persisting it turned one failed audio start into a board that
+ * never tried audio again. */
 static void persist_mode(usb_mode_t mode)
 {
     auto* settings = crosspad::CrosspadSettings::getInstance();
     if (!settings) return;
     const bool audio = (mode == USB_MODE_AUDIO);
-    if (settings->usbAudioEnabled == audio) return;
-    settings->usbAudioEnabled = audio;
-    /* The one key, as CrosspadSettings::saveTo() names it -- not saveTo()
-     * itself, which rewrites every setting (~140 open/set/commit) for ~100 ms
-     * in the task that parses the pads. */
-    NvsSettingsStore::getInstance().saveBool("cfg_audio", "usb_audio", audio);
+    if (settings->usbAudioEnabled != audio) {
+        settings->usbAudioEnabled = audio;
+        /* The one key, as CrosspadSettings::saveTo() names it -- not saveTo()
+         * itself, which rewrites every setting (~140 open/set/commit) for ~100 ms
+         * in the task that parses the pads. */
+        NvsSettingsStore::getInstance().saveBool("cfg_audio", "usb_audio", audio);
+    }
+    NvsSettingsStore::queueWriteNow("cfg_audio", "usb_audio");
 }
 
 static esp_err_t install_cdc_acm(void)

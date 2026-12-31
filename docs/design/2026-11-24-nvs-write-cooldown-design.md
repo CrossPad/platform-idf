@@ -69,6 +69,7 @@ The rules, as the tests state them:
 | A value equal to what the queue holds is not a change and costs nothing. | That is an untouched `saveTo()`: ~90 keys, zero writes. |
 | A changed value waits `kQuietUs` (5 s) after the **last** change to that key. | A whole drag — 40 steps, say — is one write, of the value it ended on. |
 | …but never longer than `kMaxAgeUs` (120 s) after it first went pending. | A fader that never stops is still answered; a value is not held hostage by its own cooldown. |
+| …unless the caller hurries it (`hurry()`, `NvsSettingsStore::queueWriteNow()`): then that one key is due at once. | A choice made once is not a gesture. The USB profile uses it: a reset within 5 s of a switch to CDC brought the board up in the audio profile, with no port for the host tools. |
 | A read answers the queued value, not what was last on flash. | A host that moves a fader and reads its own map back must see what it asked for, or a control loop doubles the traffic. An i16 key read as u8 does *not* get answered from the queue, because that pair is a type mismatch on flash too. |
 | A flush is one `nvs_open`/`commit` per namespace, not per key. | The settings blob spans ~15 namespaces; this is what turns 90 commits into a handful. |
 | A key edited during its own write stays pending and is written again. | The 5 s spell is not a promise that no one touches it again. |
