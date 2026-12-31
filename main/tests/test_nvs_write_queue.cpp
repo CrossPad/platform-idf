@@ -639,3 +639,58 @@ TEST_CASE("held values stay off flash, whatever asks for the write, until the ho
     REQUIRE(nvs.last("kit")->value == 7);
     REQUIRE(qq.q().pending() == 0);
 }
+
+TEST_CASE("a hurried value is due at once, and takes nothing else to flash with it")
+{
+    FakeNvs nvs;
+    QueueOn qq(nvs, 8);
+    g_now = 1'000'000;                                // younger than the spell itself, as at a boot
+    REQUIRE(qq.q().put("cfg_audio", "vol", NvsKind::U8, 40));
+    REQUIRE(qq.q().put("cfg_audio", "usb_audio", NvsKind::Bool, 1));
+
+    REQUIRE(qq.q().hurry("cfg_audio", "usb_audio"));
+    REQUIRE(qq.q().hasDue());
+    REQUIRE(qq.q().nextDueInUs() == 0);
+    REQUIRE(qq.q().flushDue() == 1);
+    REQUIRE(nvs.last("usb_audio")->value == 1);
+    REQUIRE(nvs.count("vol") == 0);
+    REQUIRE(qq.q().pending() == 1);
+    REQUIRE_FALSE(qq.q().hasDue());
+
+    // On flash or never seen: nothing to hurry.
+    REQUIRE_FALSE(qq.q().hurry("cfg_audio", "usb_audio"));
+    REQUIRE_FALSE(qq.q().hurry("cfg_audio", "nobody"));
+    REQUIRE_FALSE(qq.q().hasDue());
+
+    // One value was hurried, not the key: its next change waits like any other.
+    REQUIRE(qq.q().put("cfg_audio", "usb_audio", NvsKind::Bool, 0));
+    REQUIRE_FALSE(qq.q().hasDue());
+}
+
+TEST_CASE("a hurried value that did not reach flash is still due")
+{
+    FakeNvs nvs;
+    QueueOn qq(nvs, 8);
+    g_now = 1'000'000;
+    REQUIRE(qq.q().put("cfg_audio", "usb_audio", NvsKind::Bool, 1));
+
+    SECTION("the flash refused it")
+    {
+        nvs.fail = {"usb_audio"};
+        REQUIRE(qq.q().hurry("cfg_audio", "usb_audio"));
+        REQUIRE(qq.q().flushDue() == 0);
+        nvs.fail.clear();
+    }
+    SECTION("writes are held: a trial boot keeps its hurried values off flash too")
+    {
+        qq.q().hold(true);
+        REQUIRE(qq.q().hurry("cfg_audio", "usb_audio"));
+        REQUIRE_FALSE(qq.q().hasDue());
+        REQUIRE(qq.q().flushDue() == 0);
+        qq.q().hold(false);
+    }
+    REQUIRE(qq.q().hasDue());
+    REQUIRE(qq.q().flushDue() == 1);
+    REQUIRE(nvs.last("usb_audio")->value == 1);
+    REQUIRE(qq.q().pending() == 0);
+}
