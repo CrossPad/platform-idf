@@ -1,20 +1,39 @@
 <section class="chapter">
-<h1 id="problemy">Rozwiązywanie problemów</h1>
+<h1 id="problemy">Gdy coś nie działa</h1>
 <table>
-<tr><th style="width:34%">Objaw</th><th>Co zrobić</th></tr>
-<tr><td>CrossPad nie włącza się</td><td>Podłącz ładowarkę do <b>głównego</b> gniazda USB (górna krawędź) na kilka minut, potem przytrzymaj przycisk zasilania 1,5 s. Po wyłączeniu na baterii (tryb transportowy) wystarczy też podłączyć ładowarkę albo przytrzymać przycisk ok. 1 s.</td></tr>
-<tr><td>Pady nie grają po starcie</td><td>Żaden kit nie jest wczytany. Otwórz Sampler (pad 1) albo Kits (pad 13) i wczytaj kit.</td></tr>
-<tr><td>Komunikat <span class="lbl">Card not readable: format it as FAT32</span></td><td>Karta jest w gnieździe, ale CrossPad nie może jej odczytać. Najczęściej to nowa karta 64 GB lub większa z systemem exFAT: skopiuj z niej swoje pliki, sformatuj ją w komputerze jako FAT32 i wgraj pliki z powrotem. Jeśli karta jest już w FAT32, wyjmij ją i włóż ponownie do końca.</td></tr>
-<tr><td>Przeglądarka kitów jest pusta (<i>nothing here</i>)</td><td>Sprawdź, czy karta microSD jest w gnieździe i czy ma folder <span class="lbl">crosspad</span> z kitami. Włóż kartę i uruchom CrossPada ponownie.</td></tr>
-<tr><td>Nowego kitu nie ma w przeglądarce</td><td>Sprawdź, czy leży we właściwym folderze (<span class="lbl">/crosspad/kits</span>, <span class="lbl">/crosspad/drums</span>, <span class="lbl">/crosspad/slicer</span>) i ma <span class="lbl">kit.json</span>, potem uruchom CrossPada ponownie.</td></tr>
-<tr><td>Nic nie słychać</td><td>Szuflada szybkich ustawień: suwaki <span class="lbl">Speakers</span> i <span class="lbl">Phones</span>, przełącznik <span class="lbl">Speaker</span>. Mixer › <span class="lbl">OUT</span>: czy wyjście nie jest wyciszone (<span class="lbl">M</span>). Mixer › <span class="lbl">SOURCES</span>: czy Sampler nie jest wyciszony.</td></tr>
-<tr><td>Pisk albo sprzężenie</td><td>Mikrofony słyszą głośniki. Wyłącz głośniki albo w Mikserze zdejmij wysłanie Mic na Out 1/2 (<span class="lbl">MON</span>, <span class="lbl">ROUTE</span>).</td></tr>
-<tr><td>Komputer nic nie nagrywa z CrossPada</td><td>Tryb USB musi być <b>MIDI + Audio</b>. W Mikserze w <span class="lbl">ROUTE</span> wyślij źródło do kolumny <b>USB</b> (po <span class="lbl">RESET</span> nic tam nie idzie). W programie wybierz wejście „Crosspad Audio”.</td></tr>
-<tr><td>Za cicho w komputerze</td><td>Settings › USB › <span class="lbl">DAW Output dB</span> albo wysyłki USB w <span class="lbl">ROUTE</span>.</td></tr>
-<tr><td>Wejście liniowe milczy</td><td>Sprawdź parę wejść w Mikserze (<span class="lbl">PAIR …</span>): wejście spoza pary jest opisane „not in pair”.</td></tr>
-<tr><td>Na ekranie pyta „USB serial mode?”</td><td>Komputer prosi o tryb szeregowy (np. narzędzie do aktualizacji). <span class="lbl">Allow</span> tylko przy własnym komputerze, w innym wypadku <span class="lbl">Deny</span>.</td></tr>
-<tr><td>Pole BPM nie daje się zmienić</td><td>Tempo podaje zegar MIDI z komputera. Zatrzymaj zegar w programie albo poczekaj sekundę po jego zatrzymaniu.</td></tr>
-<tr><td>Wi-Fi się nie włącza przy wczytanym kicie</td><td>Kit zajmuje pamięć potrzebną dla Wi-Fi. CrossPad zaproponuje restart do trybu sieciowego; po skończonej pracy z siecią uruchom go normalnie.</td></tr>
-<tr><td>Po aktualizacji jest stara wersja</td><td>Nowa wersja nie potwierdziła startu i CrossPad wrócił do poprzedniego slotu. Otwórz MODE → pad 8 „More”, przytrzymaj kafelek tej wersji (ma dopisek <span class="lbl">did not start</span>) i wybierz <span class="lbl">Try this slot again</span>.</td></tr>
+<tr><th style="width:34%">Co się dzieje</th><th>Co zrobić</th></tr>
+<tr><td colspan="2"><b>Zasilanie</b></td></tr>
+<tr><td>CrossPad się nie włącza</td><td>Podłącz ładowarkę do <b>głównego</b> gniazda USB na kilka minut, potem przytrzymaj przycisk 1,5 s (<a href="#zasilanie">włączanie</a>).</td></tr>
+<tr><td>Przy włączaniu dioda mruga trzy razy i nic więcej</td><td>Bateria jest prawie pusta. Podłącz ładowarkę.</td></tr>
+<tr><td colspan="2"><b>Dźwięk</b></td></tr>
+<tr><td>Nic nie słychać</td><td>Przejdź <a href="#cisza">dziewięć sprawdzeń</a> na następnej stronie.</td></tr>
+<tr><td>Pisk</td><td>Od razu ścisz głośniki. Mikrofony je słyszą, a rada jest w rozdziale <a href="#route">Mixer</a>.</td></tr>
+<tr><td>Wejście liniowe milczy</td><td>W Mixerze sprawdź, czy należy do <a href="#para">pary wejść</a>.</td></tr>
+<tr><td colspan="2"><b>Karta i kity</b></td></tr>
+<tr><td>Napis <span class="lbl">Card not readable: format it as FAT32</span></td><td>CrossPad widzi kartę, ale nie umie jej odczytać. Zwykle to nowa karta 64 GB lub większa. Skopiuj z niej swoje pliki, sformatuj ją w komputerze jako <a href="#karta">FAT32</a> i wgraj pliki z powrotem. Jeśli ma już ten format, wyjmij ją i włóż do końca.</td></tr>
+<tr><td>Lista kitów jest pusta (<i>nothing here</i>)</td><td>Sprawdź, czy karta jest w gnieździe, ma format <a href="#karta">FAT32</a> i folder <span class="lbl">crosspad</span> z kitami. Potem uruchom CrossPada ponownie.</td></tr>
+<tr><td>Nowego kitu nie ma na liście</td><td>Sprawdź, czy leży we <a href="#pliki">właściwym folderze</a> i ma w środku plik <span class="lbl">kit.json</span>. Potem uruchom CrossPada ponownie.</td></tr>
+<tr><td colspan="2"><b>Komputer i MIDI</b></td></tr>
+<tr><td>Komputer nie widzi karty dźwiękowej</td><td>Ustaw tryb USB <a href="#komputer">MIDI + Audio</a> i użyj głównego gniazda.</td></tr>
+<tr><td>Komputer nagrywa ciszę</td><td>Podnieś źródło w kolumnie USB w <a href="#route">ROUTE</a>. Dalej jak w punkcie 9 <a href="#cisza">niżej</a>.</td></tr>
+<tr><td>Tempa nie da się zmienić</td><td>Podaje je komputer albo inne urządzenie. Zatrzymaj tam odtwarzanie i odczekaj chwilę albo ustaw <span class="lbl">Clock Source</span> na <span class="lbl">Internal</span> (<a href="#zegar">zegar MIDI</a>).</td></tr>
+<tr><td colspan="2"><b>Wi-Fi i aktualizacje</b></td></tr>
+<tr><td>Wi-Fi chce ponownego uruchomienia</td><td>To normalne: brakuje pamięci, zwykle przez wczytany kit (<a href="#wifi">co zrobić</a>).</td></tr>
+<tr><td>Po aktualizacji działa stara wersja</td><td>Nowa się nie uruchomiła. Spróbuj jeszcze raz w <a href="#more">More</a>.</td></tr>
 </table>
+<div class="page"></div>
+<h2 id="cisza">Nic nie słychać: sprawdź po kolei</h2>
+<p>Od najczęstszej przyczyny. Po każdym punkcie uderz w pad.</p>
+<ol class="steps">
+  <li><b>Czy jest kit?</b> Na mapie MODE uderz pad 1. Jeśli zamiast Samplera otworzy się lista kitów, żaden nie jest wczytany: wybierz kit i naciśnij <span class="lbl">LOAD</span>.</li>
+  <li><b>Głośność.</b> Przesuń palcem od górnej krawędzi w dół i podnieś <span class="lbl">Speakers</span> albo <span class="lbl">Phones</span>.</li>
+  <li><b>Głośniki.</b> W tym samym miejscu włącz <span class="lbl">Speaker</span>. W ustawieniach to <span class="lbl">Speakers (auto on play)</span> na stronie Audio.</li>
+  <li><b>Słuchawki.</b> Mają być w gnieździe <b>LINE OUT 1/2</b>. Sąsiednie LINE OUT 3/4 ma osobną głośność, <span class="lbl">Line out</span>.</li>
+  <li><b>Wyciszenie i solo.</b> W Mixerze (pad 11) przejdź zakładki <span class="lbl">IN</span>, <span class="lbl">SOURCES</span> i <span class="lbl">OUT</span>. Nigdzie nie powinno świecić <span class="lbl">M</span> ani <span class="lbl">S</span>, a suwaki nie mogą leżeć na dole.</li>
+  <li><b>Droga dźwięku.</b> W zakładce <span class="lbl">ROUTE</span> wiersz Sampler nie może mieć „off” w kolumnie Phones 1/2.</li>
+  <li><b>Preset Mixera.</b> Ktoś wczytał inny? W zakładce <span class="lbl">PRESETS</span> naciśnij <span class="lbl">UNDO</span> albo wczytaj <span class="lbl">BEATS</span>.</li>
+  <li><b>Milczy jeden pad?</b> Podnieś go w <a href="#padmix">Pad Mix</a>. Pad bez żadnego pliku też milczy.</li>
+  <li><b>Uruchom CrossPada ponownie.</b> To cofa źródło nagrywania wybrane w aplikacji DAW i ustawienia <i>Routing</i>, które omijają Mixer. Przycisk <span class="lbl">USB audio</span> zostaje tak, jak był.</li>
+</ol>
+<p>Nie ma tu Twojego problemu? Więcej odpowiedzi jest na crosspad.app/docs.</p>
 </section>
