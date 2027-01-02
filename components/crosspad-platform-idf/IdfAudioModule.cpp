@@ -4,6 +4,7 @@
 
 #include "crosspad_s3.h"   // first: after the headers below, esp_lcd's I2C declarations conflict
 #include "IdfAudioModule.hpp"
+#include "AppSoundBus.hpp"
 
 #include <crosspad-mixer/AudioMixerEngine.hpp>
 #include <crosspad/dsp/AudioKernels.hpp>
@@ -514,6 +515,7 @@ void IdfAudioModule::setupBoardFix(uint32_t rate) {
     fix.band[0] = EqBand{EqKind::HighShelf, 13926.0f, 1.65f, 0.46f};
     codec1Fix_.set(fix);
     codec1FixDb_ = fix.band[0].gainDb;
+    codec1Headroom_ = boardFixHeadroom(1);
 }
 
 float IdfAudioModule::boardFixHeadroom(uint8_t out) const {
@@ -537,14 +539,18 @@ void IdfAudioModule::processMixer() {
     float* outBuses[NUM_OUTPUTS];
     for (uint8_t s = 0; s < NUM_OUTPUTS; ++s) outBuses[s] = mixerBus_[s].data();
     mixer_->render(outBuses, NUM_OUTPUTS, frames);
-    bool appMixed = false;
+    AppSoundBus app;
+    app.begin(appBus_.data(), frames);
     for (auto& slot : appNodes_) {
-        IAudioNode* n = slot.load(std::memory_order_acquire);
-        if (n && n->enabled() && n->isGenerator()) {
-            n->mix(mixerBus_[0].data(), frames);
-            appMixed = true;
-        }
+        if (IAudioNode* n = slot.load(std::memory_order_acquire)) app.render(*n);
     }
+    /* The jacks' and the speakers' levels are the codecs' (IOutputLevels);
+     * the capture bus has only its fader. Codec 1's shelf comes after this
+     * and after the mixer's limiter, so the app leaves it the same room. */
+    app.addTo(mixerBus_[0].data(), 1.0f);
+    app.addTo(mixerBus_[1].data(), codec1Headroom_);
+    if (!mixer_->isOutputMuted(AudioMixerEngine::OutputId{CAPTURE_BUS}))
+        app.addTo(mixerBus_[CAPTURE_BUS].data(), mixer_->getOutputVolume(AudioMixerEngine::OutputId{CAPTURE_BUS}));
     const uint32_t cMixOnly = prof ? cyc() : 0;
     /* The pads alone, as they are mixed: a bounce and a PADS take record this,
      * not the USB rec bus, which the Mixer can send the mics and the song to.
@@ -560,6 +566,7 @@ void IdfAudioModule::processMixer() {
 #if CROSSPAD_HAS_SONG_ENGINE
         crosspad::song_engine_rt_capture(padsTap_.data(), frames);
 #endif
+        app.addTo(padsTap_.data(), 1.0f);   // after the bounce, which is the pads alone
         sample_tools_rt_bus(padsTap_.data(), frames);
     }
     const uint32_t cMix = prof ? cyc() : 0;
@@ -625,7 +632,7 @@ void IdfAudioModule::processMixer() {
     /* The mixer meters its own render; an app's node joined the bus after
      * it. Without this the meter -- and the speaker amp gate it drives --
      * never saw the app's sound, and the speakers stayed off. */
-    if (appMixed) {
+    if (app.sounds()) {
         const float* bus = mixerBus_[0].data();
         for (uint32_t i = 0; i < frames; ++i) {
             pl = std::max(pl, std::fabs(bus[i * 2]));

@@ -248,6 +248,18 @@ if(NOT MSVC)
     target_link_options(bit_rev_swaps_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
+# An app's own sound added to every bus (AppSoundBus.hpp).
+add_executable(app_sound_bus_tests test_app_sound_bus.cpp
+    ${MAIN_DIR}/../components/crosspad-core/src/dsp/AudioKernels.cpp)
+target_include_directories(app_sound_bus_tests PRIVATE
+    ${MAIN_DIR}/../components/crosspad-platform-idf/include
+    ${MAIN_DIR}/../components/crosspad-core/include)
+target_link_libraries(app_sound_bus_tests PRIVATE Catch2::Catch2WithMain)
+if(NOT MSVC)
+    target_compile_options(app_sound_bus_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(app_sound_bus_tests PRIVATE -fsanitize=address,undefined)
+endif()
+
 # Who runs after a reset, the launcher or a slot (components/boot_handover):
 # its decisions and the order of its writes, against a model of the stock
 # bootloader and with the power cut after every write.
@@ -552,6 +564,7 @@ catch_discover_tests(battery_limits_tests)
 catch_discover_tests(switch_settings_tests)
 catch_discover_tests(fw_dl_progress_tests)
 catch_discover_tests(bit_rev_swaps_tests)
+catch_discover_tests(app_sound_bus_tests)
 catch_discover_tests(boot_handover_tests)
 catch_discover_tests(fw_dl_cancel_tests)
 catch_discover_tests(fw_switch_plan_tests)

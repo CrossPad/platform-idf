@@ -723,3 +723,12 @@ everything the board plays on both outputs, inputs off; SAMPLING puts the
 computer in the phones and the click off. `MIX_PRESET [LOAD n|SAVE n name|UNDO]`
 over CDC.
 
+## An app's own sound
+
+An app that makes its sound in a node of its own (`getAudioModule().addNode()`:
+ACID, Beat Flow, DOOM, GRAIN, Pong, REPS) is no mixer channel. The render calls
+each node once a block into a buffer of its own and adds that to both codecs'
+buses, the USB capture bus (at that bus's fader) and the Recorder's PADS take
+(`AppSoundBus.hpp`; host test `main/tests/test_app_sound_bus.cpp`). Codec 1
+gets it at `boardFixHeadroom(1)`, because its shelf comes after the mixer's
+limiter. A song's bounce stays the pads alone.
