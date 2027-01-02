@@ -115,6 +115,15 @@ extern "C" const char *usb_host_seen_name(usb_host_seen_t seen)
     return seen == USB_HOST_SEEN_MACOS ? "macOS" : seen == USB_HOST_SEEN_LINUX ? "Linux" : "none";
 }
 
+/* For the sound panel (SoundPanelPort.cpp). iOS asks as macOS does, Android
+ * and Windows as Linux. */
+extern "C" bool sound_panel_host_mounted(void) { return tud_mounted(); }
+extern "C" const char *sound_panel_host_kind(void)
+{
+    const usb_host_seen_t seen = usb_host_profile_detected();
+    return seen == USB_HOST_SEEN_MACOS ? "Mac / iPhone" : seen == USB_HOST_SEEN_LINUX ? "PC / Android" : "";
+}
+
 extern "C" uint32_t usb_host_enum_trace(uint32_t first, uint32_t max, char *out, size_t len)
 {
     const uint32_t count = s_traceCount;

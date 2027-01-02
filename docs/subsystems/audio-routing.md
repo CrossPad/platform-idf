@@ -732,3 +732,27 @@ buses, the USB capture bus (at that bus's fader) and the Recorder's PADS take
 (`AppSoundBus.hpp`; host test `main/tests/test_app_sound_bus.cpp`). Codec 1
 gets it at `boardFixHeadroom(1)`, because its shelf comes after the mixer's
 limiter. A song's bounce stays the pads alone.
+
+## The sound panel (the drawer's SOUND, USB and REC)
+
+The quick-settings drawer has three tabs where the platform sets
+`PlatformServices::soundPanel` (core `ISoundPanel`, here `SoundPanelPort.cpp`);
+without one it is the single page it was. It comes down in every app, from the
+screen's own edge in a kit without a top bar.
+
+- **SOUND**: the outputs' levels, the speakers' switch, pads and screen.
+- **USB**: what the host gets (App, Mic, Line, any of them together), the level
+  of it, the level of what the host plays, and the card as a USB drive (asks
+  twice, restarts). The sends are the mixer's routes to the USB bus.
+- **REC**: a take of App, Mic, Line and PC onto the card. `RecInput::Mix` is a
+  sum of its own beside the mixer, so the desk is not touched and what the host
+  hears does not change. *Start on sound* waits for -40 dB in the render, so the
+  attack is in the take. Files are named after the kit (`beatflow_001.wav`).
+
+A take goes on with the drawer shut: a red time at the top right says so, and
+the drawer then opens on REC. Takes are listed there: play, rename, delete (on
+the second tap). A restart closes an open take first, within 1.5 s. Nothing in
+the panel waits for the card or for the render.
+
+Host tests: crosspad-gui `tests/test_sound_panel.cpp` (`CROSSPAD_SHOTS=<dir>`
+writes the pages as PNG), core `tests/test_SampleToolsEngine.cpp`.

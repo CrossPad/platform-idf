@@ -15,6 +15,7 @@
 
 #include "InputMonitorPort.hpp"
 #include "InputPairPort.hpp"
+#include "SoundPanelPort.hpp"
 
 #include <crosspad-mixer/AudioMixerEngine.hpp>
 #include "crosspad/audio/IInputMonitor.hpp"
@@ -51,9 +52,10 @@ bool sent_anywhere(uint8_t ch)
 
 uint32_t poll(void*)
 {
+    sound_panel_poll();
     for (uint8_t c = 0; c < 2; ++c) {
         const int src = input_pairs_source_on(c);
-        const bool want = src >= 0 && sent_anywhere(s_ch[src]);
+        const bool want = src >= 0 && (sent_anywhere(s_ch[src]) || sound_panel_wants_input(src));
         if (want == s_wants[c].load()) continue;
         /* The ADC moves first and the render reads after; on the way out the
          * render stops first. */

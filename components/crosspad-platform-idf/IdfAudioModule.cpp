@@ -5,6 +5,7 @@
 #include "crosspad_s3.h"   // first: after the headers below, esp_lcd's I2C declarations conflict
 #include "IdfAudioModule.hpp"
 #include "AppSoundBus.hpp"
+#include "SoundPanelPort.hpp"
 
 #include <crosspad-mixer/AudioMixerEngine.hpp>
 #include <crosspad/dsp/AudioKernels.hpp>
@@ -549,7 +550,7 @@ void IdfAudioModule::processMixer() {
      * and after the mixer's limiter, so the app leaves it the same room. */
     app.addTo(mixerBus_[0].data(), 1.0f);
     app.addTo(mixerBus_[1].data(), codec1Headroom_);
-    if (!mixer_->isOutputMuted(AudioMixerEngine::OutputId{CAPTURE_BUS}))
+    if (sound_panel_app_to_host() && !mixer_->isOutputMuted(AudioMixerEngine::OutputId{CAPTURE_BUS}))
         app.addTo(mixerBus_[CAPTURE_BUS].data(), mixer_->getOutputVolume(AudioMixerEngine::OutputId{CAPTURE_BUS}));
     const uint32_t cMixOnly = prof ? cyc() : 0;
     /* The pads alone, as they are mixed: a bounce and a PADS take record this,
@@ -566,8 +567,10 @@ void IdfAudioModule::processMixer() {
 #if CROSSPAD_HAS_SONG_ENGINE
         crosspad::song_engine_rt_capture(padsTap_.data(), frames);
 #endif
-        app.addTo(padsTap_.data(), 1.0f);   // after the bounce, which is the pads alone
-        sample_tools_rt_bus(padsTap_.data(), frames);
+        bool toTake = true;                  // after the bounce, which is the pads alone
+        if (sound_panel_rt_wants_mix()) toTake = sound_panel_rt_mix(*mixer_, app, padsTap_.data(), frames);
+        else                            app.addTo(padsTap_.data(), 1.0f);
+        if (toTake) sample_tools_rt_bus(padsTap_.data(), frames);
     }
     const uint32_t cMix = prof ? cyc() : 0;
 

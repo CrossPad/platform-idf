@@ -9,6 +9,7 @@
 // (InputMonitorPort.cpp counts an FX send as a send).
 
 #include "FxBusPort.hpp"
+#include "SoundPanelPort.hpp"
 #include "IdfAudioModule.hpp"
 #include "usb_audio_port.h"
 
@@ -72,8 +73,10 @@ public:
     {
         if ((int)o >= kOutputs) return;
         ret_[(int)o] = on;
-        if (attached_) s_mixer->setFxReturn(kOut[(int)o], on ? 1.0f : 0.0f);
+        if (attached_) applyReturn((int)o);
     }
+
+    void usbChanged() { if (attached_) applyReturn((int)FxOutput::Usb); }
 
     bool returnOn(FxOutput o) const override { return (int)o < kOutputs && ret_[(int)o]; }
 
@@ -128,13 +131,21 @@ public:
 private:
     static int idx(FxSource s) { return (int)s < kSources ? (int)s : -1; }
 
+    /* The USB bus gets the processor only while the app goes to the host at
+     * all (the sound panel's USB page). */
+    void applyReturn(int o)
+    {
+        const bool on = ret_[o] && (o != (int)FxOutput::Usb || sound_panel_app_to_host());
+        s_mixer->setFxReturn(kOut[o], on ? 1.0f : 0.0f);
+    }
+
     /* Sends, returns and the pair, as asked; only while attached. */
     void apply()
     {
         for (int i = 0; i < kSources; ++i) {
             if (s_ch[i] != kMixerInvalidChannelId) s_mixer->setFxSend(s_ch[i], send_[i].load());
         }
-        for (int o = 0; o < kOutputs; ++o) s_mixer->setFxReturn(kOut[o], ret_[o] ? 1.0f : 0.0f);
+        for (int o = 0; o < kOutputs; ++o) applyReturn(o);
         s_mixer->setFxPreFader(pre_);
         const bool mic = send_[(int)FxSource::Mic].load() > 0.0f;
         const bool l12 = send_[(int)FxSource::Line12].load() > 0.0f;
@@ -162,5 +173,7 @@ void fx_bus_init(AudioMixerEngine& mixer, const uint8_t (&chIn)[kInputSources], 
     s_ch[(int)FxSource::Usb]    = chUsb;
     getPlatformServices().fxBus = &s_bus;
 }
+
+void fx_bus_usb_changed() { s_bus.usbChanged(); }
 
 } // namespace crosspad
