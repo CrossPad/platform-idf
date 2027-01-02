@@ -292,7 +292,7 @@ the card: there is no message for it.
 - **Order on the port.** The MIDI task sends files last, for at most 500 us a
   pass, as ready USB packets, and leaves 128 bytes of the FIFO free. The card is
   read by a task below everything that plays and draws.
-- It works only while the `TWIN` keepalive lasts. Its 50 kB are in PSRAM and go
+- It works only while the `TWIN` keepalive lasts. Its 62 kB are in PSRAM and go
   with it; at rest there is the MIDI FIFO (1 kB) and the names of the files open
   for writing (PSRAM).
 
@@ -338,7 +338,7 @@ one runs it answers `ERR TWIN_FW busy`.
 | Verb | Reply |
 |---|---|
 | `TWIN_HELLO` | `TWIN_HELLO proto=<n> src=<id> ver=<app version> caps=<list>` (above) |
-| `TWIN_STATE` | `TWIN_STATE tick=… app=… cfg=… hash=… geo=… ovl=… focus=… scroll=… lvl=… st=… ar=… sc=… host=… fwl=… song=… set=… ble=… imu=… ring=…`: the safety net (below) |
+| `TWIN_STATE` | `TWIN_STATE tick=… app=… cfg=… hash=… geo=… ovl=… focus=… ring=… scroll=… lvl=… st=… ar=… sc=… host=… fwl=… song=… set=… ble=… imu=…`: the safety net (below) |
 | `TWIN_SETTINGS <offset>` | `TWIN_SETTINGS <total> <offset> <text>`: the settings as NVS holds them, 400 bytes at a time |
 | `TWIN_INFO P` / `C` / `<i>` | Settings → Info's board-only rows: the platform, the STM32 firmware, then row i of n |
 | `TWIN_FW M` / `S 0` / `S 1` / `L <i>` | the Firmware app: mode, the two slots, row i of the card's library. `L 0` scans the card first, which takes up to 5 s |

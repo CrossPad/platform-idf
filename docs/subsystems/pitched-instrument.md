@@ -60,12 +60,12 @@ Design and the reasoning behind each choice:
 | Root-pitch detector (Hann, HPS, log-parabolic + DTFT refine) | core `dsp/PitchDetector.hpp` |
 | Band-limited rate conversion (OLA 4096, spectral 2× oversample, Hermite read-out) | core `dsp/FftResampler.hpp` |
 | Kit JSON (`engine`, `instrument`) | core `kit/KitInfo.hpp`, `src/kit/KitJsonParser.cpp` |
-| esp-dsp FFT adapter + factory | core `dsp/EspDspFft.hpp`, `dsp/FftFactory.hpp` (`createFft`/`currentFft`); the board's aligned-PSRAM `FftMemory` is a local in `PitchedKitPort.cpp` |
+| esp-dsp FFT adapter + factory | `components/crosspad-platform-idf/include/EspDspFft.hpp`, `EspDspFft.cpp`; core `dsp/FftFactory.hpp` (`createFft`/`currentFft`); the board's aligned-PSRAM `FftMemory` is a local in `PitchedKitPort.cpp` |
 | Kit → bank (WAV read, resample, root detect) | core `instrument/PitchedKitLoader.hpp` (`PitchedLoadEnv`, `pitchedBuildBank`) |
 | Bank swap: render gate, mutation window, old-bank verdict | core `instrument/PitchedInstrument.hpp` (`gateEnter`/`gateExit`, `beginMutation`/`endMutation`, `installBank`) |
 | Mixer channel "Pitched" — rt-max-µs timing wrapper only | `components/crosspad-platform-idf/include/PitchedSampleNode.hpp` (header-only), wired in `CrosspadPlatform.cpp` |
-| Board's half of the load: arena memory, `/sdcard` prefix, I2S rate, ESP_LOG, status for the CDC verbs | `components/crosspad-platform-idf/PitchedKitPort.{hpp,cpp}` |
-| Shared engine PSRAM arena (general PSRAM heap, every block on one list, 512 kB UI floor) | `components/crosspad-platform-idf/engine_arena.{hpp,cpp}` |
+| Board's half of the load: arena memory, `/sdcard` prefix, I2S rate, ESP_LOG, status for the CDC verbs | `components/crosspad-platform-idf/include/PitchedKitPort.hpp`, `PitchedKitPort.cpp` |
+| Shared engine PSRAM arena (general PSRAM heap, every block on one list, 512 kB UI floor) | `components/crosspad-platform-idf/include/engine_arena.hpp`, `engine_arena.cpp` |
 | Arena handoff between the engines (`kit_engines_stop()`, `kit_engines_idle()`) | `main/include/engine_handoff.h`, `main/audio/engine_handoff.cpp` |
 | Engine dispatch (which engine a pad hit and a kit load go to) | `components/crosspad-platform-idf/SamplerPlatformPort.cpp` (`platform_reloadPad`, `platform_reloadPads`, `onSamplePlaybackEvent`) |
 | CDC verbs `PITCHED_STATUS`, `PITCHED_BENCH`, `ARENA` | `main/sampler_verbs.cpp`; host `crosspad-hil` `knowledge/cdc.yaml`, `verbs.py`, `parsers.py` |
