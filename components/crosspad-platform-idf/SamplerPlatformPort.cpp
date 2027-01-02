@@ -83,6 +83,10 @@ extern "C" int marcel_engine_free_slots(void);
 extern bool smpl_stream_ply_ready(void);
 #endif
 
+/* Loading a kit and reading files run on the loader; the file is -O2 for the
+ * pitched node's inline mix(), compiled here too (PitchedKitPort.cpp). */
+#define CP_COLD __attribute__((cold))
+
 /* A pitched bank is built only on the kit_load worker. platform_reloadPad()
  * is also reached inline from the LVGL thread (pad editor) and the CDC main
  * task (SMPL_PITCH, 4 kB stack): there a build is 0.5-8 s of card reads and
@@ -91,7 +95,7 @@ extern bool smpl_stream_ply_ready(void);
  * marked modified and the worker is asked to reload it (the route
  * pitched_editor's rebuildBank() takes); false means the caller is the worker
  * and builds now. */
-static bool defer_pitched_build_to_worker(crosspad::KitInfo* kit)
+CP_COLD static bool defer_pitched_build_to_worker(crosspad::KitInfo* kit)
 {
     if (crosspad_sampler::kit_load_task_is_worker()) return false;
     kit->pads[0].dirty = true;
@@ -103,7 +107,7 @@ static bool defer_pitched_build_to_worker(crosspad::KitInfo* kit)
 // Queue every uncached layer of a freshly-loaded kit. The loader task is
 // long-lived, so "already running" is not a reason to skip the preload —
 // treating it as one left kits loaded over CDC with no waveforms at all.
-static void platform_topUpWaveformCache() {
+CP_COLD static void platform_topUpWaveformCache() {
     auto* mgr = crosspad::getKitManager();
     auto* kit = mgr ? mgr->getCurrentKit() : nullptr;
     if (!kit) return;
@@ -195,7 +199,7 @@ private:
 };
 
 
-static void platform_onKitLoadFinished(bool success) {
+CP_COLD static void platform_onKitLoadFinished(bool success) {
     /* The engine the kit ends up in. A kit load the native engine does not
      * already hold lands in the prebuilt one -- reload_pad_impl() starts it --
      * so whoever prefers the native engine has to ask for it here, once the
@@ -390,7 +394,7 @@ extern "C" void hil_preview_pad(unsigned char padIdx) {
 #endif
 }
 
-static bool platform_getSampleInfo(const char* path, crosspad_sampler::SampleInfo* outInfo) {
+CP_COLD static bool platform_getSampleInfo(const char* path, crosspad_sampler::SampleInfo* outInfo) {
     if (native_sampler_active()) {
         /* The native engine's own reader, which is the one that decides
          * whether the file is playable at all -- so the panel's length and
@@ -428,7 +432,7 @@ static bool platform_getSampleInfo(const char* path, crosspad_sampler::SampleInf
 
 /// The layout of the WAV open in @p f. Declared sizes are trusted: clamping
 /// them costs a seek to the end, which on FAT walks the file's cluster chain.
-static bool readWavLayout(FILE* f, crosspad::WavLayout& out) {
+CP_COLD static bool readWavLayout(FILE* f, crosspad::WavLayout& out) {
     return crosspad::wavReadLayout(f, out, /*clampToFile=*/false) && out.blockAlign != 0;
 }
 
@@ -446,7 +450,7 @@ struct PadFile {
     uint32_t    end = 0;       // 0 = to the end
 };
 
-static PadFile pad_file(const crosspad::KitInfo& kit, const crosspad::Pad& pad, uint8_t i) {
+CP_COLD static PadFile pad_file(const crosspad::KitInfo& kit, const crosspad::Pad& pad, uint8_t i) {
     PadFile f;
     f.path = crosspad::resolveKitSamplePath(kit.path, pad.samples[i].sample);
     f.start = pad.samples[i].start;
@@ -483,7 +487,7 @@ static PadFile pad_file(const crosspad::KitInfo& kit, const crosspad::Pad& pad, 
 /// SetLoopEnd()'s end for a pad that loops its whole sample.
 static constexpr uint32_t kLoopToEnd = 0xFFFFFFFFu;
 
-static bool reload_pad_impl(uint8_t padIdx, bool onlyIfIdle) {
+CP_COLD static bool reload_pad_impl(uint8_t padIdx, bool onlyIfIdle) {
     auto* kit = crosspad::getKitManager() ? crosspad::getKitManager()->getCurrentKit() : nullptr;
     if (!kit || padIdx >= KIT_PADS) return true;
     // An app has the engine (instrument_host.h): the kit is parsed and current,
@@ -652,7 +656,7 @@ static bool reload_pad_impl(uint8_t padIdx, bool onlyIfIdle) {
     return true;
 }
 #else
-static bool reload_pad_impl(uint8_t padIdx, bool onlyIfIdle) {
+CP_COLD static bool reload_pad_impl(uint8_t padIdx, bool onlyIfIdle) {
     (void)onlyIfIdle;   /* no voice of this engine is rebuilt under a load */
     auto* kit = crosspad::getKitManager() ? crosspad::getKitManager()->getCurrentKit() : nullptr;
     if (!kit || padIdx >= KIT_PADS) return true;
@@ -770,7 +774,7 @@ static bool platform_padPlayable(uint8_t padIdx) {
 
 // What a kit load cost the engine, for the load task's swap log. Cumulative
 // except the gate peak, which SamplePlayerAccess clears on every read.
-static void platform_engineLoadStats(crosspad_sampler::EngineLoadStats* out) {
+CP_COLD static void platform_engineLoadStats(crosspad_sampler::EngineLoadStats* out) {
 #if CONFIG_CROSSPAD_SAMPLER_MARCEL
     out->gatedBlocks = crosspad::marcelGatedBlocks().load(std::memory_order_relaxed);
 #else
@@ -790,7 +794,7 @@ static void platform_engineLoadStats(crosspad_sampler::EngineLoadStats* out) {
     out->loaderKb    = g_port_mutator_bytes.load(std::memory_order_relaxed) / 1024;
 }
 
-static void platform_reloadPads() {
+CP_COLD static void platform_reloadPads() {
     auto* kit = crosspad::getKitManager() ? crosspad::getKitManager()->getCurrentKit() : nullptr;
     if (!kit) return;
     if (kit->engine == crosspad::KitEngine::Pitched) {
@@ -844,7 +848,7 @@ static FILE* openWavOnSd(const char* path) {
     return fopen(fullPath, "rb");
 }
 
-static bool platform_wf_getFileInfo(const char* path, crosspad_sampler::AudioFileInfo* outInfo) {
+CP_COLD static bool platform_wf_getFileInfo(const char* path, crosspad_sampler::AudioFileInfo* outInfo) {
     FILE* f = openWavOnSd(path);
     if (!f) return false;
     crosspad::WavLayout wav;
