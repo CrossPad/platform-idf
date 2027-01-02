@@ -112,6 +112,7 @@ same offset, so host and device always judge an image by the same evidence.
     icon.bin          optional — the kit's icon, 48×48 LVGL RGB565A8 (6 924 B); listed and hashed in manifest.json
     icon96.bin        optional — the same picture at 96×96 (27 660 B), for the launcher's shelf; from
                       config/profiles/icons/96/<kit>.png (drawn in icons/svg/<kit>.svg). Without it the shelf stretches icon.bin
+                      Not in manifest.json and not in a release: the launcher has the released kits' in its image
     .pinned           optional — the package is kept: the space cleanup never evicts it, the Firmware app offers no Delete
     .downloading      while a download runs; with no .complete the directory is a download to resume
     .complete         the download finished and every file matched the signed manifest

@@ -187,6 +187,17 @@ def test_profile_adds_display_fields_and_a_signed_icon(tmp_path):
     assert m["files"]["icon.bin"] == {"size": len(icon), "sha256": hashlib.sha256(icon).hexdigest()}
 
 
+def test_a_large_icon_is_in_the_package_and_not_in_the_manifest(tmp_path):
+    """A release does not carry it, and a manifest lists what the release carries."""
+    prof = profile(tmp_path / "profiles" / "full.json")
+    large = prof.parent / "icons" / "96" / "full.png"
+    large.parent.mkdir(parents=True)
+    large.write_bytes(fw_icon.write_png(96, 96, [(1, 2, 3, 255)] * (96 * 96)))
+    out = make_fw_package.build(_build_dir(tmp_path), tmp_path / "o", "full-1.3.0", tag="v1.3.0", profile=prof)
+    assert (out / "icon96.bin").stat().st_size == 27660
+    assert set(json.loads((out / "manifest.json").read_text())["files"]) == {"CrossPad.bin", "assets.bin", "icon.bin"}
+
+
 def test_profile_adds_the_kit_apps_versions_from_the_build(tmp_path):
     prof = profile(tmp_path / "profiles" / "pong.json", category="games",
                    apps={"pong": {"track": "pinned"}, "sampler": {"track": "pinned"}, "mixer": {"track": "pinned"}})
