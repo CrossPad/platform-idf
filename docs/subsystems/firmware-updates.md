@@ -192,7 +192,7 @@ into the slot not running and asks *Run the new version now?*.
 | Route | Answer |
 |---|---|
 | `GET /api/device/ping` | `{"ok":true}`, `Cache-Control: no-store` |
-| `GET /api/device/catalog?rev=v2` | `{"v":1,"generated","kits":[{"kit","category","versions":[{"version","tag","channel","tier","bin":{"name","size"},"assets":{…},"manifest","sig"}]}]}` -- published (non-draft) releases only, newest first, ≤ 16 kits × 8 versions, channel from the tag (a `-` = `beta`, GitHub's pre-release flag is not read); `category` only when it is `music`, `tools` or `games` (a device reads a missing or unknown one as music); 400 without `rev=v<N>` |
+| `GET /api/device/catalog?rev=v2` | `{"v":1,"generated","kits":[{"kit","category","versions":[{"version","tag","channel","tier","bin":{"name","size"},"assets":{…},"manifest","sig"}]}]}` -- published (non-draft) releases only, newest first, ≤ 24 kits × 8 versions (a firmware before core 2.70 reads the first 16), channel from the tag (a `-` = `beta`, GitHub's pre-release flag is not read); `category` only when it is `music`, `tools` or `games` (a device reads a missing or unknown one as music); 400 without `rev=v<N>` |
 | `GET /api/device/file/:tag/:name` | 200 / 206 + `Content-Range` / 416 (`bytes */<size>`); `ETag` = SHA-256, `Accept-Ranges: bytes`; 404 for a name the release index does not list or a draft release's file (the same releases the catalog lists) |
 
 The catalog is not signed -- a broken Worker
@@ -208,7 +208,7 @@ the edge if that bypass is ever abused.
 | Module | Does |
 |---|---|
 | `components/crosspad-fw/fw_http.cpp` | one GET into a buffer, one ranged GET into a sink; `https://` with the certificate bundle, `http://` allowed (integrity is the signature's) |
-| `components/crosspad-fw/fw_catalog.cpp` | GET the catalog for `v<board_rev>` (body capped at 64 kB, PSRAM); write `.catalog.json` |
+| `components/crosspad-fw/fw_catalog.cpp` | GET the catalog for `v<board_rev>` (body capped at 96 kB, PSRAM; 64 kB before core 2.70); write `.catalog.json` |
 | `components/crosspad-fw/fw_verify.cpp` | the manifest signature against the compiled-in keys |
 | `components/crosspad-fw/fw_download.cpp` | core `FwDownloader` on the board: card (stdio), `fw_http`, mbedtls SHA-256, `fw_verify`, `fw_gc`, the blocklist's lock and the log lines |
 | `components/crosspad-fw/fw_gc.cpp` | the space cleanup (core `FwLibraryGc::select`) |

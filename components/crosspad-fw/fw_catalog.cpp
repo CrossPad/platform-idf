@@ -17,8 +17,8 @@
 #include "psram_json_allocator.h"
 
 static const char* TAG = "fw_catalog";
-/* 16 kits x 8 versions is ~45 kB of JSON at most; real catalogs are a few kB. */
-static constexpr size_t kCatalogMaxBytes = 64 * 1024;
+/* 24 kits x 8 versions is ~70 kB of JSON at most; 37 kB with 16 kits (2027-01-02). */
+static constexpr size_t kCatalogMaxBytes = 96 * 1024;
 static constexpr size_t kUrlMax = 192;
 static constexpr int kStatusOk = 200;
 static constexpr int kStatusUnauthorized = 401;

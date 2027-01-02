@@ -70,3 +70,9 @@
 [submodule "components/crosspad-medusa"]
 	path = components/crosspad-medusa
 	url = https://github.com/CrossPad/crosspad-medusa.git
+[submodule "components/crosspad-neon"]
+	path = components/crosspad-neon
+	url = https://github.com/CrossPad/crosspad-neon.git
+[submodule "components/crosspad-orbit"]
+	path = components/crosspad-orbit
+	url = https://github.com/CrossPad/crosspad-orbit.git
