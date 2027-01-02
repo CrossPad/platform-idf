@@ -1,6 +1,8 @@
 #include "include/usb_host_profile.h"
+#include "include/usb_config_manager.h"
 #include "include/wrap_stats.h"
 #include "NvsSettingsStore.hpp"
+#include <crosspad/settings/CrosspadSettings.hpp>
 #include "usb_audio_port.h"
 #include "usb_device_uac.h"
 #include "tusb.h"
@@ -117,6 +119,20 @@ extern "C" const char *usb_host_seen_name(usb_host_seen_t seen)
 
 /* For the sound panel (SoundPanelPort.cpp). iOS asks as macOS does, Android
  * and Windows as Linux. */
+extern "C" bool sound_panel_card_on(void) { return usb_config_manager_get_mode() == USB_MODE_AUDIO; }
+
+/* With WiFi holding a TLS session the audio profile can find no internal RAM
+ * for itself; at the next boot it is installed before WiFi is up. So a choice
+ * that failed now is kept for then. */
+extern "C" bool sound_panel_card_set(bool on)
+{
+    if (usb_config_manager_set_mode(on ? USB_MODE_AUDIO : USB_MODE_DEFAULT) == ESP_OK) return true;
+    if (auto *settings = crosspad::CrosspadSettings::getInstance()) settings->usbAudioEnabled = on;
+    NvsSettingsStore::getInstance().saveBool("cfg_audio", "usb_audio", on);
+    NvsSettingsStore::queueWriteNow("cfg_audio", "usb_audio");
+    return false;
+}
+
 extern "C" bool sound_panel_host_mounted(void) { return tud_mounted(); }
 extern "C" const char *sound_panel_host_kind(void)
 {

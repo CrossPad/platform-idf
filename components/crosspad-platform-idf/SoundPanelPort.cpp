@@ -26,6 +26,8 @@
 
 /* main/usb_host_profile.cpp */
 extern "C" bool sound_panel_host_mounted(void);
+extern "C" bool sound_panel_card_on(void);
+extern "C" bool sound_panel_card_set(bool on);
 extern "C" const char* sound_panel_host_kind(void);
 
 namespace crosspad {
@@ -85,6 +87,12 @@ void release()
 
 class SoundPanel final : public ISoundPanel {
 public:
+    SoundCard soundCard() const override
+    {
+        if (!CROSSPAD_FW_AUDIO) return SoundCard::Unavailable;
+        return sound_panel_card_on() ? SoundCard::On : SoundCard::Off;
+    }
+    bool setSoundCard(bool on) override { return sound_panel_card_set(on); }
     bool hostConnected() const override { return usb_audio_port_active() && sound_panel_host_mounted(); }
     const char* hostName() const override { return sound_panel_host_kind(); }
 

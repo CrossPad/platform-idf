@@ -741,9 +741,12 @@ without one it is the single page it was. It comes down in every app, from the
 screen's own edge in a kit without a top bar.
 
 - **SOUND**: the outputs' levels, the speakers' switch, pads and screen.
-- **USB**: what the host gets (App, Mic, Line, any of them together), the level
-  of it, the level of what the host plays, and the card as a USB drive (asks
-  twice, restarts). The sends are the mixer's routes to the USB bus.
+- **USB**: *USB mode* switches the profile live, Audio (MIDI + sound card) or
+  Serial (MIDI + CDC); where that fails (no internal RAM under WiFi) the choice
+  is kept and the next start makes it. Drive asks twice and restarts into the
+  card as a USB drive. Then what the host gets (App, Mic, Line, any of them
+  together), the level of it and the level of what the host plays. The sends
+  are the mixer's routes to the USB bus.
 - **REC**: a take of App, Mic, Line and PC onto the card. `RecInput::Mix` is a
   sum of its own beside the mixer, so the desk is not touched and what the host
   hears does not change. *Start on sound* waits for -40 dB in the render, so the
