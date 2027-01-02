@@ -28,5 +28,10 @@ bool fw_flow_install_and_restart(const char* package, bool allowUnknownBuild);
  * created. LVGL thread only. */
 bool fw_flow_switch_and_restart(bool clearRollback);
 
+/** Restarts into the launcher (docs/subsystems/boot-handover.md). Only in an
+ * image built with CROSSPAD_LAUNCHER_HANDOVER. False when a flow is already
+ * running. LVGL thread only. */
+bool fw_flow_open_launcher(void);
+
 /** True from a successful fw_flow_* call until the overlay has closed. */
 bool fw_flow_active(void);

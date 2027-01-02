@@ -39,8 +39,10 @@ Copy `config/profiles/minimal.json` to start a kit of your own. On a v2 board
 
 Design intent: `docs/design/2026-09-21-firmware-library-ab-switch-design.md`
 (carries an "As built" note at the top listing where the shipped code diverges
-from that design). Code: `main/fw_image_desc.{h,c}`, `main/fw_library.{h,cpp}`,
-`main/fw_slots.{h,cpp}`, `main/fw_assets_sync.{h,cpp}`, `main/app/update/update_app.cpp`
+from that design). Code: `components/crosspad-fw/` (the library, the slots, the catalog and the views'
+service, for the launcher too; `include/fw_host.h` is what it asks of a firmware, Studio's answers are
+`main/fw_host.cpp` and `main/gui/fw_view_host.cpp`), `main/fw_image_desc.c` (this image's own
+descriptor), `main/fw_assets_sync.{h,cpp}`, `main/app/update/update_app.cpp`
 (the Firmware app's registration and Over USB block; the app itself is crosspad-gui's
 `src/fw/`), `main/gui/fw_flow_overlay.cpp` (the install and switch flows), `main/hil_control.cpp` (`FW_*` verbs), `main/collect_assets.cmake`
 (assets id), `tools/make_fw_package.py`, `tools/fw_image_desc.py`,
@@ -57,19 +59,19 @@ the non-running slot; switching moves the boot partition and restarts, each
 firmware keeping its own settings bar a shared list; the bootloader rolls a
 firmware that never confirms itself back on its own. The shared `assets`
 partition follows whichever slot is running. The Update app is now
-**Firmware** (`main/app/update/`). Code: `main/fw_{slots,library,image_desc,
-assets_sync}.*`; CDC verbs `FW_SLOTS|FW_LIST|FW_INSTALL|FW_SWITCH|FW_CONFIRM`;
+**Firmware** (`main/app/update/`). Code: `components/crosspad-fw/`,
+`main/fw_assets_sync.*`; CDC verbs `FW_SLOTS|FW_LIST|FW_INSTALL|FW_SWITCH|FW_CONFIRM`;
 host `tools/make_fw_package.py`.
 
 Code:
 
-- Firmware library / A/B switch (image descriptor, package scan, slots + rollback, assets resync, Firmware app): `main/fw_image_desc.{h,c}`, `main/fw_library.{h,cpp}`, `main/fw_slots.{h,cpp}`, `main/fw_assets_sync.{h,cpp}`, `main/app/update/update_app.cpp`, `main/gui/fw_flow_overlay.cpp`, `tools/make_fw_package.py`
+- Firmware library / A/B switch (image descriptor, package scan, slots + rollback, assets resync, Firmware app): `components/crosspad-fw/`, `main/fw_host.cpp`, `main/fw_image_desc.c`, `main/fw_assets_sync.{h,cpp}`, `main/app/update/update_app.cpp`, `main/gui/fw_flow_overlay.cpp`, `tools/make_fw_package.py`
 
 ## What an image says about itself
 
 Every image carries a custom descriptor, `CPFI`, placed right after ESP-IDF's
 own `esp_app_desc_t` — a fixed file offset of **0x120** (`FW_DESC_FILE_OFFSET`,
-`main/include/fw_image_desc.h`):
+`components/crosspad-fw/include/fw_image_desc.h`):
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -88,6 +90,12 @@ An image without the block (anything built before this feature) reads as
 `FwPkgVerdict::UnknownBuild` — installable only with an explicit second
 confirmation (`FORCE` over CDC, a stronger-worded dialog in the Firmware app).
 
+An image that hands the board to the launcher ([boot-handover.md](boot-handover.md))
+carries eight more bytes right behind the block, at **0x158**: `'CPFX'` and flags,
+bit 0 = hands over (`fw_image_mark_t`). Any other image has unrelated data there, so
+only the magic counts. `fw_slot_hands_over()` reads it from a slot,
+`fw_library_hands_over()` from a package.
+
 **The image's own `CPFI` block is the authority**, always, over anything a
 `manifest.json` claims. `tools/fw_image_desc.py` (host) and
 `fw_image_desc_read_file()` (device) both read the same 56-byte struct at the
@@ -102,6 +110,8 @@ same offset, so host and device always judge an image by the same evidence.
     assets.bin        optional — the assets partition image this firmware was built with
     settings.json     optional — this firmware's exported settings (SettingsIo format)
     icon.bin          optional — the kit's icon, 48×48 LVGL RGB565A8 (6 924 B); listed and hashed in manifest.json
+    icon96.bin        optional — the same picture at 96×96 (27 660 B), for the launcher's shelf; from
+                      config/profiles/icons/96/<kit>.png (drawn in icons/svg/<kit>.svg). Without it the shelf stretches icon.bin
     .pinned           optional — the package is kept: the space cleanup never evicts it, the Firmware app offers no Delete
     .downloading      while a download runs; with no .complete the directory is a download to resume
     .complete         the download finished and every file matched the signed manifest
@@ -135,7 +145,7 @@ switch (see below), or a user editing one by hand.
 
 **A bare `*.bin` dropped straight into `firmware/`** (USB Transfer mode, a
 card reader, `fs_transfer.py push`) is folded into its own directory on the
-next scan: `<stem>/CrossPad.bin`. `fw_library_scan()` (`main/fw_library.cpp`)
+next scan: `<stem>/CrossPad.bin`. `fw_library_scan()` (`components/crosspad-fw/fw_library.cpp`)
 does this in **two passes**, deliberately: `fold_loose_files()` first
 collects every loose `.bin` name via its own `opendir`/`readdir`/`closedir`,
 fully closed out, and only then does `mkdir()`+`rename()` on each one; the
@@ -156,13 +166,13 @@ block, and `fw_install_task()` refuses an install when the manifest disagrees
 with what it read straight out of `CrossPad.bin` (board_rev, kit, and — when
 present — the file's own SHA-256).
 
-**Markers.** A package downloaded by the updater (`main/fw_download.cpp`) gets
+**Markers.** A package downloaded by the updater (`components/crosspad-fw/fw_download.cpp`) gets
 `.downloading` before its first file, is written file by file as `<file>.part`,
 each renamed once its SHA-256 matches the signed manifest, and gets `.complete`
 last, after which `.downloading` is removed. A directory with `.downloading`
 and no `.complete` is a download to resume: `fw_library_scan()` reports it with
 verdict `downloading`, never as installable. `.pinned` (any content) keeps a
-package out of the space cleanup (`main/fw_gc.cpp`), which also never touches
+package out of the space cleanup (`components/crosspad-fw/fw_gc.cpp`), which also never touches
 the two slots' packages or the download in progress. Packages made by
 `make_fw_package.py` and pushed by hand carry no marker and are judged as
 before.
@@ -189,12 +199,30 @@ Empty → Installed → Trial → Confirmed
 | `Confirmed` | `confirmed` | `fw_confirm_running()` (10 s timer or `FW_CONFIRM`) once the running image is no longer `ESP_OTA_IMG_PENDING_VERIFY`; also `fw_slots_init()` promotes a *running* slot's own stale `Trial`/`RolledBack` on every boot — a slot that is demonstrably executing right now cannot be the one that "did not start last time" |
 | `RolledBack` | `rolledback` | `fw_slots_init()`, when `esp_ota_get_last_invalid_partition()` names the *other* (non-running) slot as `INVALID`/`ABORTED`. Not a dead end: the Firmware app offers that slot again as **Try this slot again**, which calls `fw_slot_clear_rollback()` (back to `Installed`) before the normal switch — a firmware can fail on something since fixed, and the alternative is a slot the device can never use again |
 
+**The slot is an argument.** `fw_install_start()`, `fw_switch_request()`,
+`fw_slots_write_would_replace_main()` and `fw_updater_download_start()` take
+`'A'`, `'B'` or `FW_SLOT_OTHER`, the one not running, which is what every
+caller in Studio passes. The launcher runs from a partition of its own, beside
+both slots: there "other" names none and is refused, `fw_slots_init()` leaves
+both registry rows as they are, bar a fresh rollback and a slot with no
+record (below), and
+`fw_switch_prepare(from, to)` does what a switch does except moving the boot
+partition (`boot_handover_start_slot()` does that).
+
+**Settings are saved only for a firmware that has run.** `from` is the slot
+that ran last, and NVS holds its settings. A package installed over it since
+(state still `Installed`: a failed update, then another version in the same
+slot) has nothing of its own in NVS, so `fw_switch_prepare()` saves nothing into
+its package, and starting that same slot counts as a switch: `pending` is set and
+the slot goes on trial. The rule is `fw_switch_plan.h`, pinned by
+`main/tests/test_fw_switch_plan.cpp`.
+
 **A slot with no record takes its state from the partition.** The registry is
 in NVS and the images are not: Settings → System → Factory Reset erases the
 first and keeps the second, and so does a UART flash over a blank NVS. On
 every boot `fw_slots_init()` settles a slot that has no `<label>_state`
-(`main/include/fw_slot_adopt.h`): the running slot is `Confirmed` (`Trial`
-while its otadata says `PENDING_VERIFY`); the other slot is `Installed` when
+(`crosspad-fw/include/fw_slot_adopt.h`): the running slot is `Confirmed` (`Trial`
+while its otadata says `PENDING_VERIFY`); a slot not running is `Installed` when
 `esp_image_verify()` accepts its image and otadata does not mark it
 `INVALID`/`ABORTED`, and stays `Empty` otherwise. `Installed`, not
 `Confirmed`: the first switch into it is a trial. The package name is not
@@ -204,9 +232,9 @@ Quit and pad 16 both ended in `other slot is empty`. The image check runs once
 per lost record; a slot with no image stops at the header, a damaged image is
 hashed on every boot until something is installed over it.
 
-**Installing never touches the boot slot.** `fw_install_start()` always
-targets `esp_ota_get_next_update_partition(nullptr)` — the slot that is not
-currently running — and only writes its registry row after `esp_ota_end()`.
+**Installing never touches the boot slot.** `fw_install_start()` writes a slot
+that is not running, *that slot is running* otherwise, and only writes its
+registry row after `esp_ota_end()`.
 An OTA that lands outside `fw_install_start()` (a plain `ota_flash.py`/CDC
 `OTA_BEGIN`) is reconciled on the next boot: `fw_slots_init()` re-hashes the
 running partition, and on a SHA mismatch clears that slot's package name
@@ -222,6 +250,9 @@ the pad-16 recovery go back to — overwrite it and only a UART flash is left.
 `OTA_ERROR would_overwrite_main <kit>` before the on-screen question;
 `ota_flash.py` explains it and does not retry. Go back first (the app's Quit,
 or `FW_SWITCH`), then flash: the kit's own slot is the other one then.
+The launcher runs from neither slot and is not overwritten by either, so there
+`fw_install_start()` lets a kit take the only main firmware's slot when that
+kit and the one in the other slot both hand the next power-up over.
 
 `fw_install_start()` runs its whole body under `op_lock()` (see Switching
 below), so the "is anything running?" read and the `Verifying` that arms this
@@ -244,7 +275,8 @@ library a `DeInit` could tear down, and the install's card reads go through
 the same pacing every other bulk reader uses.
 
 **With the prebuilt streamer built in, the install stops it and puts the kit
-back.** Only under `CONFIG_CROSSPAD_SAMPLER_MARCEL=y`, and only when
+back.** `FwHost::enginePause` and `engineResume` (`main/fw_host.cpp`), only
+under `CONFIG_CROSSPAD_SAMPLER_MARCEL=y`, and only when
 `marcel_engine_running()` was true when the task started (a pitched kit's bank
 owns the arena then, and starting the streamer back up would tear it out),
 does the task call `marcel_engine_stop()` before writing the slot.
@@ -263,7 +295,7 @@ It retries the lock up to 10 times (3 s wait each, 100 ms apart) and logs an
 error if the LVGL thread stays out of reach. Without the reload the pads would
 be silent after an install until the next kit change.
 
-**Switching** (`fw_switch_request()`, `main/fw_slots.cpp`), the whole body
+**Switching** (`fw_switch_request()`, `components/crosspad-fw/fw_slots.cpp`), the whole body
 under the module mutex `op_lock()` that `fw_install_start()` also takes — CDC
 and the GUI each have their own busy flag, so only that mutex can decide
 between two simultaneous requests:
@@ -318,7 +350,7 @@ holds the settings queue (`NvsSettingsStore::holdWrites()`), the firmware runs
 on the values in RAM, and confirming writes them. That goes for every trial, an
 OTA over USB included. A trial that ends in a rollback leaves the other
 firmware's settings as they were, and drops what was changed in Settings during
-it. The order is `main/include/switch_settings.h`.
+it. The order is `crosspad-fw/include/switch_settings.h`.
 
 ## Shared settings
 
@@ -353,7 +385,7 @@ platform layer) so the PC simulator and the Arduino build share it.
 `sdkconfig.v2`) — a freshly switched-to slot boots `ESP_OTA_IMG_PENDING_VERIFY`.
 Two independent mechanisms end that trial:
 
-**Confirmation.** `fw_confirm_running()` (`main/fw_slots.cpp`) marks the image
+**Confirmation.** `fw_confirm_running()` (`components/crosspad-fw/fw_slots.cpp`) marks the image
 valid and cancels the pending rollback — but only when the running partition
 is still `PENDING_VERIFY` (a no-op otherwise). It never writes flash on the
 caller's own stack (see Traps); the actual write always happens on a
@@ -593,7 +625,7 @@ slot A is running, else `fw_b*.png`, the `_white` variants on a dark tile —
 `main/app/update/assets/`).
 
 The views reach the slots and the flows only through
-`crosspad_gui::IFwViewService` (`main/fw_view_service.cpp`):
+`crosspad_gui::IFwViewService` (`components/crosspad-fw/fw_view_service.cpp`):
 `rollbackSupported()` = `fw_rollback_supported()`, `flowActive()` =
 `fw_flow_active()`, `flowInstallAndRestart()` / `flowSwitchAndRestart()` = the
 two flow entry points below. The kit card's **Run** / **Try this slot again**
@@ -666,7 +698,7 @@ needs the user at the device or a trusted CDC host.
   frame reaches the write's critical section** (it disables the cache the
   stack itself needs) — `fw_switch_cmd_task` (`main/hil_control.cpp`), the
   overlay's `switch_task` (`"fw_switch_gui"`, `main/gui/fw_flow_overlay.cpp`) and
-  `fw_switch_finish_task` (`main/fw_slots.cpp`) all use
+  `fw_switch_finish_task` (`components/crosspad-fw/fw_slots.cpp`) all use
   `MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT`, never `MALLOC_CAP_SPIRAM`, for this
   reason.
 - **`fw_library_find()` alone overflows the CDC drain loop's own stack** —
@@ -677,7 +709,7 @@ needs the user at the device or a trusted CDC host.
 - **`std::ifstream` + `ArduinoJson` `JsonDocument` measured near 7 kB of
   stack** for even a small manifest — more than `fw_install_task()`'s whole
   6 KiB internal stack, so it reads through a plain `FILE*`/`fread()` buffer
-  instead (`main/fw_slots.cpp`).
+  instead (`components/crosspad-fw/fw_slots.cpp`).
 - **Do not poll the board through the STM bridge during a trial window.**
   `crosspad-hil devices` (and anything that calls it) polling every few
   seconds during a trial looks like "never confirms"; a passive console tail
@@ -695,7 +727,7 @@ needs the user at the device or a trusted CDC host.
 - **`readdir()` while the same pass mutates the directory** duplicates rows —
   ESP-IDF's FATFS `readdir()` is position-based, so `fw_library_scan()` folds
   loose `.bin` files in a fully-closed first pass before ever opening
-  `FW_PKG_ROOT` for the counted scan (`main/fw_library.cpp`).
+  `FW_PKG_ROOT` for the counted scan (`components/crosspad-fw/fw_library.cpp`).
 
 ## Measured numbers
 

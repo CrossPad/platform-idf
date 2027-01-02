@@ -266,6 +266,16 @@ if(NOT CROSSPAD_ACCOUNT_URL STREQUAL "https://crosspad.app")
     message(WARNING "CrossPad account URL: ${CROSSPAD_ACCOUNT_URL} -- a bench image, not for release")
 endif()
 
+# Power-ups go to the launcher in the partition `launcher` (components/
+# boot_handover, docs/subsystems/boot-handover.md). On a board without a
+# launcher nothing changes: the firmware starts as it always did.
+option(CROSSPAD_LAUNCHER_HANDOVER "hand the board to the launcher at power-up" ON)
+if(CROSSPAD_LAUNCHER_HANDOVER)
+    add_compile_definitions(CROSSPAD_LAUNCHER_HANDOVER=1)
+else()
+    add_compile_definitions(CROSSPAD_LAUNCHER_HANDOVER=0)
+endif()
+
 # exFAT, the format cards over 32 GB (SDXC) are sold with. Opt-in: it works on
 # the hardware, but we recommend a card formatted as FAT32
 # (docs/subsystems/build-and-memory.md). FatFs can read exFAT, but ESP-IDF

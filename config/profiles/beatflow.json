@@ -15,6 +15,6 @@
     "# CONFIG_BT_ENABLED is not set"
   ],
   "apps": {
-    "beatflow": { "track": "pinned", "commit": "383bf31c667995a45eb0a1de3f117c1ae1a781e9" }
+    "beatflow": { "track": "pinned", "commit": "fd9f1b3eee63de6a10a4eb5e502b05bfe3c1496b" }
   }
 }

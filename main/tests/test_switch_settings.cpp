@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What a firmware switch leaves in NVS (main/include/switch_settings.h), over
+// What a firmware switch leaves in NVS (crosspad-fw/include/switch_settings.h), over
 // the board's own settings queue and an NVS in memory.
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>

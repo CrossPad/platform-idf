@@ -1,0 +1,17 @@
+{
+  "name": "choir",
+  "display_name": "Choir",
+  "icon": "icons/choir.png",
+  "description": "A small choir under the fingers: four chords and twelve solo voices in key. Press harder and the mouths open. No sampler, no radio.",
+  "category": "music",
+  "platform": "esp-idf",
+  "features": {},
+  "standalone": "Choir",
+  "top_bar": false,
+  "sample_engine": false,
+  "song_engine": false,
+  "radio": false,
+  "apps": {
+    "choir": { "track": "pinned", "commit": "4fa27fb9728c75b2114457ecadaf03db6f05d7e4" }
+  }
+}

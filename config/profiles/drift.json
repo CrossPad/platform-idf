@@ -11,6 +11,6 @@
   "sample_engine": false,
   "radio": false,
   "apps": {
-    "drift": { "track": "pinned", "commit": "10a25cf9075a8bf5b499d2591b92ad1e75e8033e" }
+    "drift": { "track": "pinned", "commit": "45ef1a2ab31366d1a2dfca59dac2a02aa06b501d" }
   }
 }

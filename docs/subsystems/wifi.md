@@ -2,8 +2,9 @@
 
 > Source of truth for this subsystem. `CLAUDE.md` holds one pointer row for it; when behaviour changes, update this file.
 
-Code: `main/wifi_link.{h,cpp}` (the link), `main/wifi_creds.{h,cpp}` (saved
-networks), `main/wifi_verbs.cpp` (`WIFI_*` verbs). Shared types and names:
+Code: `components/crosspad-net`: `wifi_link.{h,cpp}` (the link),
+`wifi_creds.{h,cpp}` (saved networks), `wifi_page.{h,cpp}` (the page), built into
+the launcher too; `main/wifi_verbs.cpp` (`WIFI_*` verbs). Shared types and names:
 crosspad-core `crosspad/net/WifiTypes.hpp`. Design:
 `docs/design/2026-10-02-wifi-on-demand-design.md`.
 
@@ -22,8 +23,8 @@ measured; v1 builds.
 ## In short
 
 Nothing turns WiFi on: a caller holds a lease (`wifi_link_acquire/release`,
-`main/wifi_link.cpp`). **A board paired to a crosspad.app account with Remote
-management on (the default) holds one all the time** (`"remote"`,
+`components/crosspad-net/wifi_link.cpp`). **A board paired to a crosspad.app account with Remote
+management on (off by default) holds one all the time** (`"remote"`,
 `main/cp_remote.cpp`, while WiFi is allowed), so its WiFi stays up and BLE off;
 turning BLE on in Settings turns Remote management off. The first lease starts the radio and joins the saved
 networks in order; the last one arms a 30 s linger, then the radio stops and
@@ -39,7 +40,8 @@ earlier fixed engine arena, not re-measured with the dynamic one): the user-faci
 BLE and its own screen; background callers and verbs answer `ERR no_mem`.
 Verbs: `WIFI_STATUS|ENABLE|SET|LIST|FORGET|UP|DOWN|SCAN|PING`, `NET_MODE
 1|0` (CDC-only); `WIFI_SET` saves first and answers `ERR short_pass` under 8
-characters. Saved networks live in NVS `wifi/nets`, shared by both slots.
+characters. Saved networks live in NVS `wifi/nets`, shared by both slots
+([secret-storage.md](secret-storage.md)).
 Testing: `WIFI_ENABLE 1` first; the test network comes from `CROSSPAD_WIFI_SSID`
 / `CROSSPAD_WIFI_PASS` in the environment (keep credentials out of every repo),
 then `python3 tools/bench.py test wifi`. The TLS client costs a 64 kB PSRAM page: check `ext_ram.dummy`
@@ -47,7 +49,7 @@ then `python3 tools/bench.py test wifi`. The TLS client costs a 64 kB PSRAM page
 
 Code:
 
-- WiFi (link, saved networks, verbs, page, fallback) / network mode (boot flag, screen): `main/wifi_link.cpp`, `main/wifi_creds.cpp`, `main/wifi_verbs.cpp`, `main/wifi_ping.cpp`, `main/gui/wifi_page.cpp`, `main/gui/wifi_fallback.cpp`, `main/net_mode.cpp`, `main/gui/net_mode_screen.cpp`
+- WiFi (link, saved networks, verbs, page, fallback) / network mode (boot flag, screen): `components/crosspad-net/`, `main/net_host.cpp`, `main/gui/wifi_page_opts.cpp`, `main/wifi_verbs.cpp`, `main/wifi_ping.cpp`, `main/gui/wifi_fallback.cpp`, `main/net_mode.cpp`, `main/gui/net_mode_screen.cpp`
 
 ## Lease model
 
@@ -67,6 +69,9 @@ while WiFi is allowed, so on such a board WiFi stays up and BLE off (see
   After it: `esp_wifi_stop`, `esp_wifi_deinit`, netif destroyed, and the
   control task deletes its queue, its four timers and itself, so its internal
   stack comes back.
+- **`wifi_link_disconnect()`** does the same at once, for a user's
+  *Disconnect*: state `off`, saved networks kept, the next lease connects again.
+  A lease somebody else holds stays held, without a link.
 - **Nothing exists at boot.** `esp_netif_init` (lwIP's `tcpip` task), the
   default event loop (`sys_evt`), our two event handlers and the event group
   are built by the first lease (or `WIFI_SET`) and **stay** until reboot:
@@ -121,7 +126,7 @@ either (`ERR timeout` / `ERR scan`, `WIFI_STATUS fail=` untouched).
 ## Memory gates
 
 The radio takes memory from three places, and each has a gate
-(`radio_fits()` in `main/wifi_link.cpp`):
+(`radio_fits()` in `components/crosspad-net/wifi_link.cpp`):
 
 | Constant | Heap measured | Threshold | Measured peak (+ ping) | Why this heap |
 |---|---|---|---|---|
@@ -309,6 +314,7 @@ verb name, arguments or not.
   `ASSOC_LEAVE` is left out), `0` = none since boot. It stays after a later
   success: `state=up … reason=202` means an earlier attempt was refused.
   The console logs every disconnect at INFO: `disconnected, reason <n>`.
+  The launcher logs no INFO: there `failed: <fail>, last reason <n>` has it.
 - `heap_*` is internal RAM without the DMA/stack pool
   (`MALLOC_CAP_INTERNAL | MALLOC_CAP_DEFAULT`; `heap_int` is its current free),
   `int_*` all internal RAM, `psram_*` PSRAM. `*_init`: free when the last
@@ -406,10 +412,11 @@ start an access point can stall it for up to 12.5 s with the CPU idle
 
 ## Saved networks
 
-`main/wifi_creds.cpp`: NVS namespace `wifi`, key `nets`, one blob, up to 5
+`components/crosspad-net/wifi_creds.cpp`: NVS namespace `wifi`, key `nets`, one blob, up to 5
 networks (SSID ≤ 32 B, password ≤ 64 B), the last one that connected first.
 
-- Outside `CrosspadSettings`, so **shared by both firmware slots**; the A/B
+- Outside `CrosspadSettings`, so **shared by both firmware slots** (on a board
+  with a seal key: by slots of the same class); the A/B
   switch's settings import never touches it.
 - **Erased by a factory reset**: Settings → System → Factory Reset erases the
   whole `nvs` and `coredump` partitions and restarts (`main/factory_reset.cpp`),
@@ -424,14 +431,15 @@ networks (SSID ≤ 32 B, password ≤ 64 B), the last one that connected first.
   the verbs' buffers sit in PSRAM (`EXT_RAM_BSS_ATTR`); the blobs, `WIFI_SET`'s
   password and `WIFI_LIST`'s snapshot are zeroed after use, the sequence's
   copy at every radio stop.
-- **Stored in clear**: `CONFIG_NVS_ENCRYPTION` is off, as on most ESP32
-  products.
+- **In flash**: encrypted on a board with a seal key, one list for official
+  firmware and one for any other; in clear on a board without one
+  ([secret-storage.md](secret-storage.md)).
 - A test network comes from the environment (`CROSSPAD_WIFI_SSID`,
   `CROSSPAD_WIFI_PASS`), never from a repo.
 
 ## The WiFi page
 
-`main/gui/wifi_page.cpp`, one page for both places it appears: Settings →
+`components/crosspad-net/wifi_page.cpp`, one page for both places it appears: Settings →
 WiFi in a normal boot (`cat_build_wifi()` in `main/app/settings/settings_app.cpp`,
 the last category) and the WiFi tab of network mode (`wifi_page_build()` from
 `net_mode_screen.cpp`). Rows, top to bottom:

@@ -168,6 +168,10 @@ merge does).
 - Takes: `/sdcard/crosspad/recordings/rec_NNN.wav`, loops `loop_NNN.wav` --
   always there, whichever folder the source was in -- 16-bit stereo at the
   engine's rate, at most 10 minutes.
+  `NNN` is one past the highest there (the folder is read once per boot). A
+  take listens before the card is asked for its file -- the ring holds what
+  comes in meanwhile -- and ends at the stop request, not when the worker gets
+  to it. One without a frame leaves no file and an empty `RecStatus::file`.
 - **NORM** in the Recorder (crosspad-recorder 0.6.0) brings the
   take on screen up to -0.3 dB of full scale through the same
   `requestNormalized()` job as the Sampler pad editor's NORM: a copy beside

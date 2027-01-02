@@ -21,7 +21,7 @@
 #include "imu_midi.h"
 #include "crosspad/imu/ImuMidiMapper.hpp"
 #include "stm_fw_overlay.h"
-#include "wifi_page.h"
+#include "wifi_page_opts.h"
 #include "usb_host_profile.h"
 #include "cp_remote.h"
 #include "settings_updates.h"
@@ -377,8 +377,7 @@ static void register_usb_host_category() {
 // line has a link to talk about; a request refused for memory offers a restart
 // into network mode, once per visit.
 static void cat_build_wifi(lv_obj_t * parent, lv_group_t * group) {
-    static const wifi_page_opts_t kOpts = {true, true};
-    wifi_page_build(parent, group, &kOpts);
+    wifi_page_build(parent, group, &kWifiPageSettings);
 }
 
 static void register_wifi_category() {

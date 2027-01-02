@@ -1,0 +1,17 @@
+{
+  "name": "wire",
+  "display_name": "Wire",
+  "icon": "icons/wire.png",
+  "description": "Sixteen modelled strings: a hit strikes one, leaning on the pad bows it, and the strings in tune ring along. Four materials, six tunings. No sampler, no radio.",
+  "category": "music",
+  "platform": "esp-idf",
+  "features": {},
+  "standalone": "Wire",
+  "top_bar": false,
+  "sample_engine": false,
+  "song_engine": false,
+  "radio": false,
+  "apps": {
+    "wire": { "track": "pinned", "commit": "eee7846ab10f0c47b3d3cb32f563ae2c4d0e24d3" }
+  }
+}

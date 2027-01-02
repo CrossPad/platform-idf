@@ -27,6 +27,10 @@ import fw_text
 REPO = Path(__file__).resolve().parent.parent
 PROFILE_DIR = REPO / "config" / "profiles"
 COMMUNITY_DIR = PROFILE_DIR / "community"
+# Images of the board's own that a slot only delivers: the launcher, a project
+# of its own (launcher/), for rev v2 and newer. PROFILE_DIR/system/<kit>.json.
+SYSTEM = "system"
+SYSTEM_REVS = ("v2",)
 REVS = ("v1", "v2")          # what --revs may name
 DEFAULT_REVS = ("v2",)
 DEFAULT_KIT = "full"
@@ -77,8 +81,9 @@ def validate_profile(path: Path) -> list[str]:
         errors.append(f"{path}: kit {name!r} looks like a board revision")
     if prof.get("platform") != "esp-idf":
         errors.append(f"{path}: platform must be esp-idf")
-    if not isinstance(prof.get("apps"), dict) or not prof["apps"]:
-        errors.append(f"{path}: no apps")
+    system = Path(path).parent.name == SYSTEM
+    if not isinstance(prof.get("apps"), dict) or bool(prof["apps"]) == system:
+        errors.append(f"{path}: {'a system image has no apps' if system else 'no apps'}")
     community = Path(path).parent.name == "community"
     _text_field(path, prof, "display_name", DISPLAY_NAME_CHARS, DISPLAY_NAME_BYTES, True, errors)
     _text_field(path, prof, "description", DESCRIPTION_CHARS, DESCRIPTION_BYTES, True, errors)
@@ -115,7 +120,8 @@ def validate_profile(path: Path) -> list[str]:
 
 def _kits() -> list[dict]:
     found = []
-    for tier, directory, prefix in (("official", PROFILE_DIR, ""), ("community", COMMUNITY_DIR, "community/")):
+    for tier, directory, prefix in (("official", PROFILE_DIR, ""), ("community", COMMUNITY_DIR, "community/"),
+                                    ("official", PROFILE_DIR / SYSTEM, f"{SYSTEM}/")):
         if not directory.is_dir():
             continue
         for p in sorted(directory.glob("*.json")):
@@ -134,6 +140,8 @@ def matrix(all_kits: bool, revs: tuple[str, ...] = DEFAULT_REVS) -> tuple[dict, 
         if not all_kits and k["kit"] != DEFAULT_KIT:
             continue
         for rev in revs:
+            if k["path"].parent.name == SYSTEM and rev not in SYSTEM_REVS:
+                continue
             include.append({"rev": rev, "kit": k["kit"], "profile": k["profile"], "tier": k["tier"]})
     if DEFAULT_KIT not in seen:
         errors.append(f"no {DEFAULT_KIT}.json in {PROFILE_DIR}")

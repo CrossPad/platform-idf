@@ -6,6 +6,7 @@ on:
     paths:
       - 'main/**'
       - 'components/crosspad-platform-idf/**'
+      - 'components/crosspad-platform-base/**'
       - 'Doxyfile'
       - '.github/workflows/docs.yml'
   workflow_dispatch:

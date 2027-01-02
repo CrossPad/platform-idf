@@ -190,7 +190,7 @@ bool wifi_verbs_handle(const char* cmd, void (*reply)(const char*)) {
         cfg->wireless.enableWiFi = (on == 1);
         cfg->saveTo(NvsSettingsStore::getInstance());
         /* Reply before posting: the control task preempts this one the moment
-         * it has work (see kBleStopDelayMs in wifi_link.cpp). */
+         * it has work. */
         reply("OK\r\n");
         wifi_link_enable_changed();
         return true;

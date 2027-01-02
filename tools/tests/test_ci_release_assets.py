@@ -68,6 +68,9 @@ def test_release_files(tmp_path):
         assert {f"{base}.bin", f"{base}-assets.bin", f"{base}-bootloader.bin",
                 f"{base}-partition-table.bin", f"{base}.elf"} <= names
     assert f"CrossPad-{TAG}-v2-drums-bootloader.bin" not in names
+    for name, official in ((f"CrossPad-{TAG}-v2-full", True), (f"CrossPad-{TAG}-v2", True),
+                           (f"CrossPad-{TAG}-v2-drums", False)):
+        assert fw_sign.image_is_official(header, (out / f"{name}.bin").read_bytes()) is official, name
     m = json.loads((out / f"CrossPad-{TAG}-v2-drums-manifest.json").read_text())
     assert m["name"] == "drums-1.3.0-rc1" and m["tier"] == "community" and m["channel"] == "beta"
     assert m["display_name"] == "Drums" and "icon.bin" in m["files"]

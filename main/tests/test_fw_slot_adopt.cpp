@@ -1,4 +1,4 @@
-// A slot the registry has no record of (main/include/fw_slot_adopt.h).
+// A slot the registry has no record of (crosspad-fw/include/fw_slot_adopt.h).
 #include <catch2/catch_test_macros.hpp>
 
 #include "fw_slot_adopt.h"

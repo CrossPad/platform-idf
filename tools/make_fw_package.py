@@ -72,6 +72,7 @@ def tag_channel(tag):
     differs from the signed one."""
     return "beta" if "-" in tag else "stable"
 ICON_FILE = "icon.bin"
+LARGE_ICON_FILE = "icon96.bin"   # from icons/96/<kit>.png, where there is one
 
 
 def _entry(path):
@@ -135,9 +136,16 @@ def build(build_dir, out_root, name, *, tag=None, channel=None, tier="official",
         raise SystemExit("assets.bin in this build dir is not the one the image was built with")
     out = out_root / name
     out.mkdir(parents=True, exist_ok=True)
+    sig = out / "manifest.sig"
+    sig.unlink(missing_ok=True)   # a stale signature over an older manifest would only mislead, also if signing fails
     files = {}
     for fname in ("CrossPad.bin", "assets.bin"):
         shutil.copyfile(build_dir / fname, out / fname)
+        if fname == "CrossPad.bin" and sign and tier == "official":
+            # Before its hash goes into the manifest. A community kit's package is
+            # signed, its image is not: it runs like any other, without the
+            # official firmware's saved secrets (docs/subsystems/secret-storage.md).
+            (out / fname).write_bytes(fw_sign.sign_image(image.read_bytes(), Path(sign)))
         files[fname] = _entry(out / fname)
     meta = {}
     if profile:
@@ -149,13 +157,19 @@ def build(build_dir, out_root, name, *, tag=None, channel=None, tier="official",
         files[ICON_FILE] = _entry(out / ICON_FILE)
     else:
         (out / ICON_FILE).unlink(missing_ok=True)   # a stale icon would not be in the manifest
+    large = Path(profile).parent / "icons" / "96" / f"{Path(profile).stem}.png" if profile else None
+    (out / LARGE_ICON_FILE).unlink(missing_ok=True)
+    if large and large.is_file():
+        try:
+            (out / LARGE_ICON_FILE).write_bytes(fw_icon.convert_large(large.read_bytes()))
+        except fw_icon.IconError as e:
+            raise SystemExit(f"{large}: {e}")
+        files[LARGE_ICON_FILE] = _entry(out / LARGE_ICON_FILE)
     manifest = {"name": name, "kit": desc["kit_id"], "version": desc["version"],
                 "board_rev": desc["board_rev"], "stm_proto_min": desc["stm_proto_min"],
                 "assets_id": assets_id, "channel": channel, "tier": tier, "tag": tag or "",
                 **meta, "files": files}
     (out / "manifest.json").write_bytes((json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
-    sig = out / "manifest.sig"
-    sig.unlink(missing_ok=True)   # a stale signature over an older manifest would only mislead, also if signing fails
     if sign:
         sig.write_bytes(fw_sign.sign(out / "manifest.json", Path(sign)))
     return out

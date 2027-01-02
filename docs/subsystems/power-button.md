@@ -90,6 +90,14 @@ crosspad-gui's `power_button_classifier.h`; sent from `main/power_button.cpp`)
 cancels that a beat later; against 1.4 the kick is a no-op. Auto-dim by idle
 timeout is a different path (`inactivity.c`).
 
+**A CDC command counts as use of the board**, like a touch: it restarts the
+STM's idle timer and wakes a dimmed board (`cdc_dispatch_one()` in
+`main/main.cpp`). `STM_REG` and `LED_STATE` do not, since they report the power
+state, nor does a line no handler knows. Companion commands over SysEx and WiFi
+do not either: a twin page left open asks every few seconds and would keep the
+board on for good. A board already in soft-off answers no command; the power
+button or a charger wakes it.
+
 The soft-off threshold is `REG_CTL_LONG_PRESS`, which the ESP pushes from
 `Stm32Settings::longPressMs` on every `pushAll()` — the STM's own compile-time
 default never survives an attached ESP. With STM 1.16 (core 2.44.2, gui
@@ -117,6 +125,12 @@ soft-off on the charger; with the button down or no VBUS it is QON; a BQ at its
 defaults is a cell connected afresh (or a board with no battery). Both start
 normally. A power-up keeps the backlight at 0 until the ESP sets a level, and
 the ESP keeps the pads black until the boot splash draws on them.
+
+**The wake gate and the soft-off are `components/power_gate`.** The gate holds
+the boot until the button hold is long enough, and the soft-off writes the
+marker that keeps the ESP dark (deep sleep) while USB still powers it. It knows
+no pads and no settings: `kPowerGateHooks` in `main.cpp` holds what this
+firmware does with them.
 
 **A charge-screen boot starts nothing else.** The ESP learns it at the wake
 gate (`PWR_STATE_CHARGE`, `charge_boot_active()` in `main.cpp`) and then skips

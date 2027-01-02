@@ -248,7 +248,7 @@ void ota_process_data(const uint8_t *data, size_t len) {
  * firmware it would have replaced. */
 static bool refuse_replacing_main(void) {
     char kit[crosspad::kFwKitMax];
-    if (!fw_slots_write_would_replace_main(kit, sizeof(kit))) return false;
+    if (!fw_slots_write_would_replace_main(FW_SLOT_OTHER, kit, sizeof(kit))) return false;
     char resp[32 + crosspad::kFwKitMax];
     snprintf(resp, sizeof(resp), "OTA_ERROR would_overwrite_main %s\n", kit);
     cdc_respond(resp);

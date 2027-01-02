@@ -20,7 +20,7 @@
 #include "wifi_creds.h"
 #include "wifi_fallback.h"
 #include "wifi_link.h"
-#include "wifi_page.h"
+#include "wifi_page_opts.h"
 #include "wifi_ping.h"
 
 #include <cstdio>
@@ -62,10 +62,10 @@ void fw_slots_get(FwSlotInfo out[2])
     out[1].label = 'B';
     out[0].running = true;
 }
-bool fw_install_start(const char*, bool, const char**) { return false; }
+bool fw_install_start(const char*, char, bool, const char**) { return false; }
 FwInstallStatus fw_install_status(void) { return {}; }
 void fw_slot_clear_rollback(char) {}
-bool fw_switch_request(const char** error)
+bool fw_switch_request(char, const char** error)
 {
     *error = "other slot is empty";
     return false;
@@ -184,8 +184,7 @@ TEST_CASE("a scan list that came up over the pairing gives the encoder back to t
 {
     guitest::GuiFixture f;
     s_pair = CPA_IDLE;
-    const wifi_page_opts_t opts = {false, false};
-    wifi_page_build(f.screen, f.group, &opts);
+    wifi_page_build(f.screen, f.group, &kWifiPageNetMode);
     lv_obj_send_event(find_button(f.screen, "Scan"), LV_EVENT_CLICKED, nullptr);
     lv_obj_send_event(find_button(f.screen, "Link"), LV_EVENT_CLICKED, nullptr);
     pass(f, 100);

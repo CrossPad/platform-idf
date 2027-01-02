@@ -73,6 +73,20 @@ def test_matrix_default_and_all(tmp_path, monkeypatch):
     assert errors
 
 
+def test_the_launcher_is_an_official_cell_without_apps(tmp_path, monkeypatch):
+    (tmp_path / "system").mkdir()
+    profile(tmp_path / "full.json")
+    path = profile(tmp_path / "system" / "launcher.json", apps={})
+    monkeypatch.setattr(ci_matrix, "PROFILE_DIR", tmp_path)
+    monkeypatch.setattr(ci_matrix, "COMMUNITY_DIR", tmp_path / "community")
+    m, errors = ci_matrix.matrix(all_kits=True, revs=("v1", "v2"))
+    assert errors == []
+    assert [c for c in m["include"] if c["kit"] == "launcher"] == [
+        {"rev": "v2", "kit": "launcher", "profile": "system/launcher", "tier": "official"}]
+    profile(path, apps={"sampler": {"track": "registry"}})
+    assert ci_matrix.validate_profile(path)
+
+
 def test_duplicate_kit_and_missing_default(tmp_path, monkeypatch):
     (tmp_path / "community").mkdir()
     profile(tmp_path / "lite.json")

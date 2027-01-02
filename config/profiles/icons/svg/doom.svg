@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A0E08"/><stop offset="1" stop-color="#240704"/></linearGradient></defs>
+
+<rect x="3.5" y="3.5" width="57" height="57" rx="10.5" fill="url(#g)" stroke="#D4301A" stroke-width="3"/><text x="32" y="35.5" font-family="Verdana" font-weight="bold" font-size="15" text-anchor="middle" textLength="46" lengthAdjust="spacingAndGlyphs" fill="#FFAE2E">DOOM</text><rect x="13" y="42.3" width="38.5" height="3" rx="1" fill="#D4301A"/>
+
+</svg>

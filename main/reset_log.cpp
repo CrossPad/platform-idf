@@ -33,6 +33,10 @@ static bool coredump_present(void)
 #include "crosspad/event/IEventBus.hpp"
 #include "crosspad/event/EventData.hpp"
 
+#if CROSSPAD_LAUNCHER_HANDOVER
+#include "boot_handover.h"
+#endif
+
 static const char *TAG = "ResetLog";
 
 #define RSTLOG_NS        "rstlog"
@@ -176,7 +180,11 @@ void reset_log_init(void)
 
     rstlog_entry_t e = {};
     e.seq    = s_ring.next_seq++;
+#if CROSSPAD_LAUNCHER_HANDOVER
+    e.reason = (uint8_t)boot_handover_reset_reason();   // the launcher's restart is not why we booted
+#else
     e.reason = (uint8_t)esp_reset_reason();
+#endif
     read_stm(&e);
     e.prev_uptime_min = prev.uptime_min;
     memcpy(e.prev_app, prev.app, sizeof(e.prev_app));

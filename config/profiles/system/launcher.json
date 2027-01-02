@@ -1,0 +1,9 @@
+{
+  "name": "launcher",
+  "display_name": "CrossPad Launcher",
+  "icon": "icons/launcher.png",
+  "description": "Starts first and lets you pick the firmware. Update CrossPad Studio to 1.3 or newer, then install this once. Your firmwares and settings stay.",
+  "category": "tools",
+  "platform": "esp-idf",
+  "apps": {}
+}

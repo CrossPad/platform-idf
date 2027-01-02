@@ -9,6 +9,13 @@
 #include "crosspad-gui/components/power_button_classifier.h"
 #include "crosspad-gui/components/power_gesture.h"
 #include "crosspad/status/CrosspadStatus.hpp"
+#if CROSSPAD_LAUNCHER_HANDOVER
+#include "crosspad-gui/components/ui_modal.h"
+#include "boot_handover.h"
+#include "fw_flow_overlay.h"
+#include "net_mode.h"
+#include "usb_transfer.h"
+#endif
 #include "crosspad/stm32/reg_map.h"
 #include "stm32_i2c.h"
 
@@ -35,11 +42,26 @@ static crosspad_gui::PowerButtonClassifier s_classifier;
  * 6..0 a change counter. */
 static std::atomic<uint8_t> s_mirror{0};
 
+#if CROSSPAD_LAUNCHER_HANDOVER
+/* Nothing left to go back from: the home screen's own way out is the launcher.
+ * Asked first, a click there must not end a pattern that plays. */
+static void offer_launcher()
+{
+    if (!status.isGuiInitialised || net_mode_active() || usb_transfer_active() || fw_flow_active() ||
+        !boot_handover_launcher_present()) return;
+    ui_modal_confirm("Launcher", "Go back to the launcher?", "Launcher", "Cancel",
+                     [](bool yes, void *) { if (yes) fw_flow_open_launcher(); }, nullptr, nullptr);
+}
+#endif
+
 static void back_async(void *)
 {
     twin_mirror_power(false);
     const crosspad_gui::BackResult r = crosspad_gui::powerBack();
     ESP_LOGI(TAG, "click -> back: %s", crosspad_gui::backResultName(r));
+#if CROSSPAD_LAUNCHER_HANDOVER
+    if (r == crosspad_gui::BackResult::None) offer_launcher();
+#endif
 }
 
 static void drawer_async(void *)

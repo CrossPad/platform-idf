@@ -21,7 +21,7 @@ CI builds every kit (`config/profiles/*.json`, community kits in
 each package's `manifest.json` (ECDSA P-256, `tools/fw_sign.py`). **The private
 key is only in the Actions secret `FW_SIGNING_KEY`, set by a maintainer; no
 agent or tool ever touches it** -- only public keys are committed
-(`config/fw_signing/`, generated `main/fw_sign_pubkey.h`, max 2). On the
+(`config/fw_signing/`, generated `components/crosspad-fw/fw_sign_pubkey.h`, max 2). On the
 self-hosted runner the build jobs run in the `crosspad-ci` container
 (root-owned build files), the release job (the key) on GitHub's runner unless
 `CI_SECRETS_RUNNER` says otherwise, and core commits must be on GitHub first. crosspad.app
@@ -44,8 +44,8 @@ the library ≤ 512 MB and 10 % of the card free, never touching slot or
 
 Code:
 
-- Firmware updates (catalog, download, cleanup, triggers, verbs, Updates view, Settings page): `main/fw_updater.cpp`, `main/fw_updater_verbs.cpp`, `main/fw_download.cpp`, `main/fw_catalog.cpp`, `main/fw_http.cpp`, `main/fw_gc.cpp`, crosspad-gui `src/fw/fw_updates_view.cpp`, `main/app/settings/settings_updates.cpp`
-- Firmware signing and CI kits: `tools/fw_sign.py`, `tools/make_fw_package.py`, `tools/ci_matrix.py`, `tools/ci_release_assets.py`, `config/fw_signing/`, `main/fw_sign_pubkey.h`, `main/fw_verify.cpp`
+- Firmware updates (catalog, download, cleanup, triggers, verbs, Updates view, Settings page): `components/crosspad-fw/fw_updater.cpp`, `main/fw_updater_verbs.cpp`, `components/crosspad-fw/fw_download.cpp`, `components/crosspad-fw/fw_catalog.cpp`, `components/crosspad-fw/fw_http.cpp`, `components/crosspad-fw/fw_gc.cpp`, crosspad-gui `src/fw/fw_updates_view.cpp`, `main/app/settings/settings_updates.cpp`
+- Firmware signing and CI kits: `tools/fw_sign.py`, `tools/make_fw_package.py`, `tools/ci_matrix.py`, `tools/ci_release_assets.py`, `config/fw_signing/`, `components/crosspad-fw/fw_sign_pubkey.h`, `components/crosspad-fw/fw_verify.cpp`
 
 ## In one paragraph
 
@@ -89,14 +89,17 @@ into the slot not running and asks *Run the new version now?*.
   package: the manifest carries every file's hash. `tools/fw_sign.py` does it
   all through the openssl CLI (no Python crypto package) and refuses any key
   that is not prime256v1.
-- Device check: `main/fw_verify.cpp` (`mbedtls_pk_parse_public_key` +
-  `mbedtls_pk_verify`) against each key in `main/fw_sign_pubkey.h`.
-- `main/fw_sign_pubkey.h` is generated:
-  `python3 tools/fw_sign.py pubkey-header -o main/fw_sign_pubkey.h config/fw_signing/*.pub.pem`
+- Device check: `components/crosspad-fw/fw_verify.cpp` (`mbedtls_pk_parse_public_key` +
+  `mbedtls_pk_verify`) against each key in `components/crosspad-fw/fw_sign_pubkey.h`.
+- `components/crosspad-fw/fw_sign_pubkey.h` is generated:
+  `python3 tools/fw_sign.py pubkey-header -o components/crosspad-fw/fw_sign_pubkey.h config/fw_signing/*.pub.pem`
   (at most 2 keys). `tools/tests/test_fw_sign.py` fails if the committed header
   was made from any other key; the release job fails if no key in the header
   verifies the release's own signatures (`fw_sign.py verify-header`).
 - A header with no key (`FW_SIGN_KEY_COUNT 0`) refuses every package.
+- `CrossPad.bin` of a signed `official` kit carries a signature of its own, made
+  before the manifest: the bootloader reads it to tell which saved secrets the
+  image gets, and never refuses an image ([secret-storage.md](secret-storage.md)).
 
 ## Keys and rotation
 
@@ -114,7 +117,8 @@ into the slot not running and asks *Run the new version now?*.
 - Rotate: commit the new public PEM, regenerate the header (two keys), release
   once still signing with the old key; then set the secret to the new key, drop
   the old PEM, regenerate, release. A board that skipped the bridge release
-  needs a package from the card or CP Tools.
+  needs a package from the card or CP Tools. A board with a seal key also needs
+  a bootloader that knows the new key ([secret-storage.md](secret-storage.md)).
 - The release step writes the secret to `$RUNNER_TEMP`, uses it and removes it
   in one shell step with a `trap … EXIT`, so a self-hosted runner whose job dies
   there keeps no key on disk.
@@ -180,7 +184,7 @@ into the slot not running and asks *Run the new version now?*.
   core branch before the platform tag or PR.
 - Test releases: **`v1.1.0-fwstore.3`** (0d95d71), a draft with 30 files,
   channel beta, the v2 `full` manifest verified against
-  `main/fw_sign_pubkey.h`; `fwstore.4` adds the icons and kit text the
+  `components/crosspad-fw/fw_sign_pubkey.h`; `fwstore.4` adds the icons and kit text the
   Firmware app's test uses.
 
 ## crosspad.app `/api/device/*`
@@ -203,12 +207,12 @@ the edge if that bypass is ever abused.
 
 | Module | Does |
 |---|---|
-| `main/fw_http.cpp` | one GET into a buffer, one ranged GET into a sink; `https://` with the certificate bundle, `http://` allowed (integrity is the signature's) |
-| `main/fw_catalog.cpp` | GET the catalog for `v<board_rev>` (body capped at 64 kB, PSRAM); write `.catalog.json` |
-| `main/fw_verify.cpp` | the manifest signature against the compiled-in keys |
-| `main/fw_download.cpp` | core `FwDownloader` on the board: card (stdio), `fw_http`, mbedtls SHA-256, `fw_verify`, `fw_gc`, the blocklist's lock and the log lines |
-| `main/fw_gc.cpp` | the space cleanup (core `FwLibraryGc::select`) |
-| `main/fw_updater.cpp` | state, NVS `fwupd`, the job task, background triggers |
+| `components/crosspad-fw/fw_http.cpp` | one GET into a buffer, one ranged GET into a sink; `https://` with the certificate bundle, `http://` allowed (integrity is the signature's) |
+| `components/crosspad-fw/fw_catalog.cpp` | GET the catalog for `v<board_rev>` (body capped at 64 kB, PSRAM); write `.catalog.json` |
+| `components/crosspad-fw/fw_verify.cpp` | the manifest signature against the compiled-in keys |
+| `components/crosspad-fw/fw_download.cpp` | core `FwDownloader` on the board: card (stdio), `fw_http`, mbedtls SHA-256, `fw_verify`, `fw_gc`, the blocklist's lock and the log lines |
+| `components/crosspad-fw/fw_gc.cpp` | the space cleanup (core `FwLibraryGc::select`) |
+| `components/crosspad-fw/fw_updater.cpp` | state, NVS `fwupd`, the job task, background triggers |
 | `main/fw_updater_verbs.cpp` | the verbs below |
 | crosspad-gui `src/fw/fw_updates_view.cpp` | the Updates view (Firmware app; network-mode screen's Updates tab) |
 | `main/app/settings/settings_updates.cpp` | Settings → Updates |
@@ -299,6 +303,15 @@ already answered `OK`).
   or one with this kit, is replaced without asking) -- download → verify →
   install → *Run the new version now?* (*Run* = `fw_flow_switch_and_restart()`;
   *Later* keeps the *Run the new version* row).
+- **Cancel** (`fw_updater_download_cancel()`): a user's download may be stopped
+  while the state is `downloading`, never from `installing` on -- the slot is
+  erased while the install still verifies. The cancel and the step to installing
+  are one atomic decision (`fw_dl_cancel.h`). The job ends `failed`, error
+  `cancelled`; the `.part` stays and the next download resumes it, `.complete`
+  is missing unless every file had arrived, so no install takes it. To core's
+  downloader a cancel looks like a lost network, never like bad data, which
+  would block the version. No view of Studio offers it yet.
+  `fw_updater_download_bytes()` gives done and total beside the percentage.
 - **Already installed.** fw_slots keeps a RAM copy of the other slot's kit and
   version while it can boot (installed, trial, confirmed);
   `fw_slots_other_holds()`. A check that finds an update the other slot already
@@ -482,8 +495,12 @@ measurements below.
   (`not_in_catalog`). If the catalog has `x.y.0`, the job continues with the
   catalog's own string (`x.y.0`) for the package directory, the install and
   `FW_UPD_STATUS`'s target.
-- **The cancel flag is read between reads**, so a pad press during a TLS
-  handshake takes effect after it.
+- **A cancel is not always at once.** The catalog and Store file requests take a
+  cancel (a pad press, `fw_updater_hold_checks()`) within about 0.1 s, also in
+  the TLS handshake; a TCP connection that does not come up is waited for in
+  pieces of 2, 3 and 4 s, a name lookup and half a TLS record to their end. A package download
+  reads its flag between reads: on a dead network after the request's timeouts,
+  15 s each.
 - **A press is not held on a trial boot** -- background checks and the
   Updates view's automatic check are. A view opened in the first ~12 s after a
   switch does not check on its own until it is shown again; *Check* checks at

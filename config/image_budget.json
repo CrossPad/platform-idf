@@ -4,8 +4,8 @@
   "baseline": {
     "v2": {
       "full": {
-        "pages": 50,
-        "reason": "Built without C++ exceptions (2026-12-30): their unwind tables were 261 kB of constants, and 84 kB of clean-up code went with them; 55 pages before, 50 after (41 code + 9 constants), local build."
+        "pages": 49,
+        "reason": "Built without C++ exceptions (2026-12-29): their tables were 264 kB of constants and 90 kB of code went with them; 54 pages before (41 code + 8 constants, local build)."
       }
     }
   }

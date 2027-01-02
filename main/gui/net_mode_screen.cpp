@@ -16,7 +16,7 @@
 #include "crosspad-gui/fw/fw_views_common.h"
 #include "net_mode.h"
 #include "wifi_link.h"
-#include "wifi_page.h"
+#include "wifi_page_opts.h"
 #include "crosspad/net/WifiTypes.hpp"
 #include "crosspad/settings/CrosspadSettings.hpp"
 #include "crosspad-gui/components/power_gesture.h"
@@ -52,8 +52,7 @@ struct NetTab {
  * would send the user, so the page does neither. */
 static void build_wifi_tab(lv_obj_t * page, lv_group_t * group)
 {
-    static const wifi_page_opts_t kOpts = {false, false};
-    wifi_page_build(page, group, &kOpts);
+    wifi_page_build(page, group, &kWifiPageNetMode);
 }
 
 /* One row per tab. Each tab's controls have an encoder group of their own, so

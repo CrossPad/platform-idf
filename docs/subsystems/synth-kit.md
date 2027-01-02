@@ -1,12 +1,13 @@
 # CrossPad Synth (firmware kit `synth`)
 
-Four synthesised instruments on one home screen. No samples, no radio. A card is needed only to keep Acid's
+Five synthesised instruments on one home screen. No samples, no radio. A card is needed only to keep Acid's
 patterns and Drift's recordings.
 
 | App | What it is | Pads |
 |---|---|---|
 | Wire | sixteen modelled strings, struck or bowed, that wake each other | a string each; pressure is the bow, left soft, right bright |
 | Choir | up to 24 voices | bottom row four chords, the rest solo notes; pressure opens the mouth, left/right the vowel |
+| Medusa | a chord synth: 12 voices and a bass | bottom eight the key's chords, the rest change the one held, as a HiChord's stick does; the encoder voices it, its push locks a change or inverts |
 | Acid | a bass line and a drum machine, each with its step sequencer | steps or notes |
 | Drift | drones, melodies, textures and pulses that play themselves | each pad turns a layer on or off |
 
@@ -20,7 +21,7 @@ python3 tools/ota_flash.py --board v2 build_v2_synth/CrossPad.bin
 ```
 
 The profile is `config/profiles/synth.json`: `apps_only`, home `grid`, no top bar, no sample engine, no song
-engine, no radio. Acid and Drift are also single-app kits of their own; what differs there is the way back
+engine, no radio. Wire, Choir, Medusa, Acid and Drift are also single-app kits of their own (`wire`, `choir`, ...); what differs there is the way back
 (their power-button question, their MAIN FW key), which they leave out when the kit has a home screen.
 
 ## One at a time
@@ -30,7 +31,7 @@ engine, no radio. Acid and Drift are also single-app kits of their own; what dif
 - A synth takes its memory when it opens and gives it back when it closes: `detach()`, 8 ms for the block that is
   still being rendered, then `unload()`. Their state is in internal RAM (Wire 34 kB, Choir 32 kB, Drift 14 kB);
   two at once do not fit beside the mixer.
-- What the encoder set is kept (NVS `wire`, `choir`, `drift`): handed to the settings queue 2 s after the last
+- What the encoder set is kept (NVS `wire`, `choir`, `medusa`, `drift`): handed to the settings queue 2 s after the last
   change and at closing, written 5 s later, or at once when the board is switched off or restarts itself. Acid keeps its
   patterns on the card (`bank.json`, 10 s after the last change).
 

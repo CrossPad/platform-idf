@@ -11,7 +11,7 @@ kit and one Pitch instrument live, the rest frozen) do not do:
 | SLICER | up to sixteen slices | `/crosspad/slicer` kits with their cuts, takes, WAVs |
 | 808 | an instrument named 808 or bass | `/crosspad/pitchplay` |
 | PITCH | any other instrument, chords too | `/crosspad/pitchplay` |
-| SEQ | eight sequences A-H and a chain | |
+| SEQ | eight sequences A-H and a song (the chain) | |
 | MIX | the tracks, the pads, the master, the effects | |
 
 808 and PITCH share one scale and key (each its own octave). The beat saves
@@ -60,9 +60,14 @@ one. A hold is PLAY / STOP everywhere; the power button is one step back.
 
 ## REC to a pad, and cuts by hand
 
-In REC a held pad records onto itself; let go, the take is trimmed of the
-silence round it, brought up to full level (`trimTake`) and stands on the pad
-in place of the kit's sound. Under 200 ms it is a tap: the pad only plays and
+In REC a held pad records onto itself; let go, the take stands on the pad in
+place of the kit's sound, from its attack (`trimTake()`, `snapStart()`). Cut at
+the front are the knock of the pad pressed for it, clicks as it settles and the
+room before the sound; at the end the knock of the pad let go and the room
+after. The level is set by the sound, not by the knocks. A MIC take is under
+the pad as it was recorded at once; its clean copy is made behind it, gives way
+to any other job of the worker and starts over after it, and takes the raw
+one's place from the next hit, the pad's edits kept (`doCleanPad()`). Under 200 ms it is a tap: the pad only plays and
 the take is deleted. REC records until pressed again and goes where TO SLICER
 or TO PITCH, lit, says.
 
@@ -74,7 +79,7 @@ EMPTY KIT, the last in the kit list, is sixteen empty pads to record on.
 GAIN is the preamp of the input chosen (`IInputGain`, the same value Studio's
 Mixer has; the first +24 dB of it analog); USB has none.
 
-A take from MIC is cleaned before it is used (`MicClean`, off the clock on the
+A take from MIC is cleaned, for SLICER and PITCH before it is used, on a pad behind it (`MicClean`, off the clock on the
 worker), CLEAN turns that off until the next start: the two mics averaged when they
 hear one sound (the same in both, their own noise up to 3 dB down), a 24 dB/oct
 high-pass at 60 Hz, the room's steady noise taken down by up to 17 dB with a gain
@@ -111,6 +116,22 @@ and the tempo are the beat's. NEW and COPY take the sound of the sequence they c
 - In `beat.json` the keys at the top (`eq`, `pads`, `pad_edit`, `slice_edit`, `tone`, `sample_pitch`) are the first
   sequence's, `sounds` has the others: `{"seq": 2, ...}`, or `{"seq": 3, "as": 2}`. A beat without
   `sounds` has the one set in every sequence.
+
+## The effects in a sequence
+
+REC on MIX / EFFECTS records what is held there -- pads, a finger, the encoder's latch -- into the
+sequence (`Seq::fx`, at most 128), an overdub as on a track: start and end on the grid of Q, each with the
+AMOUNT it had. It plays from the next pass on; by hand is over it, and then the AMOUNT is the one on
+screen. A dot marks the effects the sequence has. UNDO takes the last pass back, and brings back what CLEAR took.
+
+- The engine sees what is held once a block (`BeatEngine::holdFx()`, before `process()`) and says what the
+  sequence holds after it (`sequencedFx()`): nothing is triggered, so a jump or a STOP leaves none hanging.
+  One held over the loop's end is two events, and one there already is not recorded again.
+- `BeatEngine` has it as track 4 (`kFxLane`) for REC, UNDO and CLEAR only; `kTracks` stays four.
+- `seq.bin` has five lists a sequence, the effects last. 0.12 passes over the fifth: it opens such a beat
+  without the effects, and a save there drops them.
+- An export has them, with 256 kB for those that look back and as much for the echoes when they are used
+  (no room: it says so). A freeze leaves them out, as they are on the whole beat.
 
 ## EDIT: a pad's sound, a slice's
 
@@ -278,15 +299,32 @@ the sample; the screen only says how often. It is not saved with the beat.
 ## SEQ
 
 The tiles lie as the pads do: A-D (pads 1-4) at the bottom, E-H above.
-A pad 1-8 or a tile chooses the sequence (while it plays, at the loop's end).
+A pad 1-8 or a tile chooses the sequence (while it plays, at the loop's end; a song
+that is on goes off for it). A tile shows where its four tracks play, its length in
+sixteen columns (`SeqInfo::pic`; a muted track grey), the playhead, and `IN 2` on the one
+that comes next: in how many bars. This tab has no line with the beat's name.
 NEW copies the current one to the first free place, COPY to the pad pressed next, both with its sound.
 DOUBLE makes the current one twice as long with its notes in both halves: one
 bar recorded, then 2, 4 and 8. It works while it plays (the loop runs on
 into the new half) and is one UNDO step. The key says what it will make
 (`1 > 2`), `MAX 8` at the longest; a track with more than 256 notes refuses.
-BARS at the top right (pad 14) changes the length alone, 1 / 2 / 4 / 8: the notes
-past a shorter end stay until the sequence is doubled. + CHAIN adds the sequence to the
-chain, CHAIN ON plays it.
+Pad 14 changes the length alone, 1 / 2 / 4 / 8: the notes
+past a shorter end stay until the sequence is doubled.
+
+DELETE waits for a tile or pad 1-8 as COPY does, and takes the sequence and its blocks
+out; the last one stays. One that plays gives way at once to what comes next: the song's
+next block, else the one queued, else the first there is. Its notes stay in their place,
+only no longer `used`, until NEW or COPY takes it, so UNDO costs no memory; a save and an
+export get the beat without them (`readBeat()`). A beat without A starts on the first it has.
+
+The song (the chain: up to 32 blocks, a sequence and 1-16 repeats each) is on top, each
+block as wide as it lasts beside the others, eight on screen. SONG + adds the current
+sequence, SONG ON plays it, pad 15 clears it, pad 16 is ON / OFF. A block touched or
+clicked has the keys: TIMES (1 > 2 > 4 > 8), MOVE, REMOVE, DONE. Two blocks of one
+sequence that come to stand side by side when one between them goes become one.
+
+UNDO takes back each change of the song, DELETE and NEW too (`BeatEngine::Of`): the
+chain as it was lies in the pool of events, 9 places a step.
 
 ## CLEAR
 
@@ -358,6 +396,16 @@ the USB input of REC needs, or SERIAL + MIDI, which OTA and the host
 tools need; persisted, the board re-enumerates) and the way back to the full
 firmware.
 
+**RENAME**, the first row of the list of beats, opens the keyboard (`ui_text_prompt()`).
+A beat on the card is saved, its folder renamed with all that is in it, and it is opened again
+from there (`Worker::doRename()`): what plays is read by its path. So it stops the transport and
+UNDO starts anew; the sequence on screen stays. The folder is the name in capitals, `A-Z 0-9 _ -`,
+24 characters; a name whose folder is there already is refused.
+
+The list of beats says each beat's tempo (read from the first lines of its `beat.json` by the scan,
+kept up by every save). **NAME** under it renames the beat chosen without opening it; one whose
+sounds are in use (a new beat keeps the pads of the one before) is refused until it is opened.
+
 ## How it is built
 
 | Part | File | Thread |
@@ -401,7 +449,7 @@ opened at boot, so a beat the board goes down on is not opened again by itself.
   `ISampleTools` (USB, what the computer plays into the board, only in the
   MIDI+UAC2 USB profile) and loads the take.
 - Beats: `BEATS/<NAME>/`; `BEATS/.last` is opened at boot. EXPORT writes
-  `BEATS/<NAME>/export_NN.wav`.
+  `BEATS/<NAME>/export_NN.wav`. After the music 1 s of tail, 4 s with SPACE or ECHO, 8 s with DUB; its last quarter fades out.
 
 ## Limits
 

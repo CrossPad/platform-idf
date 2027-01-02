@@ -146,3 +146,31 @@ def test_malformed_png_raises_icon_error(name, make):
 
 def test_well_formed_synthetic_png_converts():
     assert len(fw_icon.convert(png_of(GOOD_RAW))) == fw_icon.ICON_BYTES
+
+
+def test_a_large_icon_keeps_its_pixels():
+    px = [(255, 255, 255, 255)] * (96 * 96)
+    px[0] = (0, 0, 0, 7)
+    out = fw_icon.convert_large(fw_icon.write_png(96, 96, px))
+    assert len(out) == 12 + 96 * 96 * 3
+    assert struct.unpack("<HHH", out[4:10]) == (96, 96, 192)
+    assert out[12:16] == b"\x00\x00\xff\xff"
+    assert out[12 + 96 * 96 * 2:][:2] == b"\x07\xff"
+    with pytest.raises(fw_icon.IconError):
+        fw_icon.convert_large(fw_icon.write_png(64, 64, px[:64 * 64]))
+
+
+def test_every_large_icon_in_the_repo_converts():
+    for p in (Path(__file__).parents[2] / "config/profiles/icons/96").glob("*.png"):
+        assert len(fw_icon.convert_large(p.read_bytes())) == 27660, p
+
+
+def test_bundle_holds_every_icon(tmp_path):
+    for kit in ("b", "a"):
+        (tmp_path / f"{kit}.png").write_bytes(fw_icon.write_png(96, 96, [(1, 2, 3, 255)] * (96 * 96)))
+    out = fw_icon.bundle(list(tmp_path.glob("*.png")))
+    assert struct.unpack_from("<I", out)[0] == 2
+    for i, want in enumerate((b"a", b"b")):
+        kit, at, n = struct.unpack_from("<16sII", out, 4 + 24 * i)
+        assert kit.rstrip(b"\0") == want
+        assert zlib.decompress(out[at:at + n]) == fw_icon.convert_large((tmp_path / f"{want.decode()}.png").read_bytes())

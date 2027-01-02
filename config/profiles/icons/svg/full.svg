@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="60"><stop offset="0" stop-color="#FF9212"/><stop offset="1" stop-color="#FF7E00"/></linearGradient></defs>
+
+<rect x="4" y="4" width="11" height="11" rx="1.6" fill="url(#g)"/>
+<rect x="19" y="4" width="11" height="11" rx="1.6" fill="url(#g)"/>
+<rect x="34" y="4" width="11" height="11" rx="1.6" fill="url(#g)"/>
+<rect x="49" y="4" width="11" height="11" rx="1.6" fill="url(#g)"/>
+<rect x="4" y="19" width="11" height="11" rx="1.6" fill="url(#g)"/>
+<rect x="19" y="19" width="11" height="11" rx="1.6" fill="url(#g)"/>
+<rect x="34" y="19" width="11" height="11" rx="1.6" fill="url(#g)"/>
+<rect x="49" y="19" width="11" height="11" rx="1.6" fill="url(#g)"/>
+<rect x="4" y="34" width="11" height="11" rx="1.6" fill="url(#g)"/>
+<rect x="19" y="34" width="11" height="11" rx="1.6" fill="url(#g)"/>
+<rect x="34" y="34" width="11" height="11" rx="1.6" fill="url(#g)"/>
+<rect x="49" y="34" width="11" height="11" rx="1.6" fill="url(#g)"/>
+<rect x="4" y="49" width="11" height="11" rx="1.6" fill="url(#g)"/>
+<rect x="19" y="49" width="11" height="11" rx="1.6" fill="url(#g)"/>
+<rect x="34" y="49" width="11" height="11" rx="1.6" fill="url(#g)"/>
+<rect x="49" y="49" width="11" height="11" rx="1.6" fill="url(#g)"/>
+
+</svg>
