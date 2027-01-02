@@ -721,7 +721,10 @@ channel name until saved over: STREAM sends the pads, the song and the inputs
 to the stream and the click and the computer to the phones only; BEATS puts
 everything the board plays on both outputs, inputs off; SAMPLING puts the
 computer in the phones and the click off. `MIX_PRESET [LOAD n|SAVE n name|UNDO]`
-over CDC.
+over CDC. The reply is `MIXPRE: ok= undo= dir=` and the six slots; a line that is none of
+those forms (`SAVE 2` without a name, `LOAD x`) answers `MIXPRE: ERR ...` and
+does nothing. `MIX_EQ out ...` answers `ERR` for an output past the two that
+have an EQ (`kMixerEqOutputs`).
 
 ## An app's own sound
 

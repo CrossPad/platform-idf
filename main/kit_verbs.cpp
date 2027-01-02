@@ -462,17 +462,14 @@ __attribute__((noinline)) static bool verb_pad_info(const char *cmd, void (*cdc_
         }
         auto &pad = kit->pads[a];
         EXT_RAM_BSS_ATTR static char reply[512];
-        int n = snprintf(reply, sizeof(reply),
-                         "PADINFO: idx=%d num=%u kit=%s vol=%d pan=%d mode=%u dirty=%d count=%u",
-                         a, (unsigned)pad.number, kit->path.c_str(), pad.volume, pad.pan,
-                         (unsigned)pad.playbackMode, pad.dirty ? 1 : 0,
-                         (unsigned)pad.sampleCount);
-        for (uint8_t i = 0; i < pad.sampleCount && n < (int)sizeof(reply) - 80; ++i) {
-            n += snprintf(reply + n, sizeof(reply) - n, " | [%u] '%s' %u..%u",
-                          (unsigned)i, pad.samples[i].sample.c_str(),
-                          (unsigned)pad.samples[i].start, (unsigned)pad.samples[i].end);
+        size_t n = hil_text_pad_info_begin(reply, sizeof(reply),
+                                           {a, (unsigned)pad.number, kit->path.c_str(), pad.volume, pad.pan,
+                                            (unsigned)pad.playbackMode, pad.dirty, (unsigned)pad.sampleCount});
+        for (uint8_t i = 0; i < pad.sampleCount; ++i) {
+            n = hil_text_pad_info_layer(reply, sizeof(reply), n, i, pad.samples[i].sample.c_str(),
+                                        (unsigned)pad.samples[i].start, (unsigned)pad.samples[i].end);
         }
-        snprintf(reply + n, sizeof(reply) - n, "\r\n");
+        hil_text_pad_info_end(reply, sizeof(reply), n);
         cdc_reply(reply);
         return true;
     }

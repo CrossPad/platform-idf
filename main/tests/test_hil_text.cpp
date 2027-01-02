@@ -363,3 +363,68 @@ TEST_CASE("KIT_LIST cuts a name too long for a line and keeps every line ended",
         }
     }
 }
+
+namespace {
+/// PAD_INFO as the verb builds it: head, every layer, end.
+size_t padInfo(char* out, size_t cap, const char* kit, const std::vector<std::string>& samples) {
+    const HilPadInfoHead head{3, 4, kit, 100, -20, 1, true, (unsigned)samples.size()};
+    size_t n = hil_text_pad_info_begin(out, cap, head);
+    for (size_t i = 0; i < samples.size(); ++i) {
+        n = hil_text_pad_info_layer(out, cap, n, (unsigned)i, samples[i].c_str(), 0, 44100);
+    }
+    return hil_text_pad_info_end(out, cap, n);
+}
+}
+
+TEST_CASE("PAD_INFO line", "[hil_text]") {
+    char buf[512];
+    padInfo(buf, sizeof(buf), "/sdcard/crosspad/kits/POP", {"kick.wav", "snare one.wav"});
+    REQUIRE(std::string(buf) ==
+            "PADINFO: idx=3 num=4 kit=/sdcard/crosspad/kits/POP vol=100 pan=-20 mode=1 dirty=1 count=2"
+            " | [0] 'kick.wav' 0..44100 | [1] 'snare one.wav' 0..44100\r\n");
+}
+
+TEST_CASE("PAD_INFO leaves out the layer that does not fit and stays in its buffer", "[hil_text][bounds]") {
+    // The board's case: 512 bytes, layers named long enough that the one
+    // before the old 80-byte margin ran the offset past the end.
+    const std::vector<std::string> samples(8, std::string(70, 'n') + ".wav");
+    std::vector<char> buf(512);
+    const size_t n = padInfo(buf.data(), buf.size(), "/sdcard/crosspad/kits/POP", samples);
+    const std::string line(buf.data());
+    REQUIRE(n == line.size());
+    REQUIRE(n < buf.size());
+    REQUIRE(line.substr(line.size() - 2) == "\r\n");
+    REQUIRE(line.find("count=8") != std::string::npos);
+    // Whole layers only: each one there ends in its range.
+    const std::regex layer(R"( \| \[\d\] 'n{70}\.wav' 0\.\.44100)");
+    const auto layers = std::distance(std::sregex_iterator(line.begin(), line.end(), layer), std::sregex_iterator());
+    REQUIRE(layers == 4);
+    REQUIRE(line.substr(line.size() - 10) == "0..44100\r\n");
+
+    sweep([&](char* out, size_t cap) { return padInfo(out, cap, kHuge.c_str(), samples); });
+    sweep([&](char* out, size_t cap) { return padInfo(out, cap, "k", {kHuge, kHuge}); });
+}
+
+TEST_CASE("MIX_PRESET forms; a line that is none of them is Bad", "[hil_text]") {
+    using A = HilMixPresetAction;
+    REQUIRE(hil_parse_mix_preset("MIX_PRESET").action == A::List);
+    REQUIRE(hil_parse_mix_preset("MIX_PRESET ").action == A::List);
+    const HilMixPresetCmd load = hil_parse_mix_preset("MIX_PRESET LOAD 3");
+    REQUIRE(load.action == A::Load);
+    REQUIRE(load.slot == 3);
+    const HilMixPresetCmd save = hil_parse_mix_preset("MIX_PRESET SAVE 2 Night desk");
+    REQUIRE(save.action == A::Save);
+    REQUIRE(save.slot == 2);
+    REQUIRE(std::string(save.name) == "Night desk");
+    REQUIRE(hil_parse_mix_preset("MIX_PRESET UNDO").action == A::Undo);
+
+    for (const char* bad : {"MIX_PRESET SAVE 2", "MIX_PRESET LOAD x", "MIX_PRESET LOAD", "MIX_PRESET SAVE",
+                            "MIX_PRESET UNDOX", "MIX_PRESET load 1", "MIX_PRESETS", "MIX_PRESET DELETE 1"}) {
+        INFO(bad);
+        REQUIRE(hil_parse_mix_preset(bad).action == A::Bad);
+    }
+    // A name longer than the field is cut, not run past it.
+    const HilMixPresetCmd cut = hil_parse_mix_preset(("MIX_PRESET SAVE 1 " + kHuge).c_str());
+    REQUIRE(cut.action == A::Save);
+    REQUIRE(std::strlen(cut.name) == sizeof(cut.name) - 1);
+}
