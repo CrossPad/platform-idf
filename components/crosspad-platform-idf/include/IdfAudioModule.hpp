@@ -54,6 +54,7 @@ public:
             captureScratch_[s].assign(stereo, 0);
         }
         padsTap_.assign(stereo, 0.0f);
+        appBus_.assign(stereo, 0.0f);
         setupBoardFix(config.sampleRate);
         return true;
     }
@@ -72,13 +73,15 @@ public:
             captureScratch_[s].assign(stereo, 0);
         }
         padsTap_.assign(stereo, 0.0f);
+        appBus_.assign(stereo, 0.0f);
         for (auto& slot : appNodes_)
             if (IAudioNode* n = slot.load(std::memory_order_acquire)) n->onPrepare(frameCount, config_.sampleRate);
     }
 
     /// With the mixer rendering, a node an app adds (DOOM's sound) is no mixer
     /// channel: it goes into a fixed table the render reads without a lock,
-    /// and plays on the speakers' bus. Without the mixer, the node chain. An
+    /// and plays on both codecs, the USB capture bus and the Recorder's PADS
+    /// take (AppSoundBus). Without the mixer, the node chain. An
     /// app may add one while the render runs; one it removes must outlive the
     /// render pass that may still be in it.
     void addNode(IAudioNode* node) override;
@@ -149,6 +152,7 @@ private:
     // render's kernels move them four floats a load (dsp/AudioKernels.hpp).
     dsp::AlignedVector<float> mixerBus_[NUM_OUTPUTS];
     dsp::AlignedVector<float> padsTap_;             // the pad channels, summed after render
+    dsp::AlignedVector<float> appBus_;              // the app nodes, rendered once, added to each bus
     uint8_t              padChannels_[3] = {0xFF, 0xFF, 0xFF};
     uint8_t              clockChannel_ = 0xFF;
     std::vector<int16_t> mixerScratchInt16_[NUM_OUTPUTS];
@@ -156,6 +160,7 @@ private:
     std::vector<int16_t> captureScratch_[NUM_OUTPUTS];
     EqChain              codec1Fix_;   // stream 1, after the mixer's own EQ, before the DAC
     float                codec1FixDb_ = 0.0f;   // its most boost (the shelf's gain, reached at Nyquist)
+    float                codec1Headroom_ = 1.0f;  // boardFixHeadroom(1), for the render
 };
 
 } // namespace crosspad

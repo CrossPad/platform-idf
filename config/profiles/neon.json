@@ -1,0 +1,17 @@
+{
+  "name": "neon",
+  "display_name": "Neon",
+  "icon": "icons/neon.png",
+  "description": "An arpeggio synth of the eighties: a pad is a chord, and the chord runs. Sixteen presets, eight live moves, bass and drums. No sampler, no radio.",
+  "category": "music",
+  "platform": "esp-idf",
+  "features": {},
+  "standalone": "Neon",
+  "top_bar": false,
+  "sample_engine": false,
+  "song_engine": false,
+  "radio": false,
+  "apps": {
+    "neon": { "track": "pinned", "commit": "fa72ea028b55d5d38a14904d144a922c67ea09aa" }
+  }
+}

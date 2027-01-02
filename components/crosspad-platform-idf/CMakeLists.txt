@@ -13,6 +13,7 @@ if(IDF_TARGET STREQUAL "esp32s3")
         "OutputLevelsPort.cpp"  # the speakers' and jacks' analog levels, per codec output pair
         "InputPairPort.cpp"     # which two of mics / Line 1/2 / Line 3/4 the ADCs hear
         "InputMonitorPort.cpp"  # an IN channel sent anywhere holds its ADC on the input
+        "SoundPanelPort.cpp"    # USB sends and takes from every app (ISoundPanel)
         "FxBusPort.cpp"         # the effects bus a performance FX app inserts on (IFxBus)
         "AudioBufferPort.cpp"   # the render's block and output queue, chosen live
         "EspDspFft.cpp"         # esp-dsp's FFT, registered as core's FFT backend

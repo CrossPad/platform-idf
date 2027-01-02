@@ -137,6 +137,13 @@ void sample_tools_init(AudioMixerEngine& mixer)
         for (uint8_t o = 0; o < IdfAudioModule::NUM_STREAM_OUTPUTS; ++o) mixer.setRouteEnabled(ch, o, true);
     }
     getPlatformServices().sampleTools = &tools;
+    /* Leaving an app restarts the board, and a take records on while its app
+     * is played: its file is closed first, or it is not a WAV. */
+    esp_register_shutdown_handler([] {
+        if (!s_tools || !s_tools->recStatus().recording) return;
+        s_tools->stopRecording();
+        for (int i = 0; i < 150 && s_tools->recStatus().recording; ++i) vTaskDelay(pdMS_TO_TICKS(10));
+    });
 }
 
 void sample_tools_rt_input(int codec, const int16_t* block, uint32_t frames)

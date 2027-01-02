@@ -351,12 +351,17 @@ set(_hot_flags -O2 -fipa-sra)
 target_compile_options(${_lvgl_lib} PRIVATE ${_hot_flags})
 # Not the parts of LVGL no frame waits for: the themes (run once per object
 # created, to pick its styles), the observer (subject notifications) and the
-# text entry widgets (textarea, keyboard: the Wi-Fi password, a kit's name).
+# text entry widgets (textarea, keyboard and the button matrix under it: the
+# Wi-Fi password, a kit's name), the widgets a page has one or two of, and the
+# input devices (once a read, not once a pixel).
 idf_component_get_property(_lvgl_dir lvgl__lvgl COMPONENT_DIR)
 # The PNG decoder runs when an icon is first drawn, not per frame (23 kB at -O2).
 file(GLOB _lvgl_cold "${_lvgl_dir}/src/themes/*/*.c" "${_lvgl_dir}/src/others/observer/*.c"
      "${_lvgl_dir}/src/widgets/textarea/*.c" "${_lvgl_dir}/src/widgets/keyboard/*.c"
-     "${_lvgl_dir}/src/libs/lodepng/*.c")
+     "${_lvgl_dir}/src/widgets/buttonmatrix/*.c" "${_lvgl_dir}/src/widgets/checkbox/*.c"
+     "${_lvgl_dir}/src/widgets/dropdown/*.c" "${_lvgl_dir}/src/widgets/tabview/*.c"
+     "${_lvgl_dir}/src/widgets/spinbox/*.c" "${_lvgl_dir}/src/widgets/msgbox/*.c"
+     "${_lvgl_dir}/src/indev/*.c" "${_lvgl_dir}/src/libs/lodepng/*.c")
 set_source_files_properties(${_lvgl_cold} DIRECTORY ${_lvgl_dir} PROPERTIES COMPILE_OPTIONS -Os)
 foreach(_hot crosspad-mixer crosspad-platform-idf usb_device_uac
              tinyusb espressif__esp_tinyusb)
@@ -374,7 +379,7 @@ if(TARGET __idf_crosspad-fxpad)
     endif()
 endif()
 set_source_files_properties(usb_audio_bridge.c
-    audio/audio_control.cpp audio/audio_module.cpp audio/audio_task.cpp
+    audio/audio_module.cpp audio/audio_task.cpp
     audio/engine_handoff.cpp
     PROPERTIES COMPILE_OPTIONS "${_hot_flags}")
 # The pitched engine's voice render and the DSP it loads with, not the rest of
@@ -409,8 +414,9 @@ set_source_files_properties(${_core_dir}/src/sampler/SampleStore.cpp
 # and the sample tools' board glue (their workers' card and NVS work; the
 # render's hooks are one-line forwards to core, which is -Os anyway), the
 # engine arena's allocator (kit loads, rings), the Buffer setting's port (a
-# choice applied from Settings or a verb, the render parked meanwhile) and the
-# haptics driver. Not CrosspadPlatform.cpp or PitchedKitPort.cpp: they construct the
+# choice applied from Settings or a verb, the render parked meanwhile), the
+# output levels, the input pair and the sound panel (set by a hand; the
+# panel's mix of a take is a few calls of the mixer's) and the haptics driver. Not CrosspadPlatform.cpp or PitchedKitPort.cpp: they construct the
 # sampler, metronome, USB-input and pitched nodes, so the inline mix() of
 # those nodes is compiled in them.
 idf_component_get_property(_mixer_dir crosspad-mixer COMPONENT_DIR)
@@ -421,6 +427,7 @@ idf_component_get_property(_pidf_dir crosspad-platform-idf COMPONENT_DIR)
 set_source_files_properties(${_pidf_dir}/EspBleMidi.cpp ${_pidf_dir}/SequenceStorePort.cpp
     ${_pidf_dir}/SongEnginePort.cpp ${_pidf_dir}/SampleToolsPort.cpp
     ${_pidf_dir}/engine_arena.cpp ${_pidf_dir}/AudioBufferPort.cpp ${_pidf_dir}/Drv2605Driver.cpp
+    ${_pidf_dir}/OutputLevelsPort.cpp ${_pidf_dir}/InputPairPort.cpp ${_pidf_dir}/SoundPanelPort.cpp
     DIRECTORY ${_pidf_dir} PROPERTIES COMPILE_OPTIONS -Os)
 
 # Every verb runs inside hil_control_handle_cdc()'s frame, on the main task's

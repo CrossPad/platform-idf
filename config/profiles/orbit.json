@@ -1,0 +1,17 @@
+{
+  "name": "orbit",
+  "display_name": "Orbit",
+  "icon": "icons/orbit.png",
+  "description": "A live loop station: sing, beatbox or plug in, and build a track of four loops. Record, overdub, undo, reverse, save. No sampler, no radio.",
+  "category": "music",
+  "platform": "esp-idf",
+  "features": {},
+  "standalone": "Orbit",
+  "top_bar": false,
+  "sample_engine": false,
+  "song_engine": false,
+  "radio": false,
+  "apps": {
+    "orbit": { "track": "pinned", "commit": "d963b0229018c8d7b32b2c145e630779c172f71e" }
+  }
+}
