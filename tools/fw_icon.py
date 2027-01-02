@@ -21,6 +21,7 @@ from pathlib import Path
 
 SRC_SIZE = 64
 OUT_SIZE = 48
+LARGE_SIZE = 96                # icon96.bin, from icons/96/<kit>.png pixel by pixel: the launcher's shelf
 LV_IMAGE_MAGIC = 0x19          # LV_IMAGE_HEADER_MAGIC, LVGL v9
 LV_CF_RGB565A8 = 0x14          # LV_COLOR_FORMAT_RGB565A8
 HEADER_LEN = 12                # lv_image_header_t
@@ -84,7 +85,7 @@ def _chunks(data: bytes):
     raise IconError("PNG has no IEND")
 
 
-def read_png(data: bytes) -> tuple[int, int, list[tuple[int, int, int, int]]]:
+def read_png(data: bytes, size: int = SRC_SIZE) -> tuple[int, int, list[tuple[int, int, int, int]]]:
     """8-bit RGB or RGBA, not interlaced -> (w, h, RGBA pixels row by row).
 
     Profile PNGs come from community pull requests, so nothing is allocated
@@ -100,8 +101,8 @@ def read_png(data: bytes) -> tuple[int, int, list[tuple[int, int, int, int]]]:
             if len(body) != IHDR_LEN:
                 raise IconError("PNG IHDR has the wrong length")
             header = struct.unpack(">IIBBBBB", body)
-            if header[:2] != (SRC_SIZE, SRC_SIZE):
-                raise IconError(f"icon must be {SRC_SIZE}x{SRC_SIZE}, not {header[0]}x{header[1]}")
+            if header[:2] != (size, size):
+                raise IconError(f"icon must be {size}x{size}, not {header[0]}x{header[1]}")
         elif kind == b"IDAT":
             idat += body
     if header is None:
@@ -202,6 +203,36 @@ def convert(png: bytes) -> bytes:
     return out
 
 
+# Ordered dither, in 1/16 of an RGB565 step: without it a dark gradient is stripes at this size.
+BAYER = (0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
+
+
+def convert_large(png: bytes) -> bytes:
+    """96x96 PNG -> icon96.bin: the same format, one pixel for one, dithered."""
+    w, h, px = read_png(png, LARGE_SIZE)
+    colour = bytearray()
+    for i, (r, g, b, _) in enumerate(px):
+        t = BAYER[(i // w % 4) * 4 + i % w % 4]
+        r, g, b = (min(255, v + t * (1 << (COLOR_BITS - bits)) // 16) >> (COLOR_BITS - bits)
+                   for v, bits in ((r, R_BITS), (g, G_BITS), (b, B_BITS)))
+        colour += struct.pack("<H", r << R_SHIFT | g << G_SHIFT | b)
+    header = struct.pack("<BBHHHHH", LV_IMAGE_MAGIC, LV_CF_RGB565A8, 0, w, h, w * 2, 0)
+    return header + bytes(colour) + bytes(p[3] for p in px)
+
+
+def bundle(pngs: list[Path]) -> bytes:
+    """The large icons of many kits for the launcher's image: a count, then for
+    each kit its id (16 bytes), offset and length, then the zlib streams
+    (launcher/main/icons.cpp)."""
+    icons = [(p.stem, zlib.compress(convert_large(p.read_bytes()), 9)) for p in sorted(pngs)]
+    at = 4 + len(icons) * 24
+    head = struct.pack("<I", len(icons))
+    for kit, data in icons:
+        head += struct.pack("<16sII", kit.encode(), at, len(data))
+        at += len(data)
+    return head + b"".join(data for _, data in icons)
+
+
 def check_bytes(data: bytes) -> list[str]:
     try:
         convert(data)
@@ -240,6 +271,10 @@ def main() -> int:
     c = sub.add_parser("convert")
     c.add_argument("png")
     c.add_argument("-o", "--out", required=True)
+    c.add_argument("--large", action="store_true", help="96x96 PNG -> icon96.bin")
+    b = sub.add_parser("bundle", help="96x96 PNGs -> the launcher's own copy of them")
+    b.add_argument("pngs", nargs="+")
+    b.add_argument("-o", "--out", required=True)
     k = sub.add_parser("check")
     k.add_argument("pngs", nargs="+")
     g = sub.add_parser("grid")
@@ -248,7 +283,10 @@ def main() -> int:
     g.add_argument("-o", "--out", required=True)
     a = ap.parse_args()
     if a.cmd == "convert":
-        Path(a.out).write_bytes(convert(Path(a.png).read_bytes()))
+        Path(a.out).write_bytes((convert_large if a.large else convert)(Path(a.png).read_bytes()))
+        return 0
+    if a.cmd == "bundle":
+        Path(a.out).write_bytes(bundle([Path(p) for p in a.pngs]))
         return 0
     if a.cmd == "check":
         errors = [e for p in a.pngs for e in check(Path(p))]

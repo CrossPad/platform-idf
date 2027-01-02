@@ -10,8 +10,11 @@ last after 10 s without input, or the one somebody picks. The stock ESP-IDF boot
 empty otadata starts the launcher, an entry starts its slot. So a firmware in a slot hands a power-up over
 by erasing otadata, and the launcher starts a slot by writing it.
 
-**Off by default**: `-DCROSSPAD_LAUNCHER_HANDOVER=ON` builds a firmware that hands over. Off, nothing here
-runs. The launcher is `launcher/`, a project of its own, with crosspad-gui's launcher pages on the screen.
+**A board has it once somebody installs it.** The launcher is a kit in the Store, `launcher` ("CrossPad Launcher",
+`config/profiles/system/launcher.json`): a firmware installs it like any other, and it puts itself in its partition
+([its first install](#its-first-install)). Every firmware is built to hand over (`CROSSPAD_LAUNCHER_HANDOVER`, on by
+default); on a board without a launcher that changes nothing. The launcher is `launcher/`, a project of its own, with
+crosspad-gui's launcher pages on the screen.
 
 Code:
 
@@ -64,13 +67,36 @@ partition, NVS. Then the STM link with its heartbeat, the wake gate, `boot_hando
 - **Its own update** goes through a slot: the new launcher starts there on trial, reaches its menu state, with the home drawn, confirms
   itself, copies itself to `0xC60000`, reads it back, erases otadata, restarts. A power cut while copying copies
   again, up to 8 starts of any cause, then the firmware in the other slot starts. `boot_handover_launcher_menu_up()` comes after the copy, or a copy that crashes has no way out.
-- A launcher image is known by its project name, `CrossPadLauncher...`; it is never started as a firmware.
+- A launcher image is known by the kit id in its descriptor, `launcher`; it is never started as a firmware. The stub
+  and launchers from before 1.3 have no such id and are known by their project name, `CrossPadLauncher...`. The
+  project is called `CrossPad` since, because Studio up to 1.2.5 installs nothing with another name.
+
+### Its first install
+
+On a board whose table has no launcher the same copy is followed by one more step: the launcher adds its row to the
+partition table at `0x8000` (`appendLauncher()` in `flow.cpp`), then erases otadata and restarts.
+
+- Nothing is erased: the rows go into the erased space **behind the MD5 entry**, so the sum over the rows before it
+  still holds and a power cut cannot lose a row that was there.
+- Two rows are written. The bootloader's count of rows leaves out the MD5 entry while its loop passes over it, so the
+  last row behind MD5 is never read. The last one is therefore a filler, `table_end`, and it is written first.
+- The launcher's row is written from its byte 4 on, its first four bytes last: until they are there the row does not
+  exist for anybody.
+- A table with anything unexpected behind MD5 is left alone, and the launcher stays a firmware in its slot.
+- It needs `CONFIG_SPI_FLASH_DANGEROUS_WRITE_ALLOWED`, in the launcher's `sdkconfig.defaults` alone.
+- A firmware from before 1.3 has no mark and keeps the board once it is started, so the Store's text asks to update
+  CrossPad Studio first.
 
 ## The launcher project
 
 ```
-cd launcher && idf.py -B build_launcher build      # CrossPadLauncher.bin, at most 0x1D0000 bytes
+cd launcher && idf.py -B build_launcher build      # CrossPad.bin, at most 0x1D0000 bytes
 ```
+
+CI builds it as the kit `launcher` beside the others and signs it with them; `tools/launcher_package_inputs.py`
+writes the files a package needs beside the image (an assets.bin with nothing in it, for the firmwares that want one).
+The shelf's 96x96 icons are in the image: `launcher/main/icons.cpp`, packed by `tools/fw_icon.py bundle` from
+`config/profiles/icons/96/`.
 
 It links the components Studio links and none of its own copies: `boot_handover`, `power_gate`,
 `crosspad-platform-base` (event bus, settings store, LED strip, STM transport), `crosspad-net` (Wi-Fi),
@@ -100,7 +126,9 @@ firmware is answered in `launcher/main/hosts.cpp` (`net_host`, `fw_host`), as `m
 - One row for each kit, and a row starts what it shows, by the countdown too. A version that was rolled back is
   offered on the options page only. A firmware on the card is installed first, then started.
 - An install goes to a slot that is not `last_good`. A game is refused one that holds the only main firmware
-  (`fw_main_kit.h`): with a game as `last_good`, that firmware has to be started once first.
+  (`fw_main_kit.h`): with a game as `last_good`, that firmware has to be started once first. Not when the package and the
+  `last_good` firmware both carry the hand-over mark: the launcher comes back by itself and installs the main
+  firmware from the card.
   "Get more apps" downloads into an empty slot, where a press starts it; with none it stays on the card and a press
   installs and starts it (`downloadSlot()`). The Updates page installs.
 - A firmware that came over USB has no state in the registry; `holdsImage()` goes by what is in the slot.
@@ -150,5 +178,5 @@ two otadata erases and the older entry started it. The entry in charge is erased
 - `idf.py flash` and `bench.py recover` with a kit's files take the launcher out of the table. The firmware then
   starts as if there were none; its image at `0xC60000` does no harm.
 - A PC that opens the console with DTR/RTS resets the ESP: to the board that is a power-up.
-- A firmware built without the switch starts directly at every power-up. The way back is its own Firmware app, or
+- A firmware without the mark (before 1.3, or built with `-DCROSSPAD_LAUNCHER_HANDOVER=OFF`) starts directly at every power-up. The way back is its own Firmware app, or
   pad 16 when it is a game with a main firmware in the other slot.

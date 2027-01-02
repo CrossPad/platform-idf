@@ -711,8 +711,12 @@ bool fw_install_start(const char *packageName, char slot, bool allowUnknownBuild
 
     /* From a game in the second slot the slot written is the main firmware's:
      * Quit and the pad-16 recovery would have nothing to go back to. With
-     * neither running, one main firmware may take another's place. */
-    if (fw_slots_write_would_replace_main(target, nullptr, 0) && (running || !fw_kit_is_main(pkg.kit))) {
+     * neither running (the launcher) one main firmware may take another's
+     * place, and so may a kit that hands the next power-up over when the one
+     * in the other slot does too: the launcher then comes back from either
+     * and can put a main firmware back from the card. */
+    const bool comesBack = !running && fw_library_hands_over(packageName) && fw_slot_hands_over(target == 'A' ? 'B' : 'A');
+    if (fw_slots_write_would_replace_main(target, nullptr, 0) && (running || !fw_kit_is_main(pkg.kit)) && !comesBack) {
         return refuse("would replace the main firmware: switch back to it first", true);
     }
 

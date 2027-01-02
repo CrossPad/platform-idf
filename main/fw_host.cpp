@@ -180,4 +180,7 @@ const FwHost fw_host = {
     .noBackgroundChecks = net_mode_active,
     .latestChanged = host_info_set_latest,
     .catalogRetries = 0,
+    .bulkCard = false,
+    .keepConnectionMs = 0,
+    .largeIcon = nullptr,
 };

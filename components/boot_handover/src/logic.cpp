@@ -68,7 +68,9 @@ bool TableScan::feed(const uint8_t e[kTableEntrySize])
     const uint16_t magic = (uint16_t)(e[0] | e[1] << 8);
     if (magic == 0x50AA) {
         const uint32_t offset = rd32(e + 4), size = rd32(e + 8);
+        overlap_ |= offset < kLauncherOffset + kLauncherSize && offset + size > kLauncherOffset;
         if (e[2] == 0 && e[3] == 0) {
+            factory_ = true;
             /* The bootloader keeps the last factory entry it meets. */
             found_ = offset == kLauncherOffset;
             launcherIndex_ = index_;
@@ -91,6 +93,33 @@ bool TableScan::launcherListed() const
 {
     /* The bootloader's count leaves the MD5 entry out, wherever it stands. */
     return ended_ && found_ && size_ != 0 && launcherIndex_ < index_ - (md5_ ? 1 : 0);
+}
+
+int TableScan::appendIndex() const
+{
+    /* A blank entry has to be left behind the rows: the bootloader wants an end.
+     * Without an MD5 entry the count is the rows', and no board has such a table. */
+    if (!ended_ || !md5_ || factory_ || overlap_ || index_ + kTableRows >= kTableEntries) return -1;
+    return (int)index_;
+}
+
+static void tableRow(uint8_t out[kTableEntrySize], uint8_t type, uint8_t subtype, uint32_t offset, uint32_t size,
+                     const char *label)
+{
+    memset(out, 0, kTableEntrySize);
+    out[0] = 0xAA;
+    out[1] = 0x50;
+    out[2] = type;
+    out[3] = subtype;
+    wr32(out + 4, offset);
+    wr32(out + 8, size);
+    memcpy(out + 12, label, strlen(label));
+}
+
+void launcherTableRows(uint8_t out[kTableRows][kTableEntrySize])
+{
+    tableRow(out[0], 0, 0, kLauncherOffset, kLauncherSize, "launcher");           // app, factory
+    tableRow(out[1], 1, 6, kLauncherOffset + kLauncherSize, 0x1000, "table_end");  // data, undefined: nobody's
 }
 
 bool launcherInTable(const uint8_t *raw, size_t len)

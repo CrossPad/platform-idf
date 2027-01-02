@@ -14,6 +14,7 @@
 #ifdef USE_LVGL
 
 #include "fw_flow_overlay.h"
+#include "fw_host.h"
 #include "fw_slots.h"
 #include "gui.h"
 #include "lvgl.h"
@@ -28,6 +29,10 @@
 #include "freertos/idf_additions.h"
 #include <cstdio>
 #include <cstring>
+
+#if CROSSPAD_LAUNCHER_HANDOVER
+#include "boot_handover.h"
+#endif
 
 static const char * TAG = "fw_flow";
 
@@ -60,6 +65,7 @@ static bool           s_allowUnknown = false;
 static bool           s_clearRollback = false;
 static bool           s_restartAfterInstall = false;
 static char           s_targetLabel = '?';
+static bool           s_toLauncher = false;     // the restart is the launcher's, not the other slot's
 
 // Written by the tasks, read by the timer.
 static volatile bool  s_taskDone = false;
@@ -77,6 +83,16 @@ static void install_task(void *) {
 }
 
 static void switch_task(void *) {
+#if CROSSPAD_LAUNCHER_HANDOVER
+    if (s_toLauncher) {
+        if (fw_host.beforeSwitch) fw_host.beforeSwitch();
+        vTaskDelay(pdMS_TO_TICKS(kRestartDelayMs));
+        boot_handover_to_launcher(boot_handover::Cause::User, 0);   // back only when there is none to go to
+        strlcpy(s_taskError, "The launcher did not open.\nTry again in a moment.", sizeof(s_taskError));
+        s_taskDone = true;
+        vTaskDeleteWithCaps(nullptr);
+    }
+#endif
     if (s_clearRollback) {
         fw_slot_clear_rollback(s_targetLabel);
         s_clearRollback = false;
@@ -187,7 +203,8 @@ static void show_result(const char * text, bool failed) {
 
 static void begin_switch() {
     char buf[40];
-    snprintf(buf, sizeof(buf), "Restarting into %c...", s_targetLabel);
+    if (s_toLauncher) strlcpy(buf, "Opening the launcher...", sizeof(buf));
+    else              snprintf(buf, sizeof(buf), "Restarting into %c...", s_targetLabel);
     set_phase(buf, lv_color_white());
     if (s_bar) lv_bar_set_value(s_bar, 100, LV_ANIM_OFF);
     if (!start_task(switch_task, "fw_switch_gui", MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)) {
@@ -268,6 +285,7 @@ bool fw_flow_install_and_restart(const char * package, bool allowUnknownBuild) {
     if (s_step != Step::Idle) return false;
     strlcpy(s_package, package, sizeof(s_package));
     s_allowUnknown = allowUnknownBuild;
+    s_toLauncher = false;
     s_restartAfterInstall = true;
     s_clearRollback = false;
     char title[FW_PKG_NAME_LEN + 16];
@@ -285,12 +303,31 @@ bool fw_flow_install_and_restart(const char * package, bool allowUnknownBuild) {
 
 bool fw_flow_switch_and_restart(bool clearRollback) {
     if (s_step != Step::Idle) return false;
+#if CROSSPAD_LAUNCHER_HANDOVER
+    /* The way out of a kit that is one app is the launcher, whatever the
+     * other slot holds. Studio's Firmware app names the slot it starts. A
+     * board without a launcher goes to the other slot, as it always did. */
+    if (CROSSPAD_FW_STANDALONE_APP[0] && boot_handover_launcher_present()) return fw_flow_open_launcher();
+#endif
+    s_toLauncher = false;
     s_restartAfterInstall = false;
     s_clearRollback = clearRollback;
     if (!begin("Switching firmware")) return false;
     begin_switch();
     return true;
 }
+
+#if CROSSPAD_LAUNCHER_HANDOVER
+bool fw_flow_open_launcher(void) {
+    if (s_step != Step::Idle) return false;
+    s_restartAfterInstall = false;
+    s_clearRollback = false;
+    if (!begin("Launcher")) return false;
+    s_toLauncher = true;
+    begin_switch();
+    return true;
+}
+#endif
 
 bool fw_flow_active(void) {
     return s_step != Step::Idle;

@@ -30,4 +30,6 @@ set(COMPONENTS main)
 add_compile_options(-DUSE_LVGL -fno-ipa-sra)   # as in ../CMakeLists.txt
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(CrossPadLauncher)   # LAUNCHER_PROJECT_NAME, how a slot's content is told from a firmware
+# The kits' name: a firmware installs no package of another project. What tells
+# a launcher from a firmware is the kit id in launcher/main/image_desc.c.
+project(CrossPad)

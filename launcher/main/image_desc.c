@@ -1,5 +1,5 @@
-/* What this image says about itself (fw_image_desc.h). The kit id is no kit of
- * the catalog: a launcher is told from a firmware by its project name. */
+/* What this image says about itself (fw_image_desc.h). A launcher
+ * is told from a firmware by this kit id (LAUNCHER_KIT_ID, boot_handover.h). */
 #include "fw_image_desc.h"
 #include "crosspad_s3.h"
 #include "crosspad/stm32/reg_map.h"

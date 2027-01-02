@@ -1,0 +1,17 @@
+{
+  "name": "medusa",
+  "display_name": "Medusa",
+  "icon": "icons/medusa.png",
+  "description": "A chord synth: eight pads play the chords of a key, eight turn them, the encoder voices them. Strum, harp, arps, a bass under it. No sampler, no radio.",
+  "category": "music",
+  "platform": "esp-idf",
+  "features": {},
+  "standalone": "Medusa",
+  "top_bar": false,
+  "sample_engine": false,
+  "song_engine": false,
+  "radio": false,
+  "apps": {
+    "medusa": { "track": "pinned", "commit": "7f62b27ad50e6f8d0ed4b72ca7c101fe30365c94" }
+  }
+}

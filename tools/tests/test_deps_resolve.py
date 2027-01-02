@@ -177,7 +177,7 @@ def test_main_yml_checks_ranges_in_every_official_cell():
     # that only fetch tags may sit between.
     assert names.index("Apply the kit's profile (${{ matrix.profile }})") < i
     assert i < next(n for n, name in enumerate(names) if name.startswith("Build (rev"))
-    assert steps[i]["if"] == "matrix.tier == 'official'"
+    assert steps[i]["if"] == "matrix.tier == 'official' && matrix.kit != 'launcher'"   # it has no apps
     assert steps[i]["run"] == 'python3 tools/deps_resolve.py check --profile "${{ matrix.profile }}"'
 
 

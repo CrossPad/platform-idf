@@ -72,6 +72,7 @@ def tag_channel(tag):
     differs from the signed one."""
     return "beta" if "-" in tag else "stable"
 ICON_FILE = "icon.bin"
+LARGE_ICON_FILE = "icon96.bin"   # from icons/96/<kit>.png, where there is one
 
 
 def _entry(path):
@@ -156,6 +157,14 @@ def build(build_dir, out_root, name, *, tag=None, channel=None, tier="official",
         files[ICON_FILE] = _entry(out / ICON_FILE)
     else:
         (out / ICON_FILE).unlink(missing_ok=True)   # a stale icon would not be in the manifest
+    large = Path(profile).parent / "icons" / "96" / f"{Path(profile).stem}.png" if profile else None
+    (out / LARGE_ICON_FILE).unlink(missing_ok=True)
+    if large and large.is_file():
+        try:
+            (out / LARGE_ICON_FILE).write_bytes(fw_icon.convert_large(large.read_bytes()))
+        except fw_icon.IconError as e:
+            raise SystemExit(f"{large}: {e}")
+        files[LARGE_ICON_FILE] = _entry(out / LARGE_ICON_FILE)
     manifest = {"name": name, "kit": desc["kit_id"], "version": desc["version"],
                 "board_rev": desc["board_rev"], "stm_proto_min": desc["stm_proto_min"],
                 "assets_id": assets_id, "channel": channel, "tier": tier, "tag": tag or "",

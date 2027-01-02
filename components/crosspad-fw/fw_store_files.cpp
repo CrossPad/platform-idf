@@ -25,7 +25,6 @@
 static const char* TAG = "fw_store_files";
 static constexpr uint8_t kLvImageMagic = 0x19;    // LV_IMAGE_HEADER_MAGIC
 static constexpr uint8_t kLvCfRgb565A8 = 0x14;    // LV_COLOR_FORMAT_RGB565A8
-static constexpr uint16_t kIconStride = kFwIconSide * 2;
 static constexpr size_t kOffsetW = 4;
 static constexpr size_t kOffsetH = 6;
 static constexpr size_t kOffsetFlags = 2;
@@ -42,12 +41,12 @@ static constexpr char kTmpSuffix[] = ".tmp";
 
 static uint16_t le16(const uint8_t* p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
 
-bool fw_icon_valid(const uint8_t* d, size_t len) {
+bool fw_icon_valid(const uint8_t* d, size_t len, uint32_t side) {
     // tools/fw_icon.py writes no flags: a compressed, premultiplied or "allocated"
     // file came from somewhere else, and LVGL would read the buffer as that.
-    return d && len == kFwIconBytes && d[0] == kLvImageMagic && d[1] == kLvCfRgb565A8 &&
-           le16(d + kOffsetFlags) == 0 && le16(d + kOffsetW) == kFwIconSide && le16(d + kOffsetH) == kFwIconSide &&
-           le16(d + kOffsetStride) == kIconStride && le16(d + kOffsetReserved) == 0;
+    return d && len == kFwIconHeaderBytes + side * side * 3 && d[0] == kLvImageMagic && d[1] == kLvCfRgb565A8 &&
+           le16(d + kOffsetFlags) == 0 && le16(d + kOffsetW) == side && le16(d + kOffsetH) == side &&
+           le16(d + kOffsetStride) == side * 2 && le16(d + kOffsetReserved) == 0;
 }
 
 void fw_icon_cache_path(const char* kit, const char* version, char* out, size_t n) {

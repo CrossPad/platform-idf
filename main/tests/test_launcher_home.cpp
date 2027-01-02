@@ -551,3 +551,13 @@ TEST_CASE("when it was checked") {
     CHECK(text(951782400, -1) == "2000-02-29");
     CHECK(text(0, -1) == "");
 }
+
+TEST_CASE("the only main firmware gives way when the launcher comes back from both") {
+    const FwSlotInfo s[2] = {slot('A', FwSlotState::Confirmed, "beatflow", "v1.2.6"),
+                             slot('B', FwSlotState::Confirmed, "full", "v1.2.6")};
+    CHECK(installTarget(s, 0, "synth").slot == 0);          // the launcher may not come back: started once first
+    CHECK(installTarget(s, 0, "synth", true).slot == 'B');
+    CHECK_FALSE(mayInstall(s, 0, "synth", 'B'));
+    CHECK(mayInstall(s, 0, "synth", 'B', true));
+    CHECK_FALSE(mayInstall(s, 0, "synth", 'A', true));      // still the one to fall back to
+}

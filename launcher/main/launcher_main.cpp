@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "hal/usb_serial_jtag_ll.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_ota_ops.h"
@@ -68,6 +69,16 @@ static uint8_t s_lastGood = kNoSlot;
 /* The home is on the panel; without it the console is all there is. */
 static bool s_screen;
 
+/* Off the USB bus, as a pulled cable: the chip's serial port hangs on the same
+ * two pins as the firmware's own USB. A computer that misses the change from
+ * one to the other keeps the old device and never sees the new one. */
+static void usb_detach(bool detach)
+{
+    constexpr usb_serial_jtag_pull_override_vals_t kNone{};
+    if (detach) usb_serial_jtag_ll_phy_enable_pull_override(&kNone);
+    else usb_serial_jtag_ll_phy_disable_pull_override();
+}
+
 /* Returns only when it did not start: why, null for a charge start. */
 static const char *start(uint8_t slot, StartBy by)
 {
@@ -95,8 +106,10 @@ static const char *start(uint8_t slot, StartBy by)
     printf("LAUNCHER: starting slot %c (%s)\n", slot_letter(slot), by == StartBy::Countdown ? "countdown" : "asked");
     fflush(stdout);
     if (s_screen) screen_light(false);
-    vTaskDelay(pdMS_TO_TICKS(20));
+    usb_detach(true);
+    vTaskDelay(pdMS_TO_TICKS(100));
     if (boot_handover_start_slot(slot, by)) return nullptr;
+    usb_detach(false);
     printf("LAUNCHER: slot %c not started\n", slot_letter(slot));
     if (s_screen) screen_light(true);
     if (by == StartBy::Charge) return nullptr;
@@ -169,14 +182,19 @@ static void command(const char *line)
     } else if (sscanf(line, "install %15s %23s %1[AB]", kit, version, slot) == 3) {
         FwSlotInfo slots[2];
         fw_slots_get(slots);
+        char pkg[FWU_KIT_LEN + FWU_VERSION_LEN + 2];
+        snprintf(pkg, sizeof(pkg), "%s-%s", kit, version[0] == 'v' ? version + 1 : version);
+        const bool comesBack = s_lastGood < 2 && fw_library_hands_over(pkg) && fw_slot_hands_over(slot_letter(s_lastGood));
         if (slot[0] == slot_letter(s_lastGood))
             printf("LAUNCHER: install refused: slot %c is the one to fall back to\n", slot[0]);
-        else if (!launcher::mayInstall(slots, s_lastGood, kit, slot[0]))
+        else if (!launcher::mayInstall(slots, s_lastGood, kit, slot[0], comesBack))
             printf("LAUNCHER: install refused: slot %c has the only main firmware\n", slot[0]);
         else if (fw_updater_download_start(kit, version, true, slot[0], refusal, sizeof(refusal)))
             printf("LAUNCHER: installing %s %s into slot %c\n", kit, version, slot[0]);
         else
             printf("LAUNCHER: install refused: %s\n", refusal);
+    } else if (sscanf(line, "press %15s", kit) == 1) {
+        printf("LAUNCHER: press %s: %s\n", kit, s_screen && home_press(kit) ? "ok" : "no such row");
     } else if (!strcmp(line, "check")) {
         const bool ok = fw_updater_check_start(refusal, sizeof(refusal));
         printf("LAUNCHER: check %s\n", ok ? "started" : refusal);
@@ -192,7 +210,7 @@ static void command(const char *line)
         services_stop();
         esp_restart();
     } else {
-        printf("LAUNCHER: stay | start A|B | check | catalog | install <kit> <version> A|B | status | off | restart\n");
+        printf("LAUNCHER: stay | start A|B | press <kit> | check | catalog | install <kit> <version> A|B | status | off | restart\n");
     }
 }
 

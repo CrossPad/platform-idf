@@ -251,13 +251,13 @@ static bool lastMain(const FwSlotInfo slots[2], uint8_t s, const char* kit) {
     return shown(slots[s]) && fw_kit_is_main(slots[s].kit) && !fw_kit_is_main(slots[1 - s].kit) && !fw_kit_is_main(kit);
 }
 
-bool mayInstall(const FwSlotInfo slots[2], uint8_t lastGood, const char* kit, char slot) {
+bool mayInstall(const FwSlotInfo slots[2], uint8_t lastGood, const char* kit, char slot, bool comesBack) {
     if (slot != 'A' && slot != 'B') return false;
     const uint8_t s = slot - 'A';
-    return s != lastGood && !slots[s].running && !lastMain(slots, s, kit);
+    return s != lastGood && !slots[s].running && (comesBack || !lastMain(slots, s, kit));
 }
 
-Target installTarget(const FwSlotInfo slots[2], uint8_t lastGood, const char* kit) {
+Target installTarget(const FwSlotInfo slots[2], uint8_t lastGood, const char* kit, bool comesBack) {
     Target best{0, nullptr};
     int bestRank = 99;
     const char* blocker = nullptr;
@@ -266,7 +266,7 @@ Target installTarget(const FwSlotInfo slots[2], uint8_t lastGood, const char* ki
         if (s == lastGood || slot.running) continue;
         const bool holds = shown(slot);
         const bool home = holds && fw_kit_is_main(slot.kit);
-        if (lastMain(slots, s, kit)) {
+        if (!comesBack && lastMain(slots, s, kit)) {
             blocker = slot.kit;
             continue;
         }

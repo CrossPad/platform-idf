@@ -68,6 +68,9 @@ public:
     bool requestIcon(uint32_t ticket, const char* pkg, const char* kit, const char* version) override {
         return fw_view_data_request_icon(ticket, pkg, kit, version);
     }
+    bool requestLargeIcon(uint32_t ticket, const char* pkg, const char* kit, const char* version) override {
+        return fw_view_data_request_icon(ticket, pkg, kit, version, true);
+    }
     void cancelIcon(uint32_t ticket) override { fw_view_data_cancel_icon(ticket); }
     void freeIcon(uint8_t* buf) override { heap_caps_free(buf); }
     uint32_t libraryLimitMb() override { return fw_gc_library_limit_mb(); }

@@ -83,13 +83,17 @@ static void readOta(Port &port, OtaEntry out[2])
     for (int i = 0; i < 2; ++i) out[i] = parseOtaEntry(raw[i]);
 }
 
-static uint32_t launcherSizeInTable(Port &port)
+static TableScan scanTable(Port &port)
 {
     TableScan scan;
     uint8_t entry[kTableEntrySize];
     for (size_t i = 0; i < kTableEntries && port.readTableEntry(i, entry) && scan.feed(entry); ++i) {}
-    return scan.launcherSize();
+    return scan;
 }
+
+static uint32_t launcherSizeInTable(Port &port) { return scanTable(port).launcherSize(); }
+
+bool launcherPresent(Port &port) { return launcherSizeInTable(port) != 0 && port.launcherHeader(); }
 
 static bool eraseBoth(Port &port, const OtaEntry ota[2])
 {
@@ -234,15 +238,46 @@ static void clearStarts(LauncherPort &port)
 void launcherMenuUp(LauncherPort &port) { clearStarts(port); }
 void launcherOff(LauncherPort &port) { clearStarts(port); }
 
+/* Nothing is erased, so the table the bootloader knows stays whole: the blank
+ * entry at `index` ends it until that entry's first four bytes are programmed,
+ * the last write of all. A cut before leaves bytes behind the end that the next
+ * try finds as its own. */
+static bool appendLauncher(LauncherPort &port, size_t index)
+{
+    uint8_t rows[kTableRows][kTableEntrySize], there[kTableEntrySize];
+    launcherTableRows(rows);
+    for (size_t r = 0; r <= kTableRows; ++r) {
+        if (!port.readTableEntry(index + r, there)) return false;
+        for (size_t i = 0; i < kTableEntrySize; ++i)
+            if (there[i] != 0xFF && (r == kTableRows || there[i] != rows[r][i])) return false;
+    }
+    const size_t at = index * kTableEntrySize;
+    if (!port.programTable(at + kTableEntrySize, rows[1], kTableEntrySize) ||
+        !port.programTable(at + kTableHead, rows[0] + kTableHead, kTableEntrySize - kTableHead))
+        return false;
+    /* A head that is half there is a table the bootloader refuses: again at
+     * once. The same bits twice are harmless. */
+    for (int i = 0; i < 5; ++i)
+        if (port.programTable(at, rows[0], kTableHead)) return true;
+    return false;
+}
+
 Install launcherInstallSelf(LauncherPort &port, uint8_t self)
 {
-    const uint32_t size = launcherSizeInTable(port);
-    if (!size) return Install::NoTable;
+    const TableScan table = scanTable(port);
+    /* A board that never had a launcher: its table gets the entry once the
+     * image stands there, so that it never names one that does not start. */
+    const int append = table.launcherListed() ? -1 : table.appendIndex();
+    if (!table.launcherListed() && append < 0) return Install::NoTable;
+    const uint32_t size = append < 0 ? table.launcherSize() : kLauncherSize;
     /* The second try is for a flash that failed once; otadata still names this
      * slot, so a power cut in here starts the copy again. */
     if (!(port.copyToLauncher(self, size) && port.verifyLauncher(size)) &&
         !(port.copyToLauncher(self, size) && port.verifyLauncher(size)))
         return Install::CopyFailed;
+    if (append >= 0) {
+        if (!appendLauncher(port, (size_t)append) || !launcherSizeInTable(port)) return Install::NoTable;
+    }
 
     Record rec;
     if (!port.readRecord(rec)) return Install::RecordFailed;

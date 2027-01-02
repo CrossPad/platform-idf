@@ -14,8 +14,11 @@
 
 #include "boot_handover/flow.hpp"
 
-/** The project name of every launcher image starts with this; it is how a
- *  slot's content is told from a firmware. */
+/** How a slot's content is told from a firmware: the kit id in the image's own
+ *  description (fw_image_desc.h). Its project name is every kit's, or a
+ *  firmware from before the launcher would refuse the package. Launchers built
+ *  before 1.3.0, and the stub, are known by theirs. */
+#define LAUNCHER_KIT_ID "launcher"
 #define LAUNCHER_PROJECT_NAME "CrossPadLauncher"
 
 /* ── A firmware in a slot ────────────────────────────────────────────── */
@@ -30,6 +33,9 @@ void boot_handover_slot_start(bool dark, uint8_t rolledBack);
 /** Why the board was reset when the launcher started this slot, for the reset
  *  log: the slot itself only sees the launcher's esp_restart(). */
 esp_reset_reason_t boot_handover_reset_reason();
+
+/** There is a launcher to give the board to. Reads flash; from any stack. */
+bool boot_handover_launcher_present();
 
 /** The run counts as started after boot_handover::kGoodRunMs. */
 void boot_handover_slot_running();

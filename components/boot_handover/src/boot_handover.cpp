@@ -21,6 +21,7 @@
 #include "nvs_flash.h"
 #include "soc/rtc.h"
 
+#include "fw_image_desc.h"
 #include "power_gate.h"
 
 using namespace boot_handover;
@@ -93,13 +94,17 @@ static const esp_partition_t *slot_partition(uint8_t slot)
 static SlotImage image_at(uint32_t offset)
 {
     SlotImage out;
-    uint8_t head[sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t) + sizeof(esp_app_desc_t)];
+    uint8_t head[FW_DESC_FILE_OFFSET + sizeof(fw_image_desc_t)];
     if (esp_flash_read(nullptr, head, offset, sizeof(head)) != ESP_OK) return out;
     esp_app_desc_t desc;
-    memcpy(&desc, head + sizeof(head) - sizeof(desc), sizeof(desc));
+    fw_image_desc_t own;
+    memcpy(&desc, head + FW_DESC_FILE_OFFSET - sizeof(desc), sizeof(desc));
+    memcpy(&own, head + FW_DESC_FILE_OFFSET, sizeof(own));
     out.present = head[0] == ESP_IMAGE_HEADER_MAGIC;
     out.launcher = out.present && desc.magic_word == ESP_APP_DESC_MAGIC_WORD &&
-                   strncmp(desc.project_name, LAUNCHER_PROJECT_NAME, strlen(LAUNCHER_PROJECT_NAME)) == 0;
+                   (strncmp(desc.project_name, LAUNCHER_PROJECT_NAME, strlen(LAUNCHER_PROJECT_NAME)) == 0 ||
+                    (own.magic == FW_DESC_MAGIC && own.desc_version == FW_DESC_VERSION &&
+                     strncmp(own.kit_id, LAUNCHER_KIT_ID, sizeof(own.kit_id)) == 0));
     return out;
 }
 
@@ -247,6 +252,13 @@ public:
         return ok;
     }
 
+    bool programTable(size_t offset, const uint8_t *bytes, size_t len) override
+    {
+        uint8_t back[kTableEntrySize];
+        return len <= sizeof(back) && esp_flash_write(nullptr, bytes, kTableOffset + offset, len) == ESP_OK &&
+               esp_flash_read(nullptr, back, kTableOffset + offset, len) == ESP_OK && memcmp(back, bytes, len) == 0;
+    }
+
 private:
     static bool copySectors(const esp_partition_t *from, const esp_partition_t *to, size_t sectors, uint8_t *buf)
     {
@@ -323,6 +335,12 @@ void boot_handover_slot_start(bool dark, uint8_t rolledBack)
         }
     }
     slotBoot(port, reset, boot_handover_self(), dark, rolledBack);
+}
+
+bool boot_handover_launcher_present()
+{
+    SlotPort port;
+    return launcherPresent(port);
 }
 
 void boot_handover_slot_running()

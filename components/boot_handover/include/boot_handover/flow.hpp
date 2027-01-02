@@ -49,6 +49,9 @@ public:
     virtual void slotRolledBack(uint8_t slot) = 0;
     /** This image, running from `slot`, to the launcher partition, read back. */
     virtual bool copyToLauncher(uint8_t slot, uint32_t partitionSize) = 0;
+    /** Programs bytes of the raw table, `offset` from its start, without an
+     *  erase, and reads them back. */
+    virtual bool programTable(size_t offset, const uint8_t *bytes, size_t len) = 0;
 };
 
 /** Writes what differs, in Key order. */
@@ -60,6 +63,8 @@ bool slotRequest(Port &port, uint8_t self, Cause cause, uint8_t want);
 /** No restart: the caller is on its way to one, or the rail goes. */
 void slotPowerOff(Port &port, uint8_t self);
 void slotGoodRun(Port &port, uint8_t self);
+/** There is a launcher to hand over to: in the table, and an image there. */
+bool launcherPresent(Port &port);
 
 /** Counts this start in the record; `rtcStarts` is the count that needs no
  *  NVS. A brownout is the supply's fault and not counted: with it a failing

@@ -65,6 +65,6 @@ bool fw_view_data_community_ok(const char *kit);
 
 /** <pkg>/icon.bin, else .icons/<kit>-<version>.bin; the answer reaches
  *  crosspad-gui's fw_icons_deliver(ticket, ...) from fw_view_data_poll(). */
-bool fw_view_data_request_icon(uint32_t ticket, const char *pkg, const char *kit, const char *version);
+bool fw_view_data_request_icon(uint32_t ticket, const char *pkg, const char *kit, const char *version, bool large = false);
 /** A request still queued for `ticket` is dropped unread. */
 void fw_view_data_cancel_icon(uint32_t ticket);

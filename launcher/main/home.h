@@ -38,5 +38,8 @@ void home_start_failed(const char *why);
 void home_install_answer(bool started, const char *why);
 void home_save();
 
+/** A press on the row of @p kit, from the console; false: no such row. */
+bool home_press(const char *kit);
+
 /** A person typed on the console. */
 void home_touched();

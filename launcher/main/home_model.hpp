@@ -75,12 +75,15 @@ struct Target {
     char slot;             ///< 0: nowhere
     const char* blocker;   ///< then: the kit to be started once first, it is in the other slot; null: no slot can be written
 };
-Target installTarget(const crosspad::FwSlotInfo slots[2], uint8_t lastGood, const char* kit);
+/// @p comesBack: this firmware and the one left in the other slot both hand the
+/// next power-up over, so the launcher can put a main firmware back from the
+/// card: then the only one may be written over.
+Target installTarget(const crosspad::FwSlotInfo slots[2], uint8_t lastGood, const char* kit, bool comesBack = false);
 /// Where a download from "Get more apps" goes: an empty slot, so that a press
 /// starts it; 0: it stays on the card, and what waits in a slot is left there.
 char downloadSlot(const crosspad::FwSlotInfo slots[2], uint8_t lastGood, const char* kit);
 /// The same rules for a slot somebody named.
-bool mayInstall(const crosspad::FwSlotInfo slots[2], uint8_t lastGood, const char* kit, char slot);
+bool mayInstall(const crosspad::FwSlotInfo slots[2], uint8_t lastGood, const char* kit, char slot, bool comesBack = false);
 
 /// Something is in the slot. One flashed over USB has no state in the registry.
 inline bool holdsImage(const crosspad::FwSlotInfo& s) {

@@ -56,6 +56,7 @@ struct Request {
     char kit[FW_KIT_ID_LEN];
     char version[32];
     char pkg[FW_PKG_NAME_LEN];
+    bool large = false;   // Icon: the package's large one first
 };
 
 struct Result {
@@ -292,14 +293,15 @@ static crosspad::FwKitDetail* do_detail(const Request& r) {
     return d;
 }
 
-static uint8_t* read_icon(const char* path) {
+static uint8_t* read_icon(const char* path, uint32_t side = kFwIconSide) {
+    const size_t bytes = kFwIconHeaderBytes + side * side * 3;
     FILE* f = fopen(path, "rb");
     if (!f) return nullptr;
     // One byte more than an icon: a longer file must not pass as one.
-    auto* b = static_cast<uint8_t*>(heap_caps_malloc(kFwIconBytes + 1, MALLOC_CAP_SPIRAM));
-    const size_t n = b ? fread(b, 1, kFwIconBytes + 1, f) : 0;
+    auto* b = static_cast<uint8_t*>(heap_caps_malloc(bytes + 1, MALLOC_CAP_SPIRAM));
+    const size_t n = b ? fread(b, 1, bytes + 1, f) : 0;
     fclose(f);
-    if (!b || !fw_icon_valid(b, n)) {
+    if (!b || !fw_icon_valid(b, n, side)) {
         heap_caps_free(b);
         return nullptr;
     }
@@ -308,6 +310,14 @@ static uint8_t* read_icon(const char* path) {
 
 static uint8_t* do_icon(const Request& r) {
     char path[kPathMax];
+    if (r.large) {
+        if (safe_pkg(r.pkg)) {
+            snprintf(path, sizeof path, "%s/%s/%s", FW_PKG_ROOT, r.pkg, FW_PKG_ICON_LARGE);
+            if (uint8_t* b = read_icon(path, kFwIconLargeSide)) return b;
+        }
+        if (fw_host.largeIcon)
+            if (uint8_t* b = fw_host.largeIcon(r.kit)) return b;
+    }
     if (safe_pkg(r.pkg)) {
         snprintf(path, sizeof path, "%s/%s/%s", FW_PKG_ROOT, r.pkg, FW_PKG_ICON);
         if (uint8_t* b = read_icon(path)) return b;
@@ -600,8 +610,8 @@ bool fw_view_data_community_ok(const char* kit) {
     return s_ctx.open && s_ctx.lib && crosspad::fwBetaListHas(s_ctx.lib->communityOk, kit);
 }
 
-bool fw_view_data_request_icon(uint32_t ticket, const char* pkg, const char* kit, const char* version) {
-    Request r{Req::Icon, ticket, {}, {}, {}};
+bool fw_view_data_request_icon(uint32_t ticket, const char* pkg, const char* kit, const char* version, bool large) {
+    Request r{Req::Icon, ticket, {}, {}, {}, large};
     strlcpy(r.pkg, pkg ? pkg : "", sizeof r.pkg);
     strlcpy(r.kit, kit ? kit : "", sizeof r.kit);
     strlcpy(r.version, version ? version : "", sizeof r.version);

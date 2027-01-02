@@ -66,6 +66,9 @@ struct FwHost {
     /** The connection of the last check or download stays open this long for the
      *  next one, which then starts about 2 s sooner. 0: it ends with its job. */
     uint32_t keepConnectionMs;
+    /** A kit's 96x96 icon when its package has none, heap_caps memory the caller
+     *  frees; null for a kit it does not know. Null: there are none. */
+    uint8_t *(*largeIcon)(const char *kit);
 };
 
 /** One piece of card work of a host with `bulkCard`. */

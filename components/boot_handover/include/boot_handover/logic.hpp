@@ -87,12 +87,25 @@ public:
     bool feed(const uint8_t entry[kTableEntrySize]);
     bool launcherListed() const;
     uint32_t launcherSize() const { return launcherListed() ? size_ : 0; }
+    /** Where the launcher's entry can go in a table that was made without one:
+     *  the blank entry that ends it. -1: the table is broken, names a factory
+     *  app already, is full, or has something where the launcher goes. */
+    int appendIndex() const;
 private:
     size_t index_ = 0;
     size_t launcherIndex_ = 0;
     uint32_t size_ = 0;
     bool found_ = false, md5_ = false, ended_ = false, broken_ = false;
+    bool factory_ = false, overlap_ = false;
 };
+/** What is written behind the MD5 entry of a table made without a launcher:
+ *  the launcher's row, then a filler. The bootloader counts the rows without
+ *  the MD5 one and then reads that many from the top, so the last row behind it
+ *  is never read: the filler is that one. */
+constexpr size_t kTableRows = 2;
+/** The bytes that make the bootloader read a row (magic, type, subtype). */
+constexpr size_t kTableHead = 4;
+void launcherTableRows(uint8_t out[kTableRows][kTableEntrySize]);
 bool launcherInTable(const uint8_t *raw, size_t len);
 
 enum class Image : uint8_t { Unknown, Good, Bad };

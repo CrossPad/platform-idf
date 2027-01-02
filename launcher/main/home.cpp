@@ -429,10 +429,11 @@ void job_begin(const Job &job)
 }
 
 /* The slot for it, or a page that says why there is none. */
-char target_slot(const LauncherFw &fw)
+char target_slot(const LauncherFw &fw, bool handsOver)
 {
     fw_slots_get(s->slots);
-    const launcher::Target t = launcher::installTarget(s->slots, s->lastGood, fw.id);
+    const launcher::Target t = launcher::installTarget(
+        s->slots, s->lastGood, fw.id, handsOver && s->lastGood < 2 && fw_slot_hands_over((char)('A' + s->lastGood)));
     if (t.slot) return t.slot;
     char why[64] = "there is no slot to write it to";
     if (t.blocker) {
@@ -451,7 +452,7 @@ void install_package(const LauncherFw &fw, const char *version, const char *pkg,
     copy(j.fw.newVersion, version);
     copy(j.pkg, pkg);
     j.thenStart = thenStart;
-    if (!(j.slot = target_slot(fw))) return;
+    if (!(j.slot = target_slot(fw, fw_library_hands_over(pkg)))) return;
     if (thenStart) {
         const launcher::WayBack way = way_back(fw_library_hands_over(pkg), fw.id, j.slot);
         if (way_refused(fw, j.slot, way)) return;
@@ -468,7 +469,7 @@ void download(const LauncherFw &fw, const char *version, bool intoSlot, bool the
     j.fw = fw;
     copy(j.fw.newVersion, version);
     j.thenStart = thenStart;
-    if (intoSlot && !(j.slot = target_slot(fw))) return;
+    if (intoSlot && !(j.slot = target_slot(fw, false))) return;   // known only once it is on the card
     job_begin(j);
 }
 
@@ -947,6 +948,15 @@ void home_starting()
     lvgl_port_lock(0);
     s->startAsked = true;
     lvgl_port_unlock();
+}
+
+bool home_press(const char *kit)
+{
+    lvgl_port_lock(0);
+    const int i = find(kit);
+    if (i >= 0) on_start(LauncherFw(s->fw[i]), false, nullptr);
+    lvgl_port_unlock();
+    return i >= 0;
 }
 
 void home_start_failed(const char *why)

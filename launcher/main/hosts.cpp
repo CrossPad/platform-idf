@@ -4,6 +4,7 @@
 #include "crosspad/app/AppVersions.hpp"
 #include "crosspad/status/CrosspadStatus.hpp"
 #include "fw_host.h"
+#include "icons.h"
 #include "net_host.h"
 #include "services.h"
 #include "stm32_uart.h"
@@ -31,6 +32,7 @@ const FwHost fw_host = {
     .catalogRetries = 2,   // a check here is often the first request since power-up
     .bulkCard = true,
     .keepConnectionMs = 2 * 60 * 1000,
+    .largeIcon = icons_large,
 };
 
 const NetHost net_host = {

@@ -110,6 +110,8 @@ same offset, so host and device always judge an image by the same evidence.
     assets.bin        optional — the assets partition image this firmware was built with
     settings.json     optional — this firmware's exported settings (SettingsIo format)
     icon.bin          optional — the kit's icon, 48×48 LVGL RGB565A8 (6 924 B); listed and hashed in manifest.json
+    icon96.bin        optional — the same picture at 96×96 (27 660 B), for the launcher's shelf; from
+                      config/profiles/icons/96/<kit>.png (drawn in icons/svg/<kit>.svg). Without it the shelf stretches icon.bin
     .pinned           optional — the package is kept: the space cleanup never evicts it, the Firmware app offers no Delete
     .downloading      while a download runs; with no .complete the directory is a download to resume
     .complete         the download finished and every file matched the signed manifest
@@ -248,6 +250,9 @@ the pad-16 recovery go back to — overwrite it and only a UART flash is left.
 `OTA_ERROR would_overwrite_main <kit>` before the on-screen question;
 `ota_flash.py` explains it and does not retry. Go back first (the app's Quit,
 or `FW_SWITCH`), then flash: the kit's own slot is the other one then.
+The launcher runs from neither slot and is not overwritten by either, so there
+`fw_install_start()` lets a kit take the only main firmware's slot when that
+kit and the one in the other slot both hand the next power-up over.
 
 `fw_install_start()` runs its whole body under `op_lock()` (see Switching
 below), so the "is anything running?" read and the `Verifying` that arms this

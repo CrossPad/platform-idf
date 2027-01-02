@@ -396,6 +396,7 @@ jobs:
       # CMake picks up every components/crosspad-* it finds, and the kit is
       # chosen by -DCROSSPAD_FW_KIT, not by what profile apply leaves checked out.
       - name: Apply the kit's profile (${{ matrix.profile }})
+        if: matrix.kit != 'launcher'
         shell: bash
         env:
           GIT_CONFIG_COUNT: "1"
@@ -408,6 +409,7 @@ jobs:
       # checkout above is shallow and has no tags, which would leave bare shas.
       # A failed fetch costs only the version text, never the build.
       - name: App tags for their versions
+        if: matrix.kit != 'launcher'
         shell: bash
         env:
           GIT_CONFIG_COUNT: "1"
@@ -421,7 +423,7 @@ jobs:
       # with (tools/deps_resolve.py; spec 2026-10-11 deps resolver). Other apps
       # stay on disk (see above), so check reads only the apps the profile names.
       - name: Dependency ranges hold (${{ matrix.profile }})
-        if: matrix.tier == 'official'
+        if: matrix.tier == 'official' && matrix.kit != 'launcher'
         shell: bash
         run: python3 tools/deps_resolve.py check --profile "${{ matrix.profile }}"
 
@@ -429,6 +431,7 @@ jobs:
       # image would otherwise call itself "<tag>-dirty", a version no catalog
       # entry names.
       - name: Build (rev ${{ matrix.rev }}, kit ${{ matrix.kit }})
+        if: matrix.kit != 'launcher'
         shell: bash
         run: |
           . $IDF_PATH/export.sh
@@ -438,6 +441,19 @@ jobs:
           ver=()
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then ver=(-DPROJECT_VER="${GITHUB_REF_NAME}"); fi
           idf.py -B build_${{ matrix.rev }} -DSDKCONFIG=sdkconfig.${{ matrix.rev }} -DCROSSPAD_FW_KIT=${{ matrix.kit }} "${ver[@]}" build
+
+      # The launcher is a project of its own and no kit: no profile to apply, no
+      # apps. Its cell leaves the files a kit's does, so the release signs and
+      # publishes it the same way (tools/launcher_package_inputs.py).
+      - name: Build the launcher (rev ${{ matrix.rev }})
+        if: matrix.kit == 'launcher'
+        shell: bash
+        run: |
+          . $IDF_PATH/export.sh
+          ver=()
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then ver=(-DPROJECT_VER="${GITHUB_REF_NAME}"); fi
+          idf.py -C launcher -B "$PWD/build_${{ matrix.rev }}" "${ver[@]}" build
+          python3 tools/launcher_package_inputs.py build_${{ matrix.rev }}
 
       # The image is the pins: what profile apply left in components/ must be
       # exactly what the official profile pins (a silent branch checkout would
@@ -469,7 +485,7 @@ jobs:
         run: git submodule status > build_${{ matrix.rev }}/components.txt
 
       - name: Size report
-        if: always()
+        if: always() && matrix.kit != 'launcher'
         shell: bash
         run: |
           . $IDF_PATH/export.sh

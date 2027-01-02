@@ -1,10 +1,22 @@
 set(_studio "${CMAKE_CURRENT_LIST_DIR}/../../main")
 
+# The kits' large icons: a package from the store carries the small one only.
+set(_icons "${CMAKE_CURRENT_BINARY_DIR}/large_icons.bin")
+set(_profiles "${CMAKE_CURRENT_LIST_DIR}/../../config/profiles")
+if(NOT CMAKE_BUILD_EARLY_EXPANSION)
+    file(GLOB _pngs CONFIGURE_DEPENDS "${_profiles}/icons/96/*.png")
+    set(_icon_tool "${CMAKE_CURRENT_LIST_DIR}/../../tools/fw_icon.py")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_pngs} "${_icon_tool}")
+    idf_build_get_property(_python PYTHON)
+    execute_process(COMMAND "${_python}" "${_icon_tool}" bundle ${_pngs} -o "${_icons}" COMMAND_ERROR_IS_FATAL ANY)
+endif()
+
 idf_component_register(
     SRCS "launcher_main.cpp" "board.cpp" "services.cpp" "hosts.cpp" "image_desc.c"
-         "screen.cpp" "home.cpp" "home_model.cpp" "nets.cpp" "prefs.cpp" "wifi_ui.cpp"
+         "screen.cpp" "home.cpp" "home_model.cpp" "nets.cpp" "prefs.cpp" "wifi_ui.cpp" "icons.cpp"
          "${_studio}/lvgl_mem_psram.c" "${_studio}/wrap_stats.c" "${_studio}/lv_async_safe.cpp"
     INCLUDE_DIRS "."
+    EMBED_FILES "${_icons}"
     PRIV_REQUIRES boot_handover power_gate crosspad-core crosspad-fw crosspad-gui crosspad-net crosspad-platform-base crosspad-seal
                   crosspad stm32_hal app_update driver esp_app_format esp_event esp_partition esp_timer
                   espressif__esp_lvgl_port lvgl__lvgl nvs_flash)

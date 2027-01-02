@@ -267,12 +267,11 @@ if(NOT CROSSPAD_ACCOUNT_URL STREQUAL "https://crosspad.app")
 endif()
 
 # Power-ups go to the launcher in the partition `launcher` (components/
-# boot_handover, docs/subsystems/boot-handover.md). Off in every release until
-# the launcher ships.
-option(CROSSPAD_LAUNCHER_HANDOVER "hand the board to the launcher at power-up" OFF)
+# boot_handover, docs/subsystems/boot-handover.md). On a board without a
+# launcher nothing changes: the firmware starts as it always did.
+option(CROSSPAD_LAUNCHER_HANDOVER "hand the board to the launcher at power-up" ON)
 if(CROSSPAD_LAUNCHER_HANDOVER)
     add_compile_definitions(CROSSPAD_LAUNCHER_HANDOVER=1)
-    message(WARNING "CROSSPAD_LAUNCHER_HANDOVER is on -- a bench image, not for release")
 else()
     add_compile_definitions(CROSSPAD_LAUNCHER_HANDOVER=0)
 endif()

@@ -158,6 +158,15 @@ struct Board : LauncherPort {
         wrote();
         return true;
     }
+    bool programTable(size_t at, const uint8_t *bytes, size_t len) override
+    {
+        for (size_t i = 0; i < len; ++i) {
+            tab[at + i] &= bytes[i];            // a program clears bits, it sets none
+            if (len > 4) wrote();               // the head goes in one page program
+        }
+        wrote();
+        return memcmp(&tab[at], bytes, len) == 0;
+    }
     void restart() override { throw Restart{}; }
 
     Record rec()
@@ -1432,6 +1441,83 @@ TEST_CASE("power cut at every write of a launcher's self-update")
     }
     CHECK(cuts >= 8);
     CHECK(updated > cuts / 2);
+}
+
+TEST_CASE("the first launcher on a board whose table has none")
+{
+    int cuts = 0;
+    for (int cut = 1;; ++cut) {
+        Board b = studioInA();
+        b.tab = table(false);
+        b.factory = Img{};
+        b.slot[0].aware = GENERATE(true, false);
+        b.powerUp();
+        REQUIRE(b.now.where == 0);
+        b.confirm();
+        CHECK_FALSE(launcherPresent(b));
+        b.cutAfter = cut;
+        b.usbUpdate({Kind::Launcher, 1});
+        INFO("cut after write " << cut << ": " << b.story());
+        const bool wasCut = b.cutAfter == -1;
+        b.cutAfter = -1;
+        if (b.now.where == 0) {   // cut before otadata named the launcher's slot, or its trial was cut
+            CHECK_FALSE(b.now.isLauncher);
+        } else {
+            REQUIRE(b.now.where == kFactory);
+            CHECK(b.factory.version == 1);
+            CHECK(launcherPresent(b));
+            if (!wasCut) CHECK(b.now.menu.outcome == Outcome::MenuWaiting);
+            b.pick(0);
+            CHECK(b.now.where == 0);
+        }
+        if (!wasCut) { CHECK(b.factory.version == 1); break; }
+        ++cuts;
+    }
+    CHECK(cuts >= 60);
+}
+
+TEST_CASE("a table the launcher's entry may not go into")
+{
+    auto index = [](const std::vector<uint8_t> &t) {
+        TableScan scan;
+        for (size_t at = 0; at + 32 <= t.size() && scan.feed(&t[at]); at += 32) {}
+        return scan.appendIndex();
+    };
+    std::vector<uint8_t> t = table(false);
+    CHECK(index(t) == 9);
+    CHECK(index(table(true)) == -1);
+
+    uint8_t rows[kTableRows][32];
+    launcherTableRows(rows);
+    const auto asTool = hexEntry(0, 0, kLauncherOffset, kLauncherSize, "launcher");
+    CHECK(std::equal(rows[0], rows[0] + 32, asTool.begin()));
+
+    SECTION("bytes of somebody else behind the end")
+    {
+        Board b = studioInA();
+        b.tab = table(false);
+        b.tab[(9 + GENERATE(0, 1, 2)) * 32 + 20] = 0x12;
+        const auto before = b.tab;
+        b.slot[1] = {Kind::Launcher, 1};
+        CHECK(launcherInstallSelf(b, 1) == Install::NoTable);
+        CHECK(b.tab == before);
+    }
+    SECTION("something else is where it goes")
+    {
+        auto other = table(false);
+        const auto row = hexEntry(1, 0x81, kLauncherOffset + kLauncherSize - 0x1000, 0x10000, "mine");
+        std::copy(row.begin(), row.end(), &other[7 * 32]);
+        CHECK(index(other) == -1);
+    }
+    SECTION("full")
+    {
+        auto full = table(false);
+        for (size_t i = 9; i < kTableEntries - 2; ++i) {
+            const auto row = hexEntry(1, 0x81, 0x900000, 0x1000, "x");
+            std::copy(row.begin(), row.end(), &full[i * 32]);
+        }
+        CHECK(index(full) == -1);
+    }
 }
 
 TEST_CASE("a copy of the launcher that comes out damaged")

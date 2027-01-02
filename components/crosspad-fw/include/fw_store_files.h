@@ -12,6 +12,7 @@
 #define FW_ICON_DIR    FW_PKG_ROOT "/.icons"
 #define FW_DETAIL_DIR  FW_PKG_ROOT "/.details"
 #define FW_PKG_ICON    "icon.bin"
+#define FW_PKG_ICON_LARGE "icon96.bin"   /* 96x96, for the launcher's shelf */
 
 using crosspad::kFwIconBytes;
 using crosspad::kFwIconHeaderBytes;
@@ -21,7 +22,7 @@ constexpr size_t kFwDetailMax = 16 * 1024;
 
 /* Magic, colour format, no flags, size, stride and length -- what LVGL will trust when
  * it draws the buffer in place. Anything else never reaches an lv_image_dsc_t. */
-bool fw_icon_valid(const uint8_t *data, size_t len);
+bool fw_icon_valid(const uint8_t *data, size_t len, uint32_t side = kFwIconSide);
 
 void fw_icon_cache_path(const char *kit, const char *version, char *out, size_t n);   /* FW_ICON_DIR/<kit>-<version>.bin */
 void fw_detail_path(const char *kit, char *out, size_t n);                             /* FW_DETAIL_DIR/<kit>.json */

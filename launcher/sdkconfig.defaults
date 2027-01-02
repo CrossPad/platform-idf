@@ -110,6 +110,9 @@ CONFIG_MBEDTLS_ECP_DP_BP512R1_ENABLED=n
 CONFIG_MBEDTLS_ERROR_STRINGS=n
 CONFIG_MBEDTLS_FS_IO=n
 CONFIG_SPI_FLASH_SUPPORT_MXIC_OPI_CHIP=n
+# The launcher writes its own row into the partition table of a board that was
+# made without one (components/boot_handover/src/flow.cpp, appendLauncher()).
+CONFIG_SPI_FLASH_DANGEROUS_WRITE_ALLOWED=y
 CONFIG_ULP_COPROC_ENABLED=y
 CONFIG_WL_SECTOR_SIZE_512=y
 CONFIG_WL_SECTOR_MODE_PERF=y
